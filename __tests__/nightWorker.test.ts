@@ -102,7 +102,19 @@ describe('night worker', () => {
     expect(c).toContain('חסר מפתח Gemini');
     expect(c).toContain('1 פעולות מחכות לאישור');
     expect(c).toContain('להגיש דוח (עד 2026-12-13)');
+    for (const h of ['## מה נעשה', '## מה הושלם', '## אילו בדיקות רצו', '## תקלות ובעיות', '## מחכה לאישור שלך', '## מה מומלץ']) expect(c).toContain(h);
     expect(composeReport({ account: 'a', approvals_pending: 0, has_ai: false, jobs: [], open_tasks: [] }, 'd').content).toContain('הלילה עבר בשקט');
+    const now = Date.parse('2026-12-13T05:00:00Z');
+    const r = composeReport({ account: 'a', approvals_pending: 0, has_ai: false, projects: [{ id: 1, name: 'מאפייה', status: 'active' }, { id: 2, name: 'אתר', status: 'active' }],
+      jobs: [{ title: 'מחקר', status: 'done', type: 'agent_goal', result: { summary: 'הושלם' }, error: null, attempts: 2 }],
+      open_tasks: [{ title: 'לשלוח חשבונית', status: 'todo', due: '2026-12-10', project_id: '1' }, { title: 'לעצב לוגו', status: 'doing', due: null, updated_at: '2026-12-09T00:00:00Z', project_id: '1' }, { title: 'דחוף', status: 'todo', due: null, priority: '1', project_id: '1' }] }, 'd', now, 'להתחיל בחשבונית');
+    expect(r.content).toContain('באיחור: לשלוח חשבונית');
+    expect(r.content).toContain('תקועה: לעצב לוגו');
+    expect(r.content).toContain('להגדיר את המשימה הבאה בפרויקט "אתר"');
+    expect(r.content).toContain('## מה השתפר');
+    expect(r.content).toContain('להתחיל היום ב"דחוף"');
+    expect(r.content).toContain('להתחיל בחשבונית');
+    expect(r.stats.problems).toBe(2);
   });
 
   test('Gemini adapter falls back to the second model on overload', async () => {

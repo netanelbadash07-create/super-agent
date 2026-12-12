@@ -114,34 +114,81 @@ export async function workRound(deps: Deps): Promise<{ claimed: number; outcomes
 
 interface ReportInput {
   account: string; approvals_pending: number; has_ai: boolean;
-  jobs: { title: string; status: string; type: string; result: { summary?: string } | null; error: string | null }[];
-  open_tasks: { title: string; status: string; due: string | null }[];
+  jobs: { title: string; status: string; type: string; result: { summary?: string } | null; error: string | null; attempts?: number }[];
+  open_tasks: { title: string; status: string; due: string | null; updated_at?: string | null; project_id?: string | null; priority?: string | null }[];
+  projects?: { id: number; name: string; status: string | null }[];
+  tasks_done_since?: number; worker_runs?: number;
 }
 
-export function composeReport(r: ReportInput, dayLabel: string): { content: string; stats: Record<string, number> } {
+/** Night checks without AI: overdue, stuck, blocked tasks and projects with nothing left to do. */
+export function nightChecks(r: ReportInput, now: number): { checks: string[]; problems: string[]; recommendations: string[] } {
+  const today = new Date(now).toISOString().slice(0, 10);
+  const stuckCut = new Date(now - 2 * 86400000).toISOString();
+  const overdue = r.open_tasks.filter((t) => t.due && t.due.slice(0, 10) < today);
+  const stuck = r.open_tasks.filter((t) => t.status === 'doing' && t.updated_at && t.updated_at < stuckCut);
+  const blocked = r.open_tasks.filter((t) => t.status === 'blocked');
+  const active = (r.projects ?? []).filter((p) => (p.status ?? 'active') === 'active');
+  const empty = active.filter((p) => !r.open_tasks.some((t) => Number(t.project_id) === p.id));
+  const failedJobs = r.jobs.filter((j) => j.status === 'failed');
+  const checks = [
+    `${r.open_tasks.length} משימות פתוחות נבדקו (איחורים, תקיעות וחסימות)`,
+    `${active.length} פרויקטים פעילים נבדקו`,
+    `${r.jobs.length} עבודות בענן נבדקו`,
+  ];
+  const problems = [
+    ...overdue.map((t) => `באיחור: ${t.title} (היה עד ${t.due!.slice(0, 10)})`),
+    ...stuck.map((t) => `תקועה: ${t.title} (בביצוע בלי עדכון יותר מיומיים)`),
+    ...blocked.map((t) => `חסומה: ${t.title}`),
+    ...failedJobs.map((j) => `עבודה נכשלה: ${j.title}: ${j.error === 'no_ai_key' ? 'חסר מפתח Gemini לעבודת לילה' : (j.error ?? 'תקלה')}`),
+  ];
+  const recommendations: string[] = [];
+  if (overdue.length) recommendations.push(`לקבוע מועד חדש או לסגור ${overdue.length} משימות באיחור`);
+  if (stuck.length) recommendations.push(`לבדוק מה עוצר את "${stuck[0].title}"${stuck.length > 1 ? ` ועוד ${stuck.length - 1}` : ''}`);
+  if (blocked.length) recommendations.push('לשחרר את המשימות החסומות או לבטל אותן');
+  for (const p of empty.slice(0, 3)) recommendations.push(`להגדיר את המשימה הבאה בפרויקט "${p.name}" (אין בו משימות פתוחות)`);
+  if (failedJobs.some((j) => j.error === 'no_ai_key')) recommendations.push('להפעיל עבודת לילה עם Gemini בהגדרות › ענן ועבודת לילה');
+  if (r.approvals_pending) recommendations.push(`לעבור על ${r.approvals_pending} הפעולות שמחכות לאישור`);
+  const urgent = r.open_tasks.filter((t) => t.priority === '1' && !overdue.includes(t));
+  if (urgent.length) recommendations.push(`להתחיל היום ב"${urgent[0].title}" (עדיפות גבוהה)`);
+  return { checks, problems, recommendations };
+}
+
+export function composeReport(r: ReportInput, dayLabel: string, now = Date.now(), aiAdvice?: string): { content: string; stats: Record<string, number> } {
   const done = r.jobs.filter((j) => j.status === 'done');
   const failed = r.jobs.filter((j) => j.status === 'failed');
   const waiting = r.jobs.filter((j) => j.status === 'queued' || j.status === 'running');
-  const lines: string[] = [`# דוח בוקר · ${dayLabel}`, ''];
-  if (!r.jobs.length && !r.open_tasks.length && !r.approvals_pending) lines.push('הלילה עבר בשקט: לא היו משימות בתור הלילה ואין משהו שמחכה לך.');
-  else {
-    lines.push(`הלילה הסתיימו ${done.length} עבודות${failed.length ? `, ${failed.length} נכשלו` : ''}${waiting.length ? `, ו־${waiting.length} עדיין בתור` : ''}.`);
-    if (r.approvals_pending) lines.push(`${r.approvals_pending} פעולות מחכות לאישור שלך.`);
-  }
-  if (done.length) { lines.push('', '## מה הושלם'); for (const j of done.slice(0, 10)) lines.push(`- ${j.title}: ${j.result?.summary ?? 'הושלם'}`); }
-  if (failed.length) { lines.push('', '## מה לא הצליח'); for (const j of failed.slice(0, 5)) lines.push(`- ${j.title}: ${j.error === 'no_ai_key' ? 'חסר מפתח Gemini לעבודת לילה' : (j.error ?? 'תקלה')}`); }
+  const retried = done.filter((j) => (j.attempts ?? 1) > 1);
+  const c = nightChecks(r, now);
+  const L: string[] = [`# דוח בוקר · ${dayLabel}`, ''];
+  const quiet = !r.jobs.length && !r.open_tasks.length && !r.approvals_pending && !c.problems.length;
+  L.push(quiet ? 'הלילה עבר בשקט: לא היו משימות בתור הלילה ואין משהו שמחכה לך.'
+    : `הלילה הסתיימו ${done.length} עבודות${failed.length ? `, ${failed.length} נכשלו` : ''}${waiting.length ? `, ו־${waiting.length} עדיין בתור` : ''}.${r.approvals_pending ? ` ${r.approvals_pending} פעולות מחכות לאישור שלך.` : ''}`);
+  L.push('', '## מה נעשה', `- עובד הלילה רץ ${r.worker_runs ?? 0} פעמים`, `- ${r.tasks_done_since ?? 0} משימות סומנו כהושלמו ב־24 השעות האחרונות`);
+  if (done.length) { L.push('', '## מה הושלם'); for (const j of done.slice(0, 10)) L.push(`- ${j.title}: ${j.result?.summary ?? 'הושלם'}`); }
+  if (retried.length) { L.push('', '## מה השתפר'); for (const j of retried.slice(0, 5)) L.push(`- ${j.title}: נכשל בניסיון הראשון והצליח בניסיון ${j.attempts}`); }
+  L.push('', '## אילו בדיקות רצו', ...c.checks.map((x) => `- ${x}`));
+  if (c.problems.length) { L.push('', '## תקלות ובעיות'); for (const p of c.problems.slice(0, 10)) L.push(`- ${p}`); }
+  if (r.approvals_pending) L.push('', '## מחכה לאישור שלך', `- ${r.approvals_pending} פעולות חיצוניות שהוצעו בלילה. שום דבר לא בוצע בלי אישור.`);
   if (r.open_tasks.length) {
     const sorted = [...r.open_tasks].sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
-    lines.push('', '## משימות פתוחות להיום'); for (const t of sorted.slice(0, 7)) lines.push(`- ${t.title}${t.due ? ` (עד ${t.due.slice(0, 10)})` : ''}`);
+    L.push('', '## משימות פתוחות להיום'); for (const t of sorted.slice(0, 7)) L.push(`- ${t.title}${t.due ? ` (עד ${t.due.slice(0, 10)})` : ''}`);
   }
-  return { content: lines.join('\n'), stats: { done: done.length, failed: failed.length, waiting: waiting.length, approvals: r.approvals_pending, open_tasks: r.open_tasks.length } };
+  if (c.recommendations.length || aiAdvice) { L.push('', '## מה מומלץ'); for (const x of c.recommendations.slice(0, 6)) L.push(`- ${x}`); if (aiAdvice) L.push(`- ${aiAdvice.trim().replace(/\n+/g, ' ').slice(0, 400)}`); }
+  return { content: L.join('\n'), stats: { done: done.length, failed: failed.length, waiting: waiting.length, approvals: r.approvals_pending, open_tasks: r.open_tasks.length, problems: c.problems.length } };
 }
 
 export async function morningRound(deps: Deps, today: string): Promise<number> {
   const since = new Date(deps.now() - 24 * 3600 * 1000).toISOString();
   const inputs = await deps.rpc<ReportInput[]>('sa_worker_report_inputs', { p_since: since });
   for (const r of inputs) {
-    const rep = composeReport(r, today);
+    let advice: string | undefined;
+    if (r.has_ai && (r.open_tasks.length || r.jobs.length)) {
+      try {
+        const key = await deps.rpc<string | null>('sa_worker_ai_key', { p_account: r.account });
+        if (key) advice = await deps.ai(key, `את SUPER AGENT. כתבי בעברית משפט אחד או שניים: מה הדבר הכי חשוב לעשות היום, לפי המשימות הפתוחות: ${r.open_tasks.slice(0, 15).map((t) => `${t.title}${t.due ? ` (עד ${t.due.slice(0, 10)})` : ''}`).join('; ')}. בלי הקדמה.`, false);
+      } catch { advice = undefined; }
+    }
+    const rep = composeReport(r, today, deps.now(), advice);
     await deps.rpc('sa_worker_save_report', { p_account: r.account, p_day: today, p_content: rep.content, p_stats: rep.stats });
   }
   await deps.rpc('sa_worker_run', { p_kind: 'morning', p_claimed: inputs.length, p_note: today });
