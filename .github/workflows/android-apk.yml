@@ -31,14 +31,16 @@ jobs:
         run: npx expo prebuild --platform android --no-install --clean
         env:
           EXPO_NO_TELEMETRY: 1
-      - name: Signing key
+      - name: Signing key (own key if the secrets exist, otherwise the project's default key)
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          test -n "$KEYSTORE_B64" || { echo "Missing ANDROID_KEYSTORE_B64 secret"; exit 1; }
-          echo "$KEYSTORE_B64" | base64 -d > android/app/release.keystore
-          node scripts/ci-sign.js android/app/build.gradle
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/app/release.keystore
+            node scripts/ci-sign.js android/app/build.gradle
+          else
+            echo "No signing secrets: the APK is signed with the default key from the Expo template."
+          fi
       - name: Build APK
         working-directory: android
         env:
