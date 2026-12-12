@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, Pressable, Alert } from 'react-native';
-import { Screen, H1, P, Card, Button, Field, Badge, Row, Chip, Empty, he, statusTone } from '../../src/ui/kit';
+import { Screen, H1, P, Card, Button, Field, Badge, Row, Chip, Empty, LoadState, he, statusTone } from '../../src/ui/kit';
 import { C } from '../../src/ui/theme';
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
@@ -45,8 +45,8 @@ export default function Control() {
 }
 
 function Approvals() {
-  const [list] = useData((db) => repo.listApprovals(db), [], 2000);
-  if (!list) return <Empty text="טוען…" />;
+  const [list, reload_list, err_list] = useData((db) => repo.listApprovals(db), [], 2000);
+  if (!list) return <LoadState error={err_list} onRetry={reload_list} />;
   const pending = list.filter((a) => a.status === 'pending');
   const done = list.filter((a) => a.status !== 'pending').slice(0, 30);
   return <>
@@ -63,11 +63,11 @@ function Approvals() {
 }
 
 function Tasks() {
-  const [d] = useData(async (db) => ({ projects: await repo.listProjects(db), tasks: await repo.listTasks(db) }));
+  const [d, reload_d, err_d] = useData(async (db) => ({ projects: await repo.listProjects(db), tasks: await repo.listTasks(db) }));
   const [title, setTitle] = useState('');
   const [pname, setPname] = useState('');
   const [filter, setFilter] = useState<'open' | 'all'>('open');
-  if (!d) return null;
+  if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
   const tasks = filter === 'open' ? d.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled') : d.tasks;
   const next: Record<TaskStatus, TaskStatus> = { todo: 'doing', doing: 'done', paused: 'doing', done: 'todo', blocked: 'todo', cancelled: 'todo' };
   return <>
@@ -96,13 +96,13 @@ function Tasks() {
 }
 
 function Business() {
-  const [d] = useData(async (db) => ({ clients: await repo.listClients(db), txns: await repo.listTxns(db, 30), month: await repo.financeReport(db, new Date().toISOString().slice(0, 8) + '01') }));
+  const [d, reload_d, err_d] = useData(async (db) => ({ clients: await repo.listClients(db), txns: await repo.listTxns(db, 30), month: await repo.financeReport(db, new Date().toISOString().slice(0, 8) + '01') }));
   const [cname, setCname] = useState('');
   const [amount, setAmount] = useState('');
   const [cat, setCat] = useState('');
   const [kind, setKind] = useState<'income' | 'expense'>('income');
   const [err, setErr] = useState<string | null>(null);
-  if (!d) return null;
+  if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
   return <>
     <Card title="החודש">
       <Row><Badge text={`הכנסות ${d.month.income.toLocaleString('he-IL')} ₪`} tone="good" /><Badge text={`הוצאות ${d.month.expense.toLocaleString('he-IL')} ₪`} tone="bad" /><Badge text={`רווח ${d.month.profit.toLocaleString('he-IL')} ₪`} tone="info" /></Row>
@@ -133,9 +133,9 @@ function Business() {
 }
 
 function Docs() {
-  const [docs] = useData((db) => repo.listDocuments(db));
+  const [docs, reload_docs, err_docs] = useData((db) => repo.listDocuments(db));
   const [msg, setMsg] = useState<string | null>(null);
-  if (!docs) return null;
+  if (!docs) return <LoadState error={err_docs} onRetry={reload_docs} />;
   const exp = async (id: number, as: 'pdf' | 'doc') => {
     setMsg(null);
     try {
@@ -159,8 +159,8 @@ function Docs() {
 }
 
 function Jobs() {
-  const [list] = useData((db) => repo.listJobs(db, 30), [], 2000);
-  if (!list) return null;
+  const [list, reload_list, err_list] = useData((db) => repo.listJobs(db, 30), [], 2000);
+  if (!list) return <LoadState error={err_list} onRetry={reload_list} />;
   return <>
     <NightQueue />
     <P dim>עבודות בטלפון: רצות כשהאפליקציה פתוחה, נשמרות בנקודות ביקורת וממשיכות אחרי סגירה ופתיחה מחדש.</P>
@@ -186,9 +186,9 @@ function Agents() {
 }
 
 function MemorySec() {
-  const [list] = useData((db) => repo.listMemories(db));
+  const [list, reload_list, err_list] = useData((db) => repo.listMemories(db));
   const [text, setText] = useState('');
-  if (!list) return null;
+  if (!list) return <LoadState error={err_list} onRetry={reload_list} />;
   return <>
     <P dim>מה שהסוכן זוכר עלייך ועל הפרויקטים. נשמר רק בטלפון. אפשר למחוק כל פריט.</P>
     <Card><Row><View style={{ flex: 1 }}><Field value={text} onChangeText={setText} placeholder="משהו שכדאי שהסוכן יזכור" /></View>
@@ -201,12 +201,12 @@ function MemorySec() {
 }
 
 function Automations() {
-  const [list] = useData((db) => repo.listAutomations(db));
+  const [list, reload_list, err_list] = useData((db) => repo.listAutomations(db));
   const [name, setName] = useState('דוח בוקר');
   const [time, setTime] = useState('08:00');
   const [prompt, setPrompt] = useState('הכן לי דוח בוקר קצר: משימות פתוחות לפי עדיפות, עבודות שנכשלו, אישורים שממתינים, והצעה אחת לשיפור.');
   const [msg, setMsg] = useState<string | null>(null);
-  if (!list) return null;
+  if (!list) return <LoadState error={err_list} onRetry={reload_list} />;
   const add = async () => {
     setMsg(null);
     if (!/^\d{2}:\d{2}$/.test(time)) { setMsg('השעה צריכה להיות בפורמט 08:00'); return; }
@@ -243,8 +243,8 @@ function Automations() {
 }
 
 function Phone() {
-  const [s] = useData(() => loadSettings());
-  if (!s) return null;
+  const [s, reload_s, err_s] = useData(() => loadSettings());
+  if (!s) return <LoadState error={err_s} onRetry={reload_s} />;
   const modes: Record<string, string> = { view: 'צפייה בלבד', approve: 'ביצוע אחרי אישור', auto: 'אוטומטי לפי הכללים שלך' };
   const phoneTools = TOOLS.filter((t) => t.category === 'phone');
   return <>
@@ -261,8 +261,8 @@ function Phone() {
 }
 
 function Connections() {
-  const [s] = useData(() => loadSettings());
-  if (!s) return null;
+  const [s, reload_s, err_s] = useData(() => loadSettings());
+  if (!s) return <LoadState error={err_s} onRetry={reload_s} />;
   return <>
     <Card title="Gemini (מנוע ה־AI)" right={<Badge text={s.apiKey ? 'מחובר' : 'לא מחובר'} tone={s.apiKey ? 'good' : 'bad'} />}>
       <P dim>מפתח חינמי מ־Google AI Studio, שמור מוצפן בטלפון. אם בפרויקט של המפתח בגוגל לא מוגדר חיוב, אין שום עלות.</P>
@@ -274,7 +274,7 @@ function Connections() {
 }
 
 function Log() {
-  const [list] = useData((db) => repo.listActivity(db, 100), [], 3000);
-  if (!list) return null;
+  const [list, reload_list, err_list] = useData((db) => repo.listActivity(db, 100), [], 3000);
+  if (!list) return <LoadState error={err_list} onRetry={reload_list} />;
   return list.length === 0 ? <Empty text="אין פעילות." /> : <Card>{list.map((a) => <Text key={a.id} style={{ color: C.textDim, fontSize: 13, lineHeight: 20 }}>{new Date(a.created_at).toLocaleString('he-IL')} · {a.text}</Text>)}</Card>;
 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Linking, View } from 'react-native';
-import { Card, P, Button, Field, Badge, Row, Empty } from './kit';
+import { Card, P, Button, Field, Badge, Row, Empty, LoadState } from './kit';
 import { C } from './theme';
 import { useData } from './useData';
 import * as repo from '../db/repo';
@@ -13,8 +13,8 @@ import { router } from 'expo-router';
 
 /** Status, test and disconnect for every connection. */
 export function ConnectionsPanel() {
-  const [d] = useData(async (db) => ({ s: await loadSettings(), conns: await repo.listConnections(db), cloud: await cloudSetup() }));
-  if (!d) return <Empty text="טוען…" />;
+  const [d, reload_d, err_d] = useData(async (db) => ({ s: await loadSettings(), conns: await repo.listConnections(db), cloud: await cloudSetup() }));
+  if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
   return <>
     <Card title="Gemini (מנוע ה־AI)" right={<Badge text={d.s.apiKey ? 'מחובר' : 'לא מחובר'} tone={d.s.apiKey ? 'good' : 'bad'} />}>
       <P dim>מפתח חינמי מ־Google AI Studio, שמור מוצפן בטלפון. בלי חיוב בפרויקט של המפתח אין שום עלות.</P>

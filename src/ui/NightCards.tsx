@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Card, P, Button, Field, Badge, Row, Empty, he, statusTone } from './kit';
+import { Card, P, Button, Field, Badge, Row, Empty, he, statusTone, LoadState } from './kit';
 import { C } from './theme';
 import { useData } from './useData';
 import { cachedMorningReport, cloudOverview, getCloud, syncCloud, cloudSetup } from '../core/cloud';
@@ -25,7 +25,7 @@ export function NightQueue({ compact = false }: { compact?: boolean }) {
   const [goal, setGoal] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [d, reload] = useData(async () => {
+  const [d, reload, err_d] = useData(async () => {
     const s = await cloudSetup();
     if (!s.enabled) return { on: false, jobs: [], approvals: [], error: null as string | null };
     const ov = await cloudOverview();
@@ -33,7 +33,7 @@ export function NightQueue({ compact = false }: { compact?: boolean }) {
     const approvals = c && !ov.error ? (await cloudApprovals(c).catch(() => [])).filter((a) => a.status === 'pending') : [];
     return { on: true, jobs: ov.jobs, approvals, error: ov.error };
   }, [], 30000);
-  if (!d) return <Card title="עבודת לילה"><P dim>טוען…</P></Card>;
+  if (!d) return <Card title="עבודת לילה"><LoadState error={err_d} onRetry={reload} /></Card>;
   if (!d.on) return (
     <Card title="עבודת לילה" right={<Badge text="הענן כבוי" />}>
       <P dim>אפשר להשאיר לסוכן עבודה ארוכה שתרוץ בלילה בענן, גם כשהטלפון סגור, ולקבל דוח בבוקר. קודם מחברים את הענן בהגדרות.</P>

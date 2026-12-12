@@ -46,7 +46,7 @@ export function Field(props: TextInputProps & { label?: string }) {
   return (
     <View style={{ gap: 6 }}>
       {label ? <Text style={st.label}>{label}</Text> : null}
-      <TextInput placeholderTextColor={C.muted} {...rest} accessibilityLabel={label ?? rest.placeholder} style={[st.input, rest.multiline && { minHeight: 90, textAlignVertical: 'top' }, style]} />
+      <TextInput placeholderTextColor={C.muted} {...rest} accessibilityLabel={label ?? rest.accessibilityLabel ?? rest.placeholder} style={[st.input, rest.multiline && { minHeight: 90, textAlignVertical: 'top' }, style]} />
     </View>
   );
 }
@@ -61,6 +61,17 @@ export function Chip({ text, active, onPress }: { text: string; active?: boolean
       <Text style={[st.chipText, active && { color: C.accentText }]}>{text}</Text>
     </Pressable>
   );
+}
+
+/** Loading or error state with a retry, used while data is not there yet. */
+export function LoadState({ error, onRetry }: { error?: string | null; onRetry?: () => void }) {
+  if (error) return (
+    <View style={{ gap: S.sm, padding: S.lg, alignItems: 'center' }} accessibilityRole="alert">
+      <Text style={[st.p, { color: C.danger, textAlign: 'center' }]}>לא הצלחתי לטעון: {error}</Text>
+      {onRetry ? <Button small kind="quiet" title="לנסות שוב" onPress={onRetry} /> : null}
+    </View>
+  );
+  return <View style={{ padding: S.lg, alignItems: 'center', gap: S.sm }} accessibilityLabel="טוען"><ActivityIndicator color={C.accent} /><Text style={[st.p, { color: C.muted }]}>טוען…</Text></View>;
 }
 
 export function Empty({ text }: { text: string }) { return <Text style={[st.p, { color: C.muted, textAlign: 'center', padding: S.lg }]}>{text}</Text>; }

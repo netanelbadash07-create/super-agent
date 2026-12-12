@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Card, P, Button, Field, Badge, Row, Chip, Empty } from './kit';
+import { Card, P, Button, Field, Badge, Row, Chip, Empty, LoadState } from './kit';
 import { C } from './theme';
 import { useData } from './useData';
 import * as repo from '../db/repo';
@@ -17,7 +17,10 @@ export function DocsPanel() {
   const [openId, setOpenId] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [docs] = useData((db) => (q.trim() ? repo.searchDocuments(db, q.trim()) : repo.listDocuments(db)), [q]);
+  const [folder, setFolder] = useState<number | null | 'all'>('all');
+  const [projects] = useData((db) => repo.listProjects(db));
+  const [all, reload_docs, err_docs] = useData((db) => (q.trim() ? repo.searchDocuments(db, q.trim()) : repo.listDocuments(db)), [q]);
+  const docs = all && folder !== 'all' ? all.filter((d) => d.project_id === folder) : all;
   const [open] = useData(async (db) => (openId ? { d: await repo.getDocument(db, openId), versions: await repo.listDocumentVersions(db, openId) } : null), [openId]);
 
   const exp = async (id: number, as: ExportKind) => {
@@ -33,10 +36,15 @@ export function DocsPanel() {
     finally { setBusy(null); }
   };
 
-  if (!docs) return <Empty text="טוען…" />;
+  if (!docs) return <LoadState error={err_docs} onRetry={reload_docs} />;
   return <>
     <P dim>כל המסמכים, הצעות המחיר, הדוחות והמצגות שהסוכן יצר. כל שינוי נשמר כגרסה חדשה, ואפשר לחזור לגרסה קודמת.</P>
     <Field label="חיפוש במסמכים" value={q} onChangeText={setQ} placeholder="מילה מהכותרת או מהתוכן" />
+    {projects?.length ? <Row>
+      <Chip text="כל התיקיות" active={folder === 'all'} onPress={() => setFolder('all')} />
+      <Chip text="בלי פרויקט" active={folder === null} onPress={() => setFolder(null)} />
+      {projects.map((p) => <Chip key={p.id} text={`📁 ${p.name}`} active={folder === p.id} onPress={() => setFolder(p.id)} />)}
+    </Row> : null}
     {msg ? <P style={{ color: msg.ok ? C.success : C.danger }}>{msg.text}</P> : null}
     {docs.length === 0 ? <Empty text={q ? 'לא נמצאו מסמכים.' : 'אין מסמכים עדיין. אפשר לבקש מהסוכן בצ׳אט מסמך, הצעת מחיר, דוח או מצגת.'} /> : docs.map((d) => (
       <Card key={d.id} title={d.title} right={<Badge text={`${d.format.toUpperCase()} · v${d.version}`} />}>
@@ -48,6 +56,7 @@ export function DocsPanel() {
         </Row>
         {openId === d.id && open?.d ? <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8 }}>
           <P selectable>{open.d.content.slice(0, 4000)}{open.d.content.length > 4000 ? '…' : ''}</P>
+          {projects?.length ? <Row><P dim>תיקייה:</P><Chip text="בלי פרויקט" active={open.d.project_id == null} onPress={async () => { await repo.setDocumentProject(await initServices(), d.id, null); emitChange(); }} />{projects.map((p) => <Chip key={p.id} text={p.name} active={open.d!.project_id === p.id} onPress={async () => { await repo.setDocumentProject(await initServices(), d.id, p.id); emitChange(); }} />)}</Row> : null}
           <P style={{ fontWeight: '700' }}>גרסאות ({open.versions.length})</P>
           {open.versions.map((v) => (
             <Row key={v.version} style={{ justifyContent: 'space-between' }}>

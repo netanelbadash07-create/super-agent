@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { confirmAsk } from './confirm';
-import { Card, P, Button, Field, Badge, Row, Chip, Empty, he, statusTone } from './kit';
+import { Card, P, Button, Field, Badge, Row, Chip, Empty, he, statusTone, LoadState } from './kit';
 import { C } from './theme';
 import { useData } from './useData';
 import * as repo from '../db/repo';
@@ -21,7 +21,7 @@ export function TasksPanel() {
   const [pgoal, setPgoal] = useState('');
   const [open, setOpen] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [d] = useData(async (db) => {
+  const [d, reload_d, err_d] = useData(async (db) => {
     const projects = await repo.listProjects(db);
     const reports = await Promise.all(projects.map(async (p) => ({ p, r: await repo.projectReport(db, p.id) })));
     return { reports, tasks: await repo.listTasks(db, project != null ? { project_id: project } : {}), stuck: await repo.stuckTasks(db) };
@@ -31,7 +31,7 @@ export function TasksPanel() {
     try { await f(await initServices()); } catch (e: any) { setErr(String(e?.message ?? e)); }
     emitChange();
   };
-  if (!d) return <Empty text="טוען…" />;
+  if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
   const tasks = filter === 'open' ? d.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled') : d.tasks;
   return <>
     <Card title="פרויקטים">

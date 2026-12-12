@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { useLocalSearchParams, Stack } from 'expo-router';
-import { Screen, H2, P, Card, Button, Field, Badge, Row, Chip, Empty, he, statusTone } from '../../src/ui/kit';
+import { Screen, H2, P, Card, Button, Field, Badge, Row, Chip, Empty, he, statusTone, LoadState } from '../../src/ui/kit';
 import { C } from '../../src/ui/theme';
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
@@ -23,7 +23,7 @@ export default function StudioProject() {
   const [msg, setMsg] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
-  const [d] = useData(async (db) => {
+  const [d, reload_d, err_d] = useData(async (db) => {
     const p = await repo.getBuilderProject(db, pid);
     const versions = await repo.listBuilderVersions(db, pid);
     const v = viewVersion ?? p?.current_version ?? 0;
@@ -33,7 +33,7 @@ export default function StudioProject() {
   }, [pid, viewVersion], 2000);
 
   const html = useMemo(() => (d?.files.length ? bundle(d.files) : ''), [d?.files]);
-  if (!d?.p) return <Screen><Empty text="טוען…" /></Screen>;
+  if (!d?.p) return <Screen><LoadState error={err_d} onRetry={reload_d} /></Screen>;
   const p = d.p;
   const spec = JSON.parse(p.spec || '{}');
   const lastJob = d.jobs[0];

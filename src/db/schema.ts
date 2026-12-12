@@ -140,6 +140,9 @@ export const MIGRATIONS: string[] = [
   CREATE TRIGGER IF NOT EXISTS sync_builder_projects_delete AFTER DELETE ON builder_projects WHEN (SELECT applying FROM sync_flag) = 0
     BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('builder_projects', OLD.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
   `,
+  `
+  ALTER TABLE memories ADD COLUMN project_id INTEGER;
+  `,
 ];
 
 // Tables that are copied to the cloud (see src/cloud/sync.ts).

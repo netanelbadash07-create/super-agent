@@ -4,7 +4,7 @@ import { syncNow, restoreAll, type SyncResult } from '../cloud/sync';
 import { listCloudJobs, importResults, latestMorningReport, cloudStatus, type CloudJob, type MorningReport, type CloudStatus } from '../cloud/night';
 import { setCloudProvider } from '../cloud/provider';
 import { getSecret, setSecret } from './secrets';
-import { initServices } from './services';
+import { initServices, device } from './services';
 import * as repo from '../db/repo';
 import { emitChange } from './bus';
 
@@ -47,6 +47,7 @@ export async function connectCloud(url: string, anonKey: string): Promise<string
   await repo.setSetting(db, 'cloud_enabled', '1');
   client = c;
   await repo.logActivity(db, 'cloud', r.created ? 'הענן חובר: המכשיר נרשם בפרויקט Supabase' : 'הענן חובר מחדש');
+  scheduleMorningNotice().catch(() => {});
   emitChange();
   return r.created ? 'הענן חובר. מעכשיו הנתונים נשמרים גם בענן.' : 'המכשיר כבר היה רשום; החיבור חודש.';
 }
@@ -111,7 +112,23 @@ export async function setNightAiKey(enable: boolean): Promise<boolean> {
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
+/** A local reminder at 07:05 that the morning report is ready (no push service needed). */
+export async function scheduleMorningNotice(): Promise<void> {
+  const db = await initServices();
+  const s = await cloudSetup();
+  const old = await repo.getSetting(db, 'morning_notice_id', '');
+  if (old) await device.cancelNotification(old).catch(() => {});
+  if (!s.enabled) { await repo.setSetting(db, 'morning_notice_id', ''); return; }
+  const at = new Date(); at.setHours(7, 5, 0, 0);
+  if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1);
+  try {
+    const id = await device.scheduleNotification('SUPER AGENT · דוח הבוקר מוכן', 'מה הושלם בלילה, מה מחכה לאישורך ומה על הפרק היום.', at);
+    await repo.setSetting(db, 'morning_notice_id', id);
+  } catch { /* notifications not allowed or not available */ }
+}
+
 export function startCloudLoop() {
+  scheduleMorningNotice().catch(() => {});
   if (timer) return;
   syncCloud().catch(() => {});
   timer = setInterval(() => { syncCloud().catch(() => {}); }, 5 * 60 * 1000);

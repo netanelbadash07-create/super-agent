@@ -145,3 +145,19 @@ describe('night mode', () => {
     expect(await repo.listApprovals(db, 'pending')).toHaveLength(0);
   });
 });
+
+describe('project context', () => {
+  test('memories of one project stay out of another project', async () => {
+    const db = await testDb();
+    const a = await repo.createProject(db, 'מאפייה');
+    const b = await repo.createProject(db, 'סטודיו');
+    await repo.addMemory(db, 'הלקוח הראשי של המאפייה הוא דנה', 'fact', a.id);
+    await repo.addMemory(db, 'הלקוח הראשי של הסטודיו הוא יוסי', 'fact', b.id);
+    await repo.addMemory(db, 'הלקוח תמיד מקבל סיכום קצר', 'preference');
+    const inA = (await repo.searchMemories(db, 'הלקוח הראשי', 8, a.id)).map((m) => m.content);
+    expect(inA).toContain('הלקוח הראשי של המאפייה הוא דנה');
+    expect(inA).toContain('הלקוח תמיד מקבל סיכום קצר');
+    expect(inA).not.toContain('הלקוח הראשי של הסטודיו הוא יוסי');
+    expect(await repo.searchMemories(db, 'הלקוח הראשי', 8)).toHaveLength(3);
+  });
+});

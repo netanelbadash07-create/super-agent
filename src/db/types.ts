@@ -22,7 +22,7 @@ export interface Task {
 }
 export interface Message { id: number; conversation_id: number; role: 'user' | 'assistant' | 'system'; text: string; run_id: number | null; created_at: string }
 export interface Conversation { id: number; title: string; created_at: string; updated_at: string; project_id: number | null; archived: number }
-export interface Memory { id: number; kind: string; content: string; created_at: string }
+export interface Memory { id: number; kind: string; content: string; created_at: string; project_id: number | null }
 export interface Approval {
   id: number; run_id: number | null; tool: string; args: string; summary: string; risk: string;
   status: ApprovalStatus; result: string | null; created_at: string; decided_at: string | null;

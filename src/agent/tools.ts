@@ -8,6 +8,8 @@ import { markdownToHtml, wrapHtmlDocument, csvFromRows } from '../lib/markdown';
 import { htmlToText } from '../lib/html';
 import { currentCloud } from '../cloud/provider';
 import { exportDocument, EXPORT_MIME, type ExportKind } from '../core/exportDoc';
+import { quoteMarkdown } from '../core/quote';
+import { systemCheck, checkSummary } from '../core/systemCheck';
 import { currentTokenStore, githubRepos, githubIssues, githubCreateIssue, notionSearch, notionCreatePage } from '../core/connections';
 import { enqueueNight, listCloudJobs } from '../cloud/night';
 
@@ -232,6 +234,32 @@ export const TOOLS: ToolDef[] = [
     async execute(a) { try { const r = await notionCreatePage(currentTokenStore(), str(a.parent_id), str(a.title), str(a.text)); return ok('העמוד נוצר ב־Notion', r, !!r.id, 'Notion החזיר מזהה עמוד'); } catch (e: any) { return fail(e.message); } },
   },
 
+  {
+    name: 'create_quote', label: 'הצעת מחיר', risk: 'safe', category: 'business',
+    description: 'Create a price quote document with exact totals (discount, VAT default 18%). Then use export_document as pdf or docx to make the file. Prices are per unit in NIS.',
+    parameters: { type: 'object', properties: {
+      client: { type: 'string' }, business: { type: 'string' },
+      items: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, qty: { type: 'number' }, price: { type: 'number' } }, required: ['name', 'qty', 'price'] } },
+      vat_percent: { type: 'number' }, discount_percent: { type: 'number' }, valid_days: { type: 'integer' }, notes: { type: 'string' },
+    }, required: ['client', 'items'] },
+    async execute(a, ctx) {
+      try {
+        const q = quoteMarkdown({ client: str(a.client), business: a.business ? str(a.business) : undefined, items: (a.items ?? []).map((i: any) => ({ name: str(i.name), qty: num(i.qty), price: num(i.price) })), vatPercent: a.vat_percent != null ? num(a.vat_percent) : undefined, discountPercent: a.discount_percent != null ? num(a.discount_percent) : undefined, validDays: a.valid_days != null ? num(a.valid_days) : undefined, notes: a.notes ? str(a.notes) : undefined });
+        const d = await repo.createDocument(ctx.db, q.title, 'md', q.markdown);
+        return ok(`הצעת המחיר נוצרה (מסמך #${d.id}), סה״כ ${q.total.toLocaleString('he-IL')} ₪ כולל מע״מ`, { id: d.id, total: q.total }, !!(await repo.getDocument(ctx.db, d.id)), 'המסמך נשמר');
+      } catch (e: any) { return fail(e.message); }
+    },
+  },
+  {
+    name: 'system_check', label: 'בדיקת מערכת', risk: 'safe', category: 'internal',
+    description: 'Run a health check of the app: database, AI usage, connections, background jobs and pending approvals.',
+    parameters: { type: 'object', properties: {} },
+    async execute(_a, ctx) {
+      const items = await systemCheck(ctx.db, { hasAiKey: true, cloud: async () => { const c = currentCloud(); if (!c) return null; const s = await c.rpc<any>('sa_status', {}); return `${s.records} רשומות בענן, ${s.jobs_queued} עבודות בתור`; } });
+      return ok(checkSummary(items), items, true, 'הבדיקות רצו עכשיו');
+    },
+  },
+
   // ---------- night mode (cloud) ----------
   {
     name: 'schedule_night_work', label: 'העברה לעבודת לילה בענן', risk: 'safe', category: 'internal',
@@ -250,10 +278,10 @@ export const TOOLS: ToolDef[] = [
   // ---------- memory ----------
   {
     name: 'save_memory', label: 'שמירה בזיכרון', risk: 'safe', category: 'internal',
-    description: 'Save a fact, decision or preference for later conversations. kind: fact, preference, decision.',
-    parameters: { type: 'object', properties: { content: { type: 'string' }, kind: { type: 'string', enum: ['fact', 'preference', 'decision'] } }, required: ['content'] },
+    description: 'Save a fact, decision or preference for later conversations. kind: fact, preference, decision. project_id: only when it belongs to one project (kept out of other projects).',
+    parameters: { type: 'object', properties: { content: { type: 'string' }, kind: { type: 'string', enum: ['fact', 'preference', 'decision'] }, project_id: { type: 'integer' } }, required: ['content'] },
     async execute(a, ctx) {
-      const m = await repo.addMemory(ctx.db, str(a.content), str(a.kind, 'fact'));
+      const m = await repo.addMemory(ctx.db, str(a.content), str(a.kind, 'fact'), a.project_id != null && (await repo.getProject(ctx.db, num(a.project_id))) ? num(a.project_id) : null);
       return ok('נשמר בזיכרון', m, (await repo.listMemories(ctx.db)).some((x) => x.id === m.id), 'נמצא בזיכרון');
     },
   },

@@ -9,6 +9,7 @@ import type { PhoneMode } from '../../src/agent/device';
 import * as repo from '../../src/db/repo';
 import { emitChange } from '../../src/core/bus';
 import { CloudCard } from '../../src/ui/CloudCard';
+import { SystemCheckCard } from '../../src/ui/SystemCheckCard';
 import Constants from 'expo-constants';
 import { exportBackupFile, importBackupFile } from '../../src/core/backup';
 import { confirmAsk } from '../../src/ui/confirm';
@@ -120,6 +121,8 @@ export default function Settings() {
           emitChange(); setSaved('ההיסטוריה נמחקה.');
         }} />
       </Card>
+
+      <SystemCheckCard />
 
       <Card title="על האפליקציה">
         <P dim>SUPER AGENT גרסה {Constants.expoConfig?.version ?? '1.1.0'} · תקציב 0 ש״ח · אין חיובים, אין רכישות ואין שירות בתשלום.</P>

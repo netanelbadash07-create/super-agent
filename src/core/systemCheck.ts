@@ -1,0 +1,40 @@
+import type { Db } from '../db/types';
+import * as repo from '../db/repo';
+import { SYNCED_TABLES } from '../db/schema';
+
+export interface CheckItem { name: string; ok: boolean | null; detail: string }
+
+/** A health check of everything the app relies on. ok=null means "not set up", not a failure. */
+export async function systemCheck(db: Db, opts: { hasAiKey: boolean; pingAi?: () => Promise<string>; cloud?: () => Promise<string | null>; notifications?: () => Promise<boolean> }): Promise<CheckItem[]> {
+  const out: CheckItem[] = [];
+  try {
+    const ver = await db.get<{ v: number }>('SELECT v FROM schema_version');
+    const integrity = await db.get<{ integrity_check: string }>('PRAGMA integrity_check');
+    let rows = 0;
+    for (const t of SYNCED_TABLES) rows += (await db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${t}`))?.n ?? 0;
+    out.push({ name: 'מסד הנתונים בטלפון', ok: integrity?.integrity_check === 'ok', detail: `גרסת מבנה ${ver?.v}, ${rows} רשומות, בדיקת שלמות: ${integrity?.integrity_check}` });
+  } catch (e: any) { out.push({ name: 'מסד הנתונים בטלפון', ok: false, detail: String(e?.message ?? e) }); }
+
+  if (!opts.hasAiKey) out.push({ name: 'מנוע ה־AI (Gemini)', ok: null, detail: 'אין מפתח. מזינים בהגדרות.' });
+  else if (opts.pingAi) { try { out.push({ name: 'מנוע ה־AI (Gemini)', ok: true, detail: await opts.pingAi() }); } catch (e: any) { out.push({ name: 'מנוע ה־AI (Gemini)', ok: false, detail: e?.hebrew ?? String(e?.message ?? e) }); } }
+
+  const stats = await repo.aiStatsToday(db);
+  out.push({ name: 'בקשות AI היום', ok: stats.total === 0 ? null : stats.ok / stats.total >= 0.8, detail: `${stats.total} בקשות, ${stats.ok} הצליחו` });
+
+  if (opts.cloud) { try { const c = await opts.cloud(); out.push({ name: 'ענן Supabase', ok: c === null ? null : true, detail: c ?? 'הענן לא מחובר' }); } catch (e: any) { out.push({ name: 'ענן Supabase', ok: false, detail: e?.hebrew ?? String(e?.message ?? e) }); } }
+
+  for (const c of await repo.listConnections(db)) out.push({ name: `חיבור ${c.service}`, ok: c.status === 'connected' ? true : c.status === 'error' ? false : null, detail: c.status === 'connected' ? `מחובר (${c.account})` : c.last_error ?? 'לא מחובר' });
+
+  const stuckJobs = await db.all<{ id: number }>("SELECT id FROM jobs WHERE status = 'failed' AND updated_at > ?", [new Date(Date.now() - 86400000).toISOString()]);
+  out.push({ name: 'עבודות ברקע', ok: stuckJobs.length === 0, detail: stuckJobs.length ? `${stuckJobs.length} נכשלו ב־24 השעות האחרונות` : 'אין כשלים ב־24 השעות האחרונות' });
+  const pending = await repo.listApprovals(db, 'pending');
+  out.push({ name: 'אישורים ממתינים', ok: pending.length === 0 ? true : null, detail: pending.length ? `${pending.length} פעולות מחכות לך` : 'אין' });
+  if (opts.notifications) { try { const n = await opts.notifications(); out.push({ name: 'התראות', ok: n, detail: n ? 'מותרות' : 'לא מאושרות בהגדרות הטלפון' }); } catch { out.push({ name: 'התראות', ok: null, detail: 'לא נבדק' }); } }
+  return out;
+}
+
+export function checkSummary(items: CheckItem[]): string {
+  const bad = items.filter((i) => i.ok === false).length;
+  const unset = items.filter((i) => i.ok === null).length;
+  return bad ? `${bad} בעיות נמצאו` : unset ? `הכול תקין; ${unset} דברים עוד לא הוגדרו` : 'הכול תקין';
+}

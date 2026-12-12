@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Card, P, Button, Field, Badge, Row } from './kit';
+import { Card, P, Button, Field, Badge, Row, LoadState } from './kit';
 import { C } from './theme';
 import { cloudSetup, connectCloud, disconnectCloud, syncCloud, restoreFromCloud, cloudOverview, setNightAiKey, DEFAULT_CLOUD_URL, DEFAULT_CLOUD_KEY } from '../core/cloud';
 import { CloudError } from '../cloud/client';
@@ -13,7 +13,7 @@ export function CloudCard() {
   const [anon, setAnon] = useState(DEFAULT_CLOUD_KEY);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [st, reload] = useData(async (db) => {
+  const [st, reload, err_st] = useData(async (db) => {
     const s = await cloudSetup();
     const ov = s.enabled ? await cloudOverview() : { status: null, jobs: [], error: null };
     return { s, ov, last: await repo.getSetting(db, 'cloud_last_sync', ''), err: await repo.getSetting(db, 'cloud_last_error', '') };
@@ -26,7 +26,7 @@ export function CloudCard() {
     finally { setBusy(null); reload(); }
   };
 
-  if (!st) return <Card title="ענן ועבודת לילה"><P dim>טוען…</P></Card>;
+  if (!st) return <Card title="ענן ועבודת לילה"><LoadState error={err_st} onRetry={reload} /></Card>;
   const on = st.s.enabled && st.s.connected;
   const s = st.ov.status;
   return (

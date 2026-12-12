@@ -30,7 +30,7 @@ function fakeGemini(url, body) {
     agentStep++;
     log.push(`agent step ${agentStep}`);
     if (agentStep === 1) return reply([{ functionCall: { name: 'set_plan', args: { steps: ['ליצור משימה', 'לשמור העדפה', 'לשתף סיכום'] } } }]);
-    if (agentStep === 2) return reply([{ functionCall: { name: 'create_task', args: { title: 'להתקשר לספק', priority: 1 } } }, { functionCall: { name: 'save_memory', args: { content: 'מיטל אוהבת תשובות קצרות', kind: 'preference' } } }]);
+    if (agentStep === 2) return reply([{ functionCall: { name: 'create_task', args: { title: 'להתקשר לספק', priority: 1 } } }, { functionCall: { name: 'save_memory', args: { content: 'מיטל אוהבת תשובות קצרות', kind: 'preference' } } }, { functionCall: { name: 'create_document', args: { title: 'הצעת מחיר בדיקה', format: 'md', content: '# הצעת מחיר\n\n| פריט | מחיר |\n|---|---|\n| לוגו | 1200 |' } } }]);
     if (agentStep === 3) return reply([{ functionCall: { name: 'share_text', args: { text: 'סיכום: נוצרה משימה להתקשר לספק' } } }]);
     if (agentStep === 4) return reply([{ text: 'יצרתי משימה ושמרתי העדפה. השיתוף ממתין לאישורך.' }]);
     return reply([{ text: 'עדכנתי: השיתוף טופל לפי מה שהמכשיר אפשר.' }]);
@@ -46,12 +46,26 @@ function fakeGemini(url, body) {
 async function clickText(page, text, exact = true) {
   const ok = await page.evaluate((t, exact) => {
     const els = Array.from(document.querySelectorAll('[role=button],button,div,span'));
-    const el = els.find((e) => (exact ? e.textContent.trim() === t : e.textContent.includes(t)) && e.offsetParent !== null && !Array.from(e.children).some((c) => (exact ? c.textContent.trim() === t : c.textContent.includes(t))));
+    const vis = (e) => { if (e.checkVisibility && !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight * 3; };
+    const el = els.find((e) => (exact ? e.textContent.trim() === t : e.textContent.includes(t)) && e.offsetParent !== null && vis(e) && !Array.from(e.children).some((c) => (exact ? c.textContent.trim() === t : c.textContent.includes(t))));
     if (!el) return false;
     (el.closest('[role=button],button,[tabindex]') || el).click();
     return true;
   }, text, exact);
   if (!ok) throw new Error(`לא נמצא: ${text}`);
+  await new Promise((r) => setTimeout(r, 700));
+}
+async function clickReal(page, text) {
+  const pt = await page.evaluate((t) => {
+    const els = Array.from(document.querySelectorAll('div,span'));
+    const el = els.find((e) => e.textContent.includes(t) && !Array.from(e.children).some((c) => c.textContent.includes(t)) && (!e.checkVisibility || e.checkVisibility({ visibilityProperty: true })) && e.getBoundingClientRect().width > 0);
+    if (!el) return null;
+    el.scrollIntoView({ block: 'center' });
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, text);
+  if (!pt) throw new Error(`לא נמצא: ${text}`);
+  await page.mouse.click(pt.x, pt.y);
   await new Promise((r) => setTimeout(r, 700));
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -154,6 +168,59 @@ async function waitText(page, t, ms = 20000) {
     await waitText(page, 'app.js');
     await clickText(page, 'גרסאות');
     await waitText(page, 'גרסה 1 (נוכחית)');
+  });
+  await page.goto(URL0, { waitUntil: 'networkidle0' }); await sleep(2000);
+  await step('ניהול שיחות: שינוי שם', async () => {
+    await clickText(page, 'צ׳אט');
+    await clickText(page, '☰ ניהול שיחות');
+    await waitText(page, 'ניהול שיחות');
+    await clickText(page, 'שינוי שם');
+    const f = await page.$('input[aria-label="שם חדש לשיחה"],textarea[aria-label="שם חדש לשיחה"]');
+    await f.click({ clickCount: 3 }); await f.type('שיחת בדיקה');
+    await clickText(page, 'שמירה');
+    await waitText(page, 'שיחת בדיקה');
+    await page.type('input[aria-label="חיפוש בשיחות"],textarea[aria-label="חיפוש בשיחות"]', 'לספק');
+    await waitText(page, 'שיחת בדיקה');
+    await page.screenshot({ path: `${shots}/8-conversations.png` });
+    await clickText(page, 'סגירה');
+  });
+  await step('משימות: פרויקט, התחלה והשהיה, אחראי', async () => {
+    await clickText(page, 'בקרה');
+    await clickText(page, 'פרויקטים ומשימות');
+    await page.type('input[aria-label="פרויקט חדש"],textarea[aria-label="פרויקט חדש"]', 'פרויקט בדיקה');
+    await clickText(page, 'יצירת פרויקט');
+    await waitText(page, '0 מתוך 0 הושלמו');
+    { const pt = await page.evaluate(() => { const el = document.querySelector('[aria-label^="להתקשר לספק"]'); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }); if (!pt) throw new Error('שורת המשימה לא נמצאה'); await page.mouse.click(pt.x, pt.y); await sleep(800); }
+    await clickText(page, 'להתחיל');
+    await waitText(page, 'בביצוע');
+    await clickText(page, 'להשהות');
+    await waitText(page, 'מושהה');
+    await clickText(page, 'חוקר');
+    await waitText(page, 'אחראי: חוקר');
+    await page.screenshot({ path: `${shots}/9-tasks.png` });
+  });
+  await step('מסמכים: ייצוא Word ו־Excel אמיתיים, גרסאות', async () => {
+    await clickText(page, 'מסמכים');
+    await waitText(page, 'הצעת מחיר בדיקה');
+    await clickText(page, 'Word');
+    await waitText(page, '.docx');
+    await clickText(page, 'Excel');
+    await waitText(page, '.xlsx');
+    await clickText(page, 'פתיחה וגרסאות');
+    await waitText(page, 'גרסאות (1)');
+    await page.screenshot({ path: `${shots}/10-docs.png` });
+  });
+  await step('חיבורים: GitHub ו־Notion', async () => {
+    await clickText(page, 'חיבורים');
+    await waitText(page, 'ליצירת token ב־GitHub');
+    await waitText(page, 'ליצירת token ב־Notion');
+    await page.screenshot({ path: `${shots}/11-connections.png` });
+  });
+  await step('גיבוי לקובץ', async () => {
+    await clickText(page, 'הגדרות');
+    await clickText(page, 'גיבוי לקובץ');
+    await waitText(page, 'נוצר גיבוי עם');
+    await page.screenshot({ path: `${shots}/12-backup.png` });
   });
   console.log(results.join('\n'));
   console.log('fake gemini:', log.length, 'agent calls; code calls', codeCalls, '; qa calls', qaCalls);

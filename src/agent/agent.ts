@@ -14,15 +14,19 @@ export interface AgentDeps extends Omit<ToolContext, 'runId'> {
 
 export interface RunOutcome { runId: number; status: 'done' | 'waiting_approval' | 'failed' | 'cancelled'; text: string }
 
-async function systemPrompt(db: Db, goal: string): Promise<string> {
-  const mems = await repo.searchMemories(db, goal, 8);
-  const prefs = (await repo.listMemories(db)).filter((m) => m.kind === 'preference').slice(0, 10);
+async function systemPrompt(db: Db, goal: string, conversationId: number | null = null): Promise<string> {
+  const conv = conversationId != null ? await repo.getConversation(db, conversationId) : null;
+  const projectId = conv?.project_id ?? undefined;
+  const project = projectId != null ? await repo.getProject(db, projectId) : null;
+  const mems = await repo.searchMemories(db, goal, 8, projectId);
+  const prefs = (await repo.listMemories(db)).filter((m) => m.kind === 'preference' && (projectId == null || m.project_id == null || m.project_id === projectId)).slice(0, 10);
   const all = [...new Map([...prefs, ...mems].map((m) => [m.id, m])).values()];
-  const openTasks = (await repo.listTasks(db, { status: 'open' })).slice(0, 15);
+  const openTasks = (await repo.listTasks(db, projectId != null ? { status: 'open', project_id: projectId } : { status: 'open' })).slice(0, 15);
   const projects = (await repo.listProjects(db)).slice(0, 10);
   const today = new Date();
   return [
     MAIN_AGENT_SYSTEM,
+    project ? `\nהשיחה הזו שייכת לפרויקט #${project.id} "${project.name}"${project.goal ? ` (מטרה: ${project.goal})` : ''}. התמקד בו; זיכרון ששייך רק לפרויקט הזה שומרים עם project_id=${project.id}.` : '',
     `\nהיום: ${today.toLocaleDateString('he-IL', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} ${today.toTimeString().slice(0, 5)}.`,
     all.length ? `\nזיכרון רלוונטי:\n${all.map((m) => `- (${m.kind}) ${m.content}`).join('\n')}` : '',
     projects.length ? `\nפרויקטים: ${projects.map((p) => `#${p.id} ${p.name}`).join(', ')}` : '',
@@ -74,7 +78,7 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
   if (!run) throw new Error('run not found');
   let state: Content[] = JSON.parse(run.state || '[]');
   await repo.updateRun(db, runId, { status: 'running', error: null });
-  const system = await systemPrompt(db, run.goal);
+  const system = await systemPrompt(db, run.goal, run.conversation_id);
 
   for (let step = 0; step < maxSteps; step++) {
     const fresh = await repo.getRun(db, runId);

@@ -128,15 +128,17 @@ export const listMessages = (db: Db, conversation_id: number, limit = 200) =>
   db.all<Message>('SELECT * FROM (SELECT * FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id ASC', [conversation_id, limit]);
 
 // ---------- memory ----------
-export async function addMemory(db: Db, content: string, kind = 'fact'): Promise<Memory> {
-  const r = await db.run('INSERT INTO memories (kind, content, created_at) VALUES (?, ?, ?)', [kind, content.slice(0, 2000), now()]);
+export async function addMemory(db: Db, content: string, kind = 'fact', project_id: number | null = null): Promise<Memory> {
+  const r = await db.run('INSERT INTO memories (kind, content, created_at, project_id) VALUES (?, ?, ?, ?)', [kind, content.slice(0, 2000), now(), project_id]);
   return (await db.get<Memory>('SELECT * FROM memories WHERE id = ?', [r.lastId]))!;
 }
 export const listMemories = (db: Db) => db.all<Memory>('SELECT * FROM memories ORDER BY id DESC');
-export async function searchMemories(db: Db, query: string, limit = 8): Promise<Memory[]> {
+/** projectId: undefined = all memories; a number = that project's memories plus general ones (other projects are left out). */
+export async function searchMemories(db: Db, query: string, limit = 8, projectId?: number | null): Promise<Memory[]> {
+  const scope = projectId === undefined ? '' : projectId === null ? 'WHERE project_id IS NULL' : 'WHERE project_id IS NULL OR project_id = ' + Number(projectId);
   const words = query.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter((w) => w.length > 1).slice(0, 8);
-  if (!words.length) return db.all<Memory>('SELECT * FROM memories ORDER BY id DESC LIMIT ?', [limit]);
-  const all = await db.all<Memory>('SELECT * FROM memories ORDER BY id DESC LIMIT 500');
+  if (!words.length) return db.all<Memory>(`SELECT * FROM memories ${scope} ORDER BY id DESC LIMIT ?`, [limit]);
+  const all = await db.all<Memory>(`SELECT * FROM memories ${scope} ORDER BY id DESC LIMIT 500`);
   return all
     .map((m) => ({ m, score: words.reduce((s, w) => s + (m.content.includes(w) ? 1 : 0), 0) + (m.kind === 'preference' ? 0.5 : 0) }))
     .filter((x) => x.score > 0)
@@ -248,6 +250,7 @@ export const listDocumentVersions = (db: Db, id: number) =>
   db.all<{ version: number; created_at: string; content: string }>('SELECT version, created_at, content FROM document_versions WHERE document_id = ? ORDER BY version DESC', [id]);
 export const searchDocuments = (db: Db, q: string) =>
   db.all<DocumentRow>("SELECT id, title, format, substr(content,1,200) AS content, created_at, project_id, version FROM documents WHERE title LIKE ? OR content LIKE ? ORDER BY id DESC LIMIT 50", [`%${q}%`, `%${q}%`]);
+export async function setDocumentProject(db: Db, id: number, project_id: number | null) { await db.run('UPDATE documents SET project_id = ? WHERE id = ?', [project_id, id]); }
 export const getDocument = (db: Db, id: number) => db.get<DocumentRow>('SELECT * FROM documents WHERE id = ?', [id]);
 export const listDocuments = (db: Db) => db.all<DocumentRow>('SELECT id, title, format, substr(content,1,200) AS content, created_at, project_id, version FROM documents ORDER BY id DESC');
 export async function deleteDocument(db: Db, id: number) { await db.run('DELETE FROM document_versions WHERE document_id = ?', [id]); return (await db.run('DELETE FROM documents WHERE id = ?', [id])).changes; }

@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text } from 'react-native';
 import { router } from 'expo-router';
-import { Screen, H1, H2, P, Card, Button, Badge, Row, Empty, he, statusTone } from '../../src/ui/kit';
+import { Screen, H1, H2, P, Card, Button, Badge, Row, Empty, he, statusTone, LoadState } from '../../src/ui/kit';
 import { C } from '../../src/ui/theme';
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
@@ -10,7 +10,7 @@ import { CAPABILITIES } from '../../src/core/capabilities';
 import { MorningReportCard, NightQueue } from '../../src/ui/NightCards';
 
 export default function Home() {
-  const [d] = useData(async (db) => {
+  const [d, reload_d, err_d] = useData(async (db) => {
     const s = await loadSettings();
     const [approvals, jobs, runs, activity, tasks, ai] = await Promise.all([
       repo.listApprovals(db, 'pending'), repo.listJobs(db, 20), repo.listRuns(db, 10), repo.listActivity(db, 8),
@@ -18,7 +18,7 @@ export default function Home() {
     ]);
     return { s, approvals, jobs, runs, activity, tasks, ai };
   }, [], 4000);
-  if (!d) return <Screen><Empty text="טוען…" /></Screen>;
+  if (!d) return <Screen><LoadState error={err_d} onRetry={reload_d} /></Screen>;
   const running = d.jobs.filter((j) => j.status === 'running' || j.status === 'queued');
   const failed = d.jobs.filter((j) => j.status === 'failed').slice(0, 3);
   const activeRuns = d.runs.filter((r) => r.status === 'running');

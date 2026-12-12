@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { confirmAsk } from './confirm';
-import { Card, P, Button, Field, Badge, Row, Chip, Empty } from './kit';
+import { Card, P, Button, Field, Badge, Row, Chip, Empty, LoadState } from './kit';
 import { C } from './theme';
 import { useData } from './useData';
 import * as repo from '../db/repo';
@@ -15,14 +15,14 @@ export function ConversationManager({ current, onOpen, onClose }: { current: num
   const [projectFilter, setProjectFilter] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [title, setTitle] = useState('');
-  const [d] = useData(async (db) => {
+  const [d, reload_d, err_d] = useData(async (db) => {
     const projects = await repo.listProjects(db);
     const list = q.trim() ? (await repo.searchConversations(db, q.trim())).filter((c) => !!c.archived === archived) : (await repo.listConversations(db, archived)).map((c) => ({ ...c, snippet: null as string | null }));
     return { projects, list: projectFilter == null ? list : list.filter((c) => c.project_id === projectFilter) };
   }, [q, archived, projectFilter]);
 
   const run = async (f: (db: Awaited<ReturnType<typeof initServices>>) => Promise<unknown>) => { await f(await initServices()); emitChange(); };
-  if (!d) return <Card title="שיחות"><P dim>טוען…</P></Card>;
+  if (!d) return <Card title="שיחות"><LoadState error={err_d} onRetry={reload_d} /></Card>;
   const pname = (id: number | null) => d.projects.find((p) => p.id === id)?.name;
   return (
     <Card title="ניהול שיחות" right={<Button small kind="ghost" title="סגירה" onPress={onClose} />}>
