@@ -11,6 +11,11 @@ import { ROLES } from '../../src/agent/roles';
 import { TOOLS } from '../../src/agent/tools';
 import { CAPABILITIES } from '../../src/core/capabilities';
 import { NightQueue } from '../../src/ui/NightCards';
+import { runAutomation, setAutomationEnabled } from '../../src/core/automations';
+import { getCloud } from '../../src/core/cloud';
+import { enqueueNight } from '../../src/cloud/night';
+import { confirmAsk } from '../../src/ui/confirm';
+import { exportTransactions, EXPORT_MIME } from '../../src/core/exportDoc';
 import { TasksPanel } from '../../src/ui/TasksPanel';
 import { DocsPanel } from '../../src/ui/DocsPanel';
 import { ConnectionsPanel } from '../../src/ui/ConnectionsPanel';
@@ -102,16 +107,23 @@ function Business() {
   const [cat, setCat] = useState('');
   const [kind, setKind] = useState<'income' | 'expense'>('income');
   const [err, setErr] = useState<string | null>(null);
+  const [exp, setExp] = useState<{ ok: boolean; text: string } | null>(null);
   if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
   return <>
     <Card title="החודש">
       <Row><Badge text={`הכנסות ${d.month.income.toLocaleString('he-IL')} ₪`} tone="good" /><Badge text={`הוצאות ${d.month.expense.toLocaleString('he-IL')} ₪`} tone="bad" /><Badge text={`רווח ${d.month.profit.toLocaleString('he-IL')} ₪`} tone="info" /></Row>
       {d.month.byCategory.map((c, i) => <P key={i} dim>• {c.kind === 'income' ? 'הכנסה' : 'הוצאה'} · {c.category}: {c.total.toLocaleString('he-IL')} ₪</P>)}
-      <Button small kind="quiet" title="ייצוא לאקסל (CSV)" onPress={async () => {
-        const rows: (string | number)[][] = [['תאריך', 'סוג', 'סכום', 'קטגוריה', 'הערה'], ...d.txns.map((t) => [t.date, t.kind === 'income' ? 'הכנסה' : 'הוצאה', t.amount, t.category, t.note])];
-        const uri = await device.writeFile(`תנועות-${new Date().toISOString().slice(0, 10)}.csv`, csvFromRows(rows));
-        await device.shareFile(uri, 'text/csv');
+      <Button small kind="quiet" title="ייצוא החודש ל־Excel" onPress={async () => {
+        setExp(null);
+        try {
+          const to = new Date().toISOString().slice(0, 10);
+          const r = await exportTransactions(await initServices(), device, `${to.slice(0, 7)}-01`, to);
+          const shared = await device.shareFile(r.uri, EXPORT_MIME.xlsx);
+          setExp({ ok: true, text: shared === 'shared' ? `הקובץ ${r.name} נוצר עם ${r.count} תנועות ונפתח חלון שיתוף.` : `הקובץ ${r.name} נשמר עם ${r.count} תנועות.` });
+          emitChange();
+        } catch (e: any) { setExp({ ok: false, text: e.message }); }
       }} />
+      {exp ? <P style={{ color: exp.ok ? C.success : C.danger }}>{exp.text}</P> : null}
     </Card>
     <Card title="רישום תנועה">
       <Row><Chip text="הכנסה" active={kind === 'income'} onPress={() => setKind('income')} /><Chip text="הוצאה" active={kind === 'expense'} onPress={() => setKind('expense')} /></Row>
@@ -205,37 +217,63 @@ function Automations() {
   const [name, setName] = useState('דוח בוקר');
   const [time, setTime] = useState('08:00');
   const [prompt, setPrompt] = useState('הכן לי דוח בוקר קצר: משימות פתוחות לפי עדיפות, עבודות שנכשלו, אישורים שממתינים, והצעה אחת לשיפור.');
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [times, setTimes] = useState<Record<number, string>>({});
   if (!list) return <LoadState error={err_list} onRetry={reload_list} />;
   const add = async () => {
     setMsg(null);
-    if (!/^\d{2}:\d{2}$/.test(time)) { setMsg('השעה צריכה להיות בפורמט 08:00'); return; }
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) { setMsg({ ok: false, text: 'השעה צריכה להיות בפורמט 08:00' }); return; }
+    if (!name.trim() || !prompt.trim()) { setMsg({ ok: false, text: 'צריך שם ותיאור של מה הסוכן יעשה' }); return; }
     const db = await initServices();
-    const a = await repo.addAutomation(db, { name, kind: 'daily', time, prompt });
-    try {
-      const [h, m] = time.split(':').map(Number);
-      const next = new Date(); next.setHours(h, m, 0, 0); if (next < new Date()) next.setDate(next.getDate() + 1);
-      const id = await device.scheduleNotification(`SUPER AGENT: ${name}`, 'הדוח יוכן כשתפתחי את האפליקציה', next);
-      await repo.updateAutomation(db, a.id, { notification_id: id });
-    } catch { setMsg('האוטומציה נשמרה, אבל התזכורת לא נקבעה (אולי חסרה הרשאת התראות).'); }
-    emitChange();
+    const a = await repo.addAutomation(db, { name: name.trim(), kind: 'daily', time, prompt: prompt.trim() });
+    const r = await setAutomationEnabled(device, a, true);
+    setMsg(r.reminder ? { ok: true, text: `האוטומציה נשמרה. תזכורת נקבעה ל־${time}.` } : { ok: false, text: 'האוטומציה נשמרה, אבל התזכורת לא נקבעה (אולי חסרה הרשאת התראות).' });
+  };
+  const act = async (id: number, f: () => Promise<string>) => {
+    setBusy(id); setMsg(null);
+    try { setMsg({ ok: true, text: await f() }); } catch (e: any) { setMsg({ ok: false, text: e?.message ?? String(e) }); } finally { setBusy(null); }
   };
   return <>
-    <P dim>אוטומציות רצות כשהאפליקציה פתוחה. אוטומציה יומית מקבלת תזכורת בשעה שלה, והמשימה רצה ברגע שפותחים את האפליקציה. עבודה כשהטלפון כבוי דורשת שרת ענן, ועדיין לא קיימת.</P>
+    <P dim>אוטומציה יומית מקבלת תזכורת בשעה שלה, ורצה ברגע שפותחים את האפליקציה. עבודה כשהטלפון כבוי: “לתור הלילה” שולח אותה לעבודת הלילה בענן.</P>
     <Card title="אוטומציה יומית חדשה">
       <Field label="שם" value={name} onChangeText={setName} />
       <Field label="שעה" value={time} onChangeText={setTime} placeholder="08:00" />
       <Field label="מה הסוכן יעשה" value={prompt} onChangeText={setPrompt} multiline />
-      {msg ? <P style={{ color: C.warning }}>{msg}</P> : null}
       <Button small title="הוספה" onPress={add} />
     </Card>
+    {msg ? <P style={{ color: msg.ok ? C.success : C.danger }}>{msg.text}</P> : null}
+    {list.length === 0 ? <Empty text="אין עדיין אוטומציות." /> : null}
     {list.map((a) => (
       <Card key={a.id} title={a.name} right={<Badge text={a.enabled ? 'פעילה' : 'כבויה'} tone={a.enabled ? 'good' : 'neutral'} />}>
         <P dim>{a.kind === 'daily' ? `כל יום ב־${a.time}` : 'בכל פתיחה'} · ריצה אחרונה: {a.last_run ? new Date(a.last_run).toLocaleString('he-IL') : 'עדיין לא'}</P>
         <P>{a.prompt}</P>
+        {a.kind === 'daily' ? <Row>
+          <View style={{ flex: 1 }}><Field value={times[a.id] ?? a.time} onChangeText={(v) => setTimes({ ...times, [a.id]: v })} placeholder="08:00" accessibilityLabel={`שעה חדשה ל${a.name}`} /></View>
+          <Button small kind="quiet" title="שינוי שעה" disabled={busy === a.id || (times[a.id] ?? a.time) === a.time} onPress={() => act(a.id, async () => {
+            const t = (times[a.id] ?? a.time).trim();
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new Error('השעה צריכה להיות בפורמט 08:00');
+            await setAutomationEnabled(device, a, !!a.enabled, t);
+            return `השעה של "${a.name}" עודכנה ל־${t}.`;
+          })} />
+        </Row> : null}
         <Row>
-          <Button small kind="quiet" title={a.enabled ? 'כיבוי' : 'הפעלה'} onPress={async () => { await repo.updateAutomation(await initServices(), a.id, { enabled: a.enabled ? 0 : 1 }); emitChange(); }} />
-          <Button small kind="ghost" title="מחיקה" onPress={async () => { if (a.notification_id) await device.cancelNotification(a.notification_id).catch(() => {}); await repo.deleteAutomation(await initServices(), a.id); emitChange(); }} />
+          <Button small title={busy === a.id ? 'רץ…' : 'הרצה עכשיו'} disabled={busy !== null} onPress={() => act(a.id, async () => `"${a.name}" רצה: ${await runAutomation(a)}. התוצאה בשיחה “אוטומציות”.`)} />
+          <Button small kind="quiet" title={a.enabled ? 'עצירה' : 'הפעלה'} disabled={busy === a.id} onPress={() => act(a.id, async () => {
+            const r = await setAutomationEnabled(device, a, !a.enabled);
+            return a.enabled ? `"${a.name}" נעצרה והתזכורת בוטלה.` : r.reminder || a.kind !== 'daily' ? `"${a.name}" פעילה שוב.` : `"${a.name}" פעילה, אבל התזכורת לא נקבעה.`;
+          })} />
+          <Button small kind="quiet" title="לתור הלילה" disabled={busy === a.id} onPress={() => act(a.id, async () => {
+            const cloud = await getCloud();
+            if (!cloud) throw new Error('הענן לא מחובר. מחברים בהגדרות › ענן ועבודת לילה.');
+            await enqueueNight(cloud, a.prompt);
+            return `"${a.name}" נוספה לתור הלילה בענן. התוצאה תגיע בדוח הבוקר.`;
+          })} />
+          <Button small kind="ghost" title="מחיקה" disabled={busy === a.id} onPress={async () => {
+            if (!(await confirmAsk('למחוק את האוטומציה?', `"${a.name}" תימחק והתזכורת שלה תבוטל.`))) return;
+            if (a.notification_id) await device.cancelNotification(a.notification_id).catch(() => {});
+            await repo.deleteAutomation(await initServices(), a.id); emitChange();
+          }} />
         </Row>
       </Card>
     ))}

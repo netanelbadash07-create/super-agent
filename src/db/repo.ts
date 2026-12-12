@@ -299,11 +299,12 @@ export async function addAutomation(db: Db, a: { name: string; kind: 'daily' | '
   return (await db.get<Automation>('SELECT * FROM automations WHERE id = ?', [r.lastId]))!;
 }
 export const listAutomations = (db: Db) => db.all<Automation>('SELECT * FROM automations ORDER BY id DESC');
-export async function updateAutomation(db: Db, id: number, patch: Partial<Pick<Automation, 'enabled' | 'last_run' | 'notification_id'>>) {
+export async function updateAutomation(db: Db, id: number, patch: Partial<Pick<Automation, 'enabled' | 'last_run' | 'notification_id' | 'time'>>) {
   const a = await db.get<Automation>('SELECT * FROM automations WHERE id = ?', [id]);
   if (!a) return;
-  await db.run('UPDATE automations SET enabled = ?, last_run = ?, notification_id = ? WHERE id = ?',
-    [patch.enabled ?? a.enabled, patch.last_run === undefined ? a.last_run : patch.last_run, patch.notification_id === undefined ? a.notification_id : patch.notification_id, id]);
+  if (patch.time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(patch.time)) throw new Error('השעה צריכה להיות בפורמט 08:00');
+  await db.run('UPDATE automations SET enabled = ?, last_run = ?, notification_id = ?, time = ? WHERE id = ?',
+    [patch.enabled ?? a.enabled, patch.last_run === undefined ? a.last_run : patch.last_run, patch.notification_id === undefined ? a.notification_id : patch.notification_id, patch.time ?? a.time, id]);
 }
 export async function deleteAutomation(db: Db, id: number) { return (await db.run('DELETE FROM automations WHERE id = ?', [id])).changes; }
 

@@ -57,7 +57,7 @@ export function Row({ children, style }: { children: React.ReactNode; style?: Vi
 
 export function Chip({ text, active, onPress }: { text: string; active?: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!active }} style={[st.chip, active && { backgroundColor: C.accent, borderColor: C.accent }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={text} accessibilityState={{ selected: !!active }} style={[st.chip, active && { backgroundColor: C.accent, borderColor: C.accent }]}>
       <Text style={[st.chipText, active && { color: C.accentText }]}>{text}</Text>
     </Pressable>
   );

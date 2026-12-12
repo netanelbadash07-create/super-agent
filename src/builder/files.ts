@@ -56,6 +56,27 @@ export function staticCheck(files: GenFile[]): StaticIssue[] {
   return issues;
 }
 
+/** Security review of generated app code (rule based, runs on every build and change). Messages say "אבטחה:". */
+export function securityCheck(files: GenFile[]): StaticIssue[] {
+  const out: StaticIssue[] = [];
+  const add = (severity: StaticIssue['severity'], file: string, message: string) => out.push({ severity, file, message: `אבטחה: ${message}` });
+  for (const f of files) {
+    if (!/\.(js|html|json|css)$/.test(f.path)) continue;
+    const c = f.content;
+    if (/AIza[0-9A-Za-z_-]{30,}|\bsk-[A-Za-z0-9]{20,}|\bghp_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(c)) add('critical', f.path, 'בקוד יש מפתח סודי. מפתחות לא נכנסים לקוד של אפליקציה');
+    if (/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon)\s*\(?\s*\(?\s*["'`](https?|wss?):/i.test(c) || /new\s+(XMLHttpRequest|WebSocket)\s*\(/.test(c)) add('major', f.path, 'האפליקציה שולחת או מקבלת מידע מהאינטרנט. אפליקציה מהסטודיו שומרת מידע רק בטלפון');
+    if (/["'`]\s*javascript:/i.test(c)) add('major', f.path, 'קישור javascript: מסוכן');
+    if (/document\.write\s*\(/.test(c)) add('major', f.path, 'document.write מאפשר הזרקת קוד');
+    if (/\.(innerHTML|outerHTML)\s*\+?=/.test(c) || /insertAdjacentHTML\s*\(/.test(c)) {
+      if (!/(escape|esc|sanitize|textContent|createTextNode)/i.test(c)) add('major', f.path, 'מכניסים HTML בלי ניקוי. טקסט שהמשתמשת מקלידה צריך לעבור דרך textContent או פונקציית ניקוי');
+    }
+    if (/localStorage\.setItem\(\s*["'`][^"'`]*(password|passwd|סיסמ|token|secret)/i.test(c)) add('major', f.path, 'שמירת סיסמה או מפתח ב־localStorage');
+    if (/target=["']_blank["'](?![^>]*rel=["'][^"']*noopener)/i.test(c)) add('minor', f.path, 'קישור לחלון חדש בלי rel="noopener"');
+    if (/<iframe[^>]+src=["']https?:/i.test(c)) add('major', f.path, 'הטמעת אתר חיצוני');
+  }
+  return out;
+}
+
 export function localRefs(html: string): string[] {
   const refs: string[] = [];
   const re = /<(?:script[^>]+src|link[^>]+href)=["']([^"':]+)["']/gi;

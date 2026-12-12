@@ -7,8 +7,8 @@ import { ROLES, roleById } from './roles';
 import { markdownToHtml, wrapHtmlDocument, csvFromRows } from '../lib/markdown';
 import { htmlToText } from '../lib/html';
 import { currentCloud } from '../cloud/provider';
-import { exportDocument, EXPORT_MIME, type ExportKind } from '../core/exportDoc';
-import { quoteMarkdown } from '../core/quote';
+import { exportDocument, exportTransactions, EXPORT_MIME, type ExportKind } from '../core/exportDoc';
+import { quoteMarkdown, nextQuoteNumber } from '../core/quote';
 import { systemCheck, checkSummary } from '../core/systemCheck';
 import { currentTokenStore, githubRepos, githubIssues, githubCreateIssue, notionSearch, notionCreatePage } from '../core/connections';
 import { enqueueNight, listCloudJobs } from '../cloud/night';
@@ -244,9 +244,24 @@ export const TOOLS: ToolDef[] = [
     }, required: ['client', 'items'] },
     async execute(a, ctx) {
       try {
-        const q = quoteMarkdown({ client: str(a.client), business: a.business ? str(a.business) : undefined, items: (a.items ?? []).map((i: any) => ({ name: str(i.name), qty: num(i.qty), price: num(i.price) })), vatPercent: a.vat_percent != null ? num(a.vat_percent) : undefined, discountPercent: a.discount_percent != null ? num(a.discount_percent) : undefined, validDays: a.valid_days != null ? num(a.valid_days) : undefined, notes: a.notes ? str(a.notes) : undefined });
+        const number = nextQuoteNumber(await repo.getSetting(ctx.db, 'quote_last_number', ''));
+        const q = quoteMarkdown({ number, client: str(a.client), business: a.business ? str(a.business) : undefined, items: (a.items ?? []).map((i: any) => ({ name: str(i.name), qty: num(i.qty), price: num(i.price) })), vatPercent: a.vat_percent != null ? num(a.vat_percent) : undefined, discountPercent: a.discount_percent != null ? num(a.discount_percent) : undefined, validDays: a.valid_days != null ? num(a.valid_days) : undefined, notes: a.notes ? str(a.notes) : undefined });
         const d = await repo.createDocument(ctx.db, q.title, 'md', q.markdown);
-        return ok(`הצעת המחיר נוצרה (מסמך #${d.id}), סה״כ ${q.total.toLocaleString('he-IL')} ₪ כולל מע״מ`, { id: d.id, total: q.total }, !!(await repo.getDocument(ctx.db, d.id)), 'המסמך נשמר');
+        await repo.setSetting(ctx.db, 'quote_last_number', number);
+        return ok(`הצעת מחיר ${number} נוצרה (מסמך #${d.id}), סה״כ ${q.total.toLocaleString('he-IL')} ₪ כולל מע״מ`, { id: d.id, number, total: q.total }, !!(await repo.getDocument(ctx.db, d.id)), 'המסמך נשמר');
+      } catch (e: any) { return fail(e.message); }
+    },
+  },
+  {
+    name: 'export_transactions', label: 'ייצוא הכנסות והוצאות ל־Excel', risk: 'safe', category: 'business',
+    description: 'Export income and expense records between two dates (YYYY-MM-DD) to a real Excel file (also saved as a document with totals). Does not share it.',
+    parameters: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } } },
+    async execute(a, ctx) {
+      const to = a.to ? str(a.to).slice(0, 10) : new Date().toISOString().slice(0, 10);
+      const from = a.from ? str(a.from).slice(0, 10) : `${to.slice(0, 7)}-01`;
+      try {
+        const r = await exportTransactions(ctx.db, ctx.device, from, to);
+        return ok(`נוצר קובץ Excel עם ${r.count} תנועות: ${r.name}`, { id: r.doc.id, uri: r.uri, income: r.income, expense: r.expense }, r.verified, r.detail);
       } catch (e: any) { return fail(e.message); }
     },
   },

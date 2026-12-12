@@ -121,3 +121,24 @@ test('ZIP export contains all files, spec and README', async () => {
   const names = Object.keys(z.files);
   expect(names).toEqual(expect.arrayContaining(['לקוחות/index.html', 'לקוחות/app.js', 'לקוחות/styles.css', 'לקוחות/spec.json', 'לקוחות/README.md']));
 });
+
+import { securityCheck } from '../src/builder/files';
+describe('security review of studio apps', () => {
+  const html = (body: string) => [{ path: 'index.html', content: `<!doctype html><html dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>${body}</body></html>` }];
+  test('a clean app has no findings', () => {
+    expect(securityCheck([...html('<button id="b">שמירה</button>'), { path: 'app.js', content: "document.getElementById('b').onclick=()=>{el.textContent=input.value;localStorage.setItem('items','[]')}" }])).toEqual([]);
+  });
+  test('finds keys, network calls, unsafe HTML, javascript links and stored passwords', () => {
+    const r = securityCheck([...html('<a href="https://x.co" target="_blank">x</a><iframe src="https://evil.example"></iframe>'), { path: 'app.js', content:
+      "const k='AIzaSyA1234567890abcdefghijklmnopqrstuv';fetch('https://api.example.com/x');list.innerHTML+= '<li>'+name+'</li>';a.href='javascript:alert(1)';localStorage.setItem('password', p);document.write('x')" }]);
+    const m = r.map((i) => `${i.severity}:${i.message}`).join('\n');
+    expect(m).toContain('critical:אבטחה: בקוד יש מפתח סודי');
+    expect(m).toContain('major:אבטחה: האפליקציה שולחת');
+    expect(m).toContain('major:אבטחה: מכניסים HTML בלי ניקוי');
+    expect(m).toContain('major:אבטחה: קישור javascript:');
+    expect(m).toContain('major:אבטחה: שמירת סיסמה');
+    expect(m).toContain('major:אבטחה: document.write');
+    expect(m).toContain('minor:אבטחה: קישור לחלון חדש');
+    expect(m).toContain('major:אבטחה: הטמעת אתר חיצוני');
+  });
+});

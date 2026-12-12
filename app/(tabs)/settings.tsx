@@ -18,6 +18,7 @@ export default function Settings() {
   const [key, setKey] = useState('');
   const [hasKey, setHasKey] = useState(false);
   const [models, setModels] = useState<string[]>(DEFAULT_MODELS);
+  const [studioModels, setStudioModels] = useState<string[]>([]);
   const [available, setAvailable] = useState<string[]>([]);
   const [mode, setMode] = useState<PhoneMode>('approve');
   const [auto, setAuto] = useState<string[]>([]);
@@ -27,7 +28,7 @@ export default function Settings() {
   const [saved, setSaved] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState<'in' | 'out' | null>(null);
 
-  useEffect(() => { loadSettings().then((s) => { setHasKey(!!s.apiKey); setModels(s.models); setMode(s.phoneMode); setAuto(s.autoAllowed); setTimeoutSec(String(s.timeoutSec)); }); }, []);
+  useEffect(() => { loadSettings().then((s) => { setHasKey(!!s.apiKey); setModels(s.models); setStudioModels(s.studioModels); setMode(s.phoneMode); setAuto(s.autoAllowed); setTimeoutSec(String(s.timeoutSec)); }); }, []);
 
   const saveKey = async () => {
     await saveSettings({ apiKey: key });
@@ -58,6 +59,10 @@ export default function Settings() {
     if (!next.length) return;
     setModels(next); await saveSettings({ models: next });
   };
+  const toggleStudioModel = async (m: string) => {
+    const next = studioModels.includes(m) ? studioModels.filter((x) => x !== m) : [...studioModels, m];
+    setStudioModels(next); await saveSettings({ studioModels: next });
+  };
   const setPhoneMode = async (m: PhoneMode) => { setMode(m); await saveSettings({ phoneMode: m }); };
   const toggleAuto = async (name: string) => { const n = auto.includes(name) ? auto.filter((x) => x !== name) : [...auto, name]; setAuto(n); await saveSettings({ autoAllowed: n }); };
 
@@ -84,6 +89,9 @@ export default function Settings() {
       <Card title="מודלים (לפי סדר ניסיון)">
         <P dim>אם המודל הראשון עמוס או לא עונה, המנוע עובר לבא אחריו. אין מעבר לשום ספק אחר או שירות בתשלום.</P>
         <Row>{(available.length ? available : models).map((m) => <Chip key={m} text={m} active={models.includes(m)} onPress={() => toggleModel(m)} />)}</Row>
+        <P dim>מודלים לסטודיו (בניית אפליקציות). בלי בחירה: אותם מודלים כמו בצ׳אט.</P>
+        <Row>{(available.length ? available : Array.from(new Set([...models, ...studioModels]))).map((m) => <Chip key={`s-${m}`} text={m} active={studioModels.includes(m)} onPress={() => toggleStudioModel(m)} />)}</Row>
+        {studioModels.length ? <Button small kind="ghost" title="הסטודיו כמו הצ׳אט" onPress={async () => { setStudioModels([]); await saveSettings({ studioModels: [] }); }} /> : null}
         <Field label="זמן המתנה מרבי לתשובה (שניות)" value={timeout} onChangeText={setTimeoutSec} keyboardType="numeric" onEndEditing={() => saveSettings({ timeoutSec: Math.max(15, Math.min(180, Number(timeout) || 60)) })} />
       </Card>
 

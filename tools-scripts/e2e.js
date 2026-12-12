@@ -216,6 +216,34 @@ async function waitText(page, t, ms = 20000) {
     await waitText(page, 'ליצירת token ב־Notion');
     await page.screenshot({ path: `${shots}/11-connections.png` });
   });
+  await step('עסק: רישום הכנסה וייצוא החודש ל־Excel', async () => {
+    await clickText(page, 'עסק');
+    await page.type('input[aria-label="סכום ב־₪"]', '1500');
+    await page.type('input[aria-label="קטגוריה"]', 'עיצוב');
+    await clickText(page, 'רישום');
+    await waitText(page, 'הכנסות 1,500');
+    await clickText(page, 'ייצוא החודש ל־Excel');
+    await waitText(page, 'עם 1 תנועות');
+    await page.screenshot({ path: `${shots}/12a-finance.png` });
+  });
+  await step('אוטומציות: הוספה, שינוי שעה ועצירה', async () => {
+    { const pt = await page.evaluate(() => { const el = Array.from(document.querySelectorAll('[aria-label="אוטומציות"]')).find((e) => e.getBoundingClientRect().width > 0 && (!e.checkVisibility || e.checkVisibility({ visibilityProperty: true }))); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }); if (!pt) throw new Error('לשונית אוטומציות לא נמצאה'); await page.mouse.click(pt.x, pt.y); await sleep(800); }
+    await waitText(page, 'אוטומציה יומית חדשה');
+    await clickText(page, 'הוספה');
+    await waitText(page, 'האוטומציה נשמרה');
+    const sel = 'input[aria-label="שעה חדשה לדוח בוקר"]';
+    await page.focus(sel);
+    await page.$eval(sel, (el) => el.select());
+    await page.keyboard.press('Backspace');
+    await page.type(sel, '21:30');
+    await clickText(page, 'שינוי שעה');
+    await waitText(page, 'עודכנה ל־21:30');
+    await waitText(page, 'כל יום ב־21:30');
+    await clickText(page, 'עצירה');
+    await waitText(page, 'נעצרה');
+    await waitText(page, 'כבויה');
+    await page.screenshot({ path: `${shots}/12b-automations.png` });
+  });
   await step('גיבוי לקובץ', async () => {
     await clickText(page, 'הגדרות');
     await clickText(page, 'גיבוי לקובץ');

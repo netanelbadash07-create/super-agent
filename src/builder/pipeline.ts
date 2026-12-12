@@ -2,7 +2,7 @@ import type { Db } from '../db/types';
 import * as repo from '../db/repo';
 import type { GeminiEngine } from '../ai/gemini';
 import { roleById } from '../agent/roles';
-import { parseFileBlocks, staticCheck, runtimeIssues, bundle, TEST_HARNESS, type GenFile, type RuntimeReport, type StaticIssue } from './files';
+import { parseFileBlocks, staticCheck, securityCheck, runtimeIssues, bundle, TEST_HARNESS, type GenFile, type RuntimeReport, type StaticIssue } from './files';
 
 export interface BuilderDeps {
   db: Db;
@@ -107,6 +107,9 @@ export async function fixCode(deps: BuilderDeps, spec: Spec, files: GenFile[], i
 
 export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, files: GenFile[]): Promise<QaReport> {
   const issues = staticCheck(files);
+  const security = securityCheck(files);
+  issues.push(...security);
+  await deps.log(security.length ? `בדיקת אבטחה: ${security.length} ממצאים (${security.filter((i) => i.severity !== 'minor').length} חשובים)` : 'בדיקת אבטחה: לא נמצאו בעיות');
   let runtime: RuntimeReport | null = null;
   if (!issues.some((i) => i.severity === 'critical' && i.file === 'index.html')) {
     runtime = await deps.runtimeTest(bundle(files, TEST_HARNESS), projectId);
@@ -131,6 +134,7 @@ ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
   } catch (e: any) {
     review = `סקירת ה־QA לא הושלמה: ${e?.message ?? e}`;
   }
+  review = `${review}${review ? ' · ' : ''}בדיקת אבטחה: ${security.length ? `${security.length} ממצאים` : 'לא נמצאו בעיות'}`;
   const passed = !issues.some((i) => i.severity === 'critical') && !!runtime?.done;
   return { passed, issues, runtime, review };
 }
