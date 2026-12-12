@@ -1,0 +1,110 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { Field, Chip, P, Empty, st } from '../../src/ui/kit';
+import { C, S } from '../../src/ui/theme';
+import { useData } from '../../src/ui/useData';
+import { RunCard } from '../../src/ui/RunCard';
+import * as repo from '../../src/db/repo';
+import { initServices, device, loadSettings } from '../../src/core/services';
+import { sendToAgent } from '../../src/core/actions';
+import { pickAttachment, type Picked } from '../../src/core/pick';
+import { emitChange } from '../../src/core/bus';
+import { MicButton } from '../../src/ui/MicButton';
+
+const SUGGESTIONS = ['בנה לי אפליקציה לניהול לקוחות והכנסות', 'תכין לי תוכנית עבודה לשבוע ותיצור משימות', 'תכין הצעת מחיר כ־PDF', 'מה המצב של הפרויקטים שלי?'];
+
+export default function Chat() {
+  const [convId, setConvId] = useState<number | null>(null);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [att, setAtt] = useState<Picked | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const listRef = useRef<FlatList>(null);
+
+  const [convs] = useData((db) => repo.listConversations(db));
+  useEffect(() => {
+    if (convId == null && convs) {
+      if (convs.length) setConvId(convs[0].id);
+      else initServices().then((db) => repo.createConversation(db, 'שיחה ראשית')).then((c) => { setConvId(c.id); emitChange(); });
+    }
+  }, [convs, convId]);
+  const [msgs] = useData(async (db) => (convId ? repo.listMessages(db, convId) : []), [convId]);
+  const [activeRun] = useData(async (db) => (convId ? (await repo.listRuns(db, 5)).find((r) => r.conversation_id === convId && r.status === 'running') ?? null : null), [convId], 1500);
+
+  useEffect(() => { setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100); }, [msgs?.length]);
+
+  const send = async (t = text) => {
+    const body = t.trim();
+    if (!body || !convId || sending) return;
+    setErr(null);
+    const s = await loadSettings();
+    if (!s.apiKey) { setErr('צריך קודם להזין מפתח Gemini במסך ההגדרות.'); return; }
+    setText(''); setSending(true);
+    const a = att; setAtt(null);
+    try { await sendToAgent(convId, body, a ? [a.part] : [], a ? [a.name] : []); }
+    catch (e: any) { setErr(String(e?.message ?? e)); }
+    finally { setSending(false); }
+  };
+
+  const attach = async () => {
+    setErr(null);
+    try { const p = await pickAttachment(); if (p) setAtt(p); } catch (e: any) { setErr(e.message); }
+  };
+
+  const newConv = async () => {
+    const db = await initServices();
+    const c = await repo.createConversation(db, `שיחה ${new Date().toLocaleDateString('he-IL')}`);
+    setConvId(c.id); emitChange();
+  };
+
+  return (
+    <SafeAreaView style={st.screen} edges={['top']}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={{ paddingHorizontal: S.lg, paddingTop: S.md, gap: S.sm }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            <Chip text="+ שיחה חדשה" onPress={newConv} />
+            {convs?.map((c) => <Chip key={c.id} text={c.title} active={c.id === convId} onPress={() => setConvId(c.id)} />)}
+          </ScrollView>
+        </View>
+        <FlatList
+          ref={listRef}
+          data={msgs ?? []}
+          keyExtractor={(m) => String(m.id)}
+          contentContainerStyle={{ padding: S.lg, gap: S.md }}
+          ListEmptyComponent={
+            <View style={{ gap: S.md }}>
+              <Empty text="כתבי לסוכן מה לעשות, בעברית. הוא יתכנן, יבצע עם כלים אמיתיים ויבקש אישור לפני פעולות רגישות." />
+              {SUGGESTIONS.map((s) => <Chip key={s} text={s} onPress={() => send(s)} />)}
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={{ alignItems: item.role === 'user' ? 'flex-start' : 'flex-end', gap: 6 }}>
+              <View style={{ maxWidth: '88%', backgroundColor: item.role === 'user' ? C.accent : C.surface, borderRadius: 16, padding: 12, borderWidth: item.role === 'user' ? 0 : 1, borderColor: C.border }}>
+                <Text selectable style={{ color: item.role === 'user' ? C.accentText : C.text, fontSize: 16, lineHeight: 23 }}>{item.text}</Text>
+                {item.role === 'assistant' && (
+                  <Pressable onPress={() => device.speak(item.text)} accessibilityLabel="הקראה בקול" style={{ alignSelf: 'flex-end', marginTop: 4 }}>
+                    <Ionicons name="volume-high" size={18} color={C.textDim} />
+                  </Pressable>
+                )}
+              </View>
+              {item.run_id ? <View style={{ width: '88%' }}><RunCard runId={item.run_id} /></View> : null}
+            </View>
+          )}
+          ListFooterComponent={activeRun ? <View style={{ gap: 6 }}><P dim>הסוכן עובד…</P><RunCard runId={activeRun.id} /></View> : sending ? <ActivityIndicator color={C.accent} /> : undefined}
+        />
+        {err ? <P style={{ color: C.danger, paddingHorizontal: S.lg }}>{err}</P> : null}
+        {att ? <P dim style={{ paddingHorizontal: S.lg }}>📎 {att.name} <Text onPress={() => setAtt(null)} style={{ color: C.danger }}> הסרה</Text></P> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: S.md, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.surface }}>
+          <Pressable onPress={attach} accessibilityLabel="צירוף קובץ" style={{ padding: 10 }}><Ionicons name="attach" size={26} color={C.textDim} /></Pressable>
+          <MicButton onText={(t) => setText(t)} onError={setErr} />
+          <View style={{ flex: 1 }}><Field value={text} onChangeText={setText} placeholder="מה לעשות?" multiline style={{ minHeight: 48, maxHeight: 140 }} /></View>
+          <Pressable onPress={() => send()} disabled={sending || !text.trim()} accessibilityLabel="שליחה" style={{ backgroundColor: C.accent, borderRadius: 24, width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: sending || !text.trim() ? 0.5 : 1 }}>
+            {sending ? <ActivityIndicator color={C.accentText} /> : <Ionicons name="send" size={22} color={C.accentText} style={{ transform: [{ scaleX: -1 }] }} />}
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}

@@ -1,0 +1,123 @@
+import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath } from '../src/builder/files';
+import { buildApp, modifyApp } from '../src/builder/pipeline';
+import { zipProject } from '../src/builder/zip';
+import { GeminiEngine } from '../src/ai/gemini';
+import * as repo from '../src/db/repo';
+import { testDb, fakeGemini, textReply } from './helpers';
+import { jsdomRuntimeTest } from './jsdomRunner';
+import JSZip from 'jszip';
+
+const GOOD_HTML = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>לקוחות</title><link rel="stylesheet" href="styles.css"></head>
+<body><h1>ניהול לקוחות</h1><form id="f"><label>שם <input id="n"></label><button type="submit">הוסף</button></form><ul id="l"></ul><script src="app.js"></script></body></html>`;
+const GOOD_JS = `var KEY='clients';function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return []}}
+function render(){var l=document.getElementById('l');l.textContent='';load().forEach(function(c){var li=document.createElement('li');li.textContent=c;l.appendChild(li);});}
+document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var v=document.getElementById('n').value.trim();if(!v)return;var a=load();a.push(v);localStorage.setItem(KEY,JSON.stringify(a));render();});render();`;
+const BAD_JS = `document.getElementById('missing').addEventListener('click', function(){});`;
+const files = (js: string) => `=== FILE: index.html ===\n${GOOD_HTML}\n=== END FILE ===\n=== FILE: styles.css ===\nbody{font-family:sans-serif}\n=== END FILE ===\n=== FILE: app.js ===\n${js}\n=== END FILE ===`;
+const SPEC = { name: 'לקוחות', summary: 's', users: [], screens: [{ name: 'ראשי', purpose: 'p' }], data: [], flows: [], design: { primary: '#000', background: '#fff', style: '' }, success_criteria: ['אפשר להוסיף לקוח'], assumptions: [] };
+
+test('parses file blocks, including fenced content', () => {
+  const f = parseFileBlocks('=== FILE: app.js ===\n```js\nx=1\n```\n=== END FILE ===');
+  expect(f).toEqual([{ path: 'app.js', content: 'x=1' }]);
+});
+
+test('path rules keep each project isolated', () => {
+  expect(isAllowedPath('index.html')).toBe(true);
+  expect(isAllowedPath('js/app.js')).toBe(true);
+  expect(isAllowedPath('../etc/passwd.txt')).toBe(false);
+  expect(isAllowedPath('/abs.js')).toBe(false);
+  expect(isAllowedPath('a.exe')).toBe(false);
+});
+
+test('static check finds missing files and remote dependencies', () => {
+  const issues = staticCheck([{ path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"><script src="https://cdn.x/y.js"></script></head><body><script src="app.js"></script></body></html>' }]);
+  expect(issues.some((i) => /app\.js/.test(i.message))).toBe(true);
+  expect(issues.some((i) => /מהאינטרנט/.test(i.message))).toBe(true);
+});
+
+test('bundle inlines css and js', () => {
+  const html = bundle(parseFileBlocks(files(GOOD_JS)));
+  expect(html).toContain('<style>');
+  expect(html).not.toContain('src="app.js"');
+  expect(html).toContain("var KEY='clients'");
+});
+
+test('runtime harness runs a working app with no errors', async () => {
+  const r = await jsdomRuntimeTest(bundle(parseFileBlocks(files(GOOD_JS)), TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.errors).toEqual([]);
+  expect(r!.forms).toBe(1);
+  expect(runtimeIssues(r).filter((i) => i.severity === 'critical')).toEqual([]);
+});
+
+test('runtime harness catches a broken app', async () => {
+  const r = await jsdomRuntimeTest(bundle(parseFileBlocks(files(BAD_JS)), TEST_HARNESS));
+  expect(r!.errors.length).toBeGreaterThan(0);
+  expect(runtimeIssues(r).some((i) => i.severity === 'critical')).toBe(true);
+});
+
+async function builderDeps(responses: any[]) {
+  const db = await testDb();
+  const f = fakeGemini(responses);
+  const logs: string[] = [];
+  return {
+    db, logs, f,
+    deps: {
+      db, engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} }),
+      runtimeTest: (html: string) => jsdomRuntimeTest(html),
+      log: async (l: string) => { logs.push(l); }, isCancelled: async () => false, saveCheckpoint: async () => {},
+    },
+  };
+}
+
+test('full build: spec → files → runtime test fails → fix → passes → version 1 saved', async () => {
+  const { db, deps, logs } = await builderDeps([
+    textReply(JSON.stringify(SPEC)),
+    textReply(files(BAD_JS)),
+    textReply(JSON.stringify({ summary: 'יש באג', issues: [] })),
+    textReply(`=== FILE: app.js ===\n${GOOD_JS}\n=== END FILE ===`),
+    textReply(JSON.stringify({ summary: 'תקין', issues: [] })),
+  ]);
+  const p = await repo.createBuilderProject(db, 'אפליקציה חדשה', 'ניהול לקוחות');
+  const report = await buildApp(deps as any, p.id, {});
+  expect(report.passed).toBe(true);
+  const saved = await repo.getBuilderProject(db, p.id);
+  expect(saved!.status).toBe('ready');
+  expect(saved!.name).toBe('לקוחות');
+  expect(saved!.current_version).toBe(1);
+  const fl = await repo.listBuilderFiles(db, p.id, 1);
+  expect(fl.find((x) => x.path === 'app.js')!.content).toContain("var KEY='clients'");
+  expect(logs.some((l) => /סבב תיקון 1/.test(l))).toBe(true);
+});
+
+test('change request creates version 2 and keeps version 1', async () => {
+  const { db, deps } = await builderDeps([
+    textReply(JSON.stringify(SPEC)), textReply(files(GOOD_JS)), textReply(JSON.stringify({ summary: 'ok', issues: [] })),
+    textReply(`=== FILE: styles.css ===\nbody{background:#eef}\n=== END FILE ===`), textReply(JSON.stringify({ summary: 'ok', issues: [] })),
+  ]);
+  const p = await repo.createBuilderProject(db, 'x', 'y');
+  await buildApp(deps as any, p.id, {});
+  const r = await modifyApp(deps as any, p.id, 'רקע תכלת');
+  expect(r.passed).toBe(true);
+  expect(await repo.listBuilderVersions(db, p.id)).toEqual([1, 2]);
+  const v2 = await repo.listBuilderFiles(db, p.id, 2);
+  expect(v2.find((x) => x.path === 'styles.css')!.content).toContain('#eef');
+  expect(v2.length).toBe(3);
+});
+
+test('a build that still fails after 2 fixes is reported as needing a fix, not as ready', async () => {
+  const qa = textReply(JSON.stringify({ summary: 'x', issues: [] }));
+  const bad = textReply(`=== FILE: app.js ===\n${BAD_JS}\n=== END FILE ===`);
+  const { db, deps } = await builderDeps([textReply(JSON.stringify(SPEC)), textReply(files(BAD_JS)), qa, bad, qa, bad, qa]);
+  const p = await repo.createBuilderProject(db, 'x', 'y');
+  const r = await buildApp(deps as any, p.id, {});
+  expect(r.passed).toBe(false);
+  expect((await repo.getBuilderProject(db, p.id))!.status).toBe('needs_fix');
+});
+
+test('ZIP export contains all files, spec and README', async () => {
+  const b64 = await zipProject('לקוחות', 1, parseFileBlocks(files(GOOD_JS)), '{}');
+  const z = await JSZip.loadAsync(b64, { base64: true });
+  const names = Object.keys(z.files);
+  expect(names).toEqual(expect.arrayContaining(['לקוחות/index.html', 'לקוחות/app.js', 'לקוחות/styles.css', 'לקוחות/spec.json', 'לקוחות/README.md']));
+});

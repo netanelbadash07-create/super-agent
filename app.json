@@ -1,0 +1,75 @@
+{
+  "expo": {
+    "name": "SUPER AGENT",
+    "slug": "super-agent",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "superagent",
+    "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#06150f"
+    },
+    "android": {
+      "package": "com.meital.superagent",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#06150f"
+      },
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "extra": {
+      "supportsRTL": true
+    },
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "asyncRoutes": false
+        }
+      ],
+      "expo-sqlite",
+      "expo-secure-store",
+      [
+        "expo-localization",
+        {
+          "supportsRTL": true,
+          "forcesRTL": true
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#39e6a0"
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "SUPER AGENT משתמש במיקרופון רק כשאת לוחצת על כפתור ההקלטה, כדי להפוך דיבור לטקסט.",
+          "speechRecognitionPermission": "SUPER AGENT הופך את הדיבור שלך לטקסט בצ׳אט."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single",
+      "name": "SUPER AGENT",
+      "lang": "he",
+      "themeColor": "#06150f",
+      "backgroundColor": "#06150f"
+    }
+  }
+}

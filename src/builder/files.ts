@@ -1,0 +1,134 @@
+// App Studio file rules: what a generated project may contain, how it is parsed from
+// the model's answer, checked, and bundled into one HTML page for the isolated preview.
+
+export interface GenFile { path: string; content: string }
+
+export const LIMITS = { maxFiles: 25, maxFileBytes: 250_000, maxTotalBytes: 1_200_000 };
+const PATH_RE = /^(?!.*\.\.)[a-z0-9][a-z0-9_\-/]*\.(html|css|js|json|md|svg|txt)$/i;
+
+export function isAllowedPath(p: string): boolean {
+  return PATH_RE.test(p) && !p.startsWith('/') && p.split('/').length <= 3;
+}
+
+/** Parse "=== FILE: path ===\n...\n=== END FILE ===" blocks. Tolerates code fences inside a block. */
+export function parseFileBlocks(text: string): GenFile[] {
+  const out: GenFile[] = [];
+  const re = /===\s*FILE:\s*([^\n=]+?)\s*===\s*\n([\s\S]*?)\n?===\s*END FILE\s*===/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    let content = m[2];
+    const fence = content.match(/^\s*```[a-z]*\n([\s\S]*?)\n```\s*$/i);
+    if (fence) content = fence[1];
+    out.push({ path: m[1].trim().replace(/^\.?\//, ''), content });
+  }
+  return out;
+}
+
+export interface StaticIssue { severity: 'critical' | 'major' | 'minor'; file: string; message: string }
+
+export function staticCheck(files: GenFile[]): StaticIssue[] {
+  const issues: StaticIssue[] = [];
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  let total = 0;
+  if (files.length > LIMITS.maxFiles) issues.push({ severity: 'critical', file: '*', message: `יותר מדי קבצים (${files.length})` });
+  for (const f of files) {
+    total += f.content.length;
+    if (!isAllowedPath(f.path)) issues.push({ severity: 'critical', file: f.path, message: 'נתיב קובץ לא מורשה' });
+    if (f.content.length > LIMITS.maxFileBytes) issues.push({ severity: 'critical', file: f.path, message: 'קובץ גדול מדי' });
+    if (/TODO|\.\.\.\s*(rest|existing|more) of/i.test(f.content)) issues.push({ severity: 'major', file: f.path, message: 'הקובץ נראה חלקי (TODO או קוד חסר)' });
+    if (/\.(js|html)$/.test(f.path) && /\beval\s*\(|new\s+Function\s*\(/.test(f.content)) issues.push({ severity: 'major', file: f.path, message: 'שימוש ב־eval אסור' });
+  }
+  if (total > LIMITS.maxTotalBytes) issues.push({ severity: 'critical', file: '*', message: 'הפרויקט גדול מדי' });
+  const index = byPath.get('index.html');
+  if (!index) {
+    issues.push({ severity: 'critical', file: 'index.html', message: 'חסר index.html' });
+    return issues;
+  }
+  if (!/<html[\s>]/i.test(index.content) || !/<\/html>/i.test(index.content)) issues.push({ severity: 'critical', file: 'index.html', message: 'מבנה HTML לא שלם' });
+  if (!/dir=["']rtl["']/i.test(index.content)) issues.push({ severity: 'minor', file: 'index.html', message: 'חסר dir="rtl"' });
+  if (!/name=["']viewport["']/i.test(index.content)) issues.push({ severity: 'minor', file: 'index.html', message: 'חסר viewport לטלפון' });
+  for (const ref of localRefs(index.content)) {
+    if (!byPath.has(ref)) issues.push({ severity: 'critical', file: 'index.html', message: `הקובץ ${ref} מוזכר אבל לא קיים` });
+  }
+  if (/<script[^>]+src=["']https?:/i.test(index.content) || /<link[^>]+href=["']https?:[^"']+\.css/i.test(index.content)) {
+    issues.push({ severity: 'major', file: 'index.html', message: 'תלות בקבצים מהאינטרנט; האפליקציה צריכה לעבוד גם בלי רשת' });
+  }
+  return issues;
+}
+
+export function localRefs(html: string): string[] {
+  const refs: string[] = [];
+  const re = /<(?:script[^>]+src|link[^>]+href)=["']([^"':]+)["']/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    const p = m[1].replace(/^\.?\//, '').split('?')[0];
+    if (/\.(js|css)$/i.test(p)) refs.push(p);
+  }
+  return refs;
+}
+
+/** Inline local CSS and JS into index.html so the preview needs no file access. */
+export function bundle(files: GenFile[], injectHead = ''): string {
+  const byPath = new Map(files.map((f) => [f.path, f.content]));
+  let html = byPath.get('index.html') ?? '<!doctype html><html><body>חסר index.html</body></html>';
+  const safeScript = (s: string) => s.replace(/<\/script/gi, '<\\/script');
+  html = html.replace(/<link([^>]*?)href=["']([^"':]+\.css)["']([^>]*)>/gi, (all, _a, href) => {
+    const c = byPath.get(String(href).replace(/^\.?\//, ''));
+    return c != null ? `<style>\n${c.replace(/<\/style/gi, '<\\/style')}\n</style>` : all;
+  });
+  html = html.replace(/<script([^>]*?)src=["']([^"':]+\.js)["']([^>]*)>\s*<\/script>/gi, (all, a, src, b) => {
+    const c = byPath.get(String(src).replace(/^\.?\//, ''));
+    const attrs = `${a} ${b}`.replace(/\s+/g, ' ').replace(/\bdefer\b|\basync\b/gi, '').trim();
+    return c != null ? `<script ${attrs}>\n${safeScript(c)}\n</script>` : all;
+  });
+  if (injectHead) html = /<head[^>]*>/i.test(html) ? html.replace(/<head([^>]*)>/i, `<head$1>${injectHead}`) : injectHead + html;
+  return html;
+}
+
+/** Script injected first into the test run: records errors and runs a smoke test of the UI. */
+export const TEST_HARNESS = `<script>
+(function(){
+  var R={errors:[],consoleErrors:[],clicked:0,inputs:0,forms:0,title:'',textLength:0,buttons:0,done:false};
+  function post(){try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'qa',result:R}));}catch(e){} if(window.__qaDone)window.__qaDone(R);try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'qa',result:R},'*');}catch(e){}}
+  window.addEventListener('error',function(e){R.errors.push(String(e.message||e.error||'error')+(e.lineno?(' @'+e.lineno):''));});
+  window.addEventListener('unhandledrejection',function(e){R.errors.push('Unhandled promise: '+String(e.reason&&e.reason.message||e.reason));});
+  var ce=console.error;console.error=function(){try{R.consoleErrors.push(Array.prototype.join.call(arguments,' ').slice(0,300));}catch(x){} ce&&ce.apply(console,arguments);};
+  window.alert=function(){};window.confirm=function(){return true;};window.prompt=function(){return 'בדיקה';};
+  window.open=function(){return null;};
+  function smoke(){
+    try{
+      R.title=document.title;R.textLength=(document.body&&document.body.innerText||'').length;
+      var inputs=document.querySelectorAll('input:not([type=hidden]):not([type=file]),textarea,select');
+      inputs.forEach(function(el,i){if(i>30)return;try{
+        if(el.tagName==='SELECT'){if(el.options.length>1)el.selectedIndex=1;}
+        else if(el.type==='number'||el.type==='range'){el.value='5';}
+        else if(el.type==='date'){el.value='2026-12-13';}
+        else if(el.type==='checkbox'||el.type==='radio'){el.checked=true;}
+        else if(el.type==='email'){el.value='test@example.com';}
+        else{el.value='בדיקה';}
+        el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));R.inputs++;}catch(e){R.errors.push('input: '+e.message);}});
+      var btns=Array.prototype.slice.call(document.querySelectorAll('button,[role=button],a[href^="#"],nav a,.tab'));
+      R.buttons=btns.length;
+      btns.slice(0,25).forEach(function(b){try{b.click();R.clicked++;}catch(e){R.errors.push('click: '+e.message);}});
+      document.querySelectorAll('form').forEach(function(f,i){if(i>5)return;try{f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));R.forms++;}catch(e){R.errors.push('submit: '+e.message);}});
+    }catch(e){R.errors.push('smoke: '+e.message);}
+    setTimeout(function(){R.done=true;post();},800);
+  }
+  if(document.readyState==='complete')setTimeout(smoke,1200);else window.addEventListener('load',function(){setTimeout(smoke,1200);});
+})();
+</script>`;
+
+export interface RuntimeReport {
+  errors: string[]; consoleErrors: string[]; clicked: number; inputs: number; forms: number;
+  title: string; textLength: number; buttons: number; done: boolean;
+}
+
+export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
+  if (!r) return [{ severity: 'critical', file: '*', message: 'הבדיקה בזמן ריצה לא הסתיימה (האפליקציה נתקעה או לא נטענה)' }];
+  const issues: StaticIssue[] = [];
+  for (const e of Array.from(new Set(r.errors)).slice(0, 10)) issues.push({ severity: 'critical', file: '*', message: `שגיאת JavaScript: ${e}` });
+  for (const e of Array.from(new Set(r.consoleErrors)).slice(0, 5)) issues.push({ severity: 'major', file: '*', message: `console.error: ${e}` });
+  if (r.textLength < 20) issues.push({ severity: 'critical', file: 'index.html', message: 'המסך כמעט ריק אחרי הטעינה' });
+  if (r.buttons === 0 && r.inputs === 0) issues.push({ severity: 'major', file: 'index.html', message: 'אין באפליקציה כפתורים או שדות' });
+  return issues;
+}

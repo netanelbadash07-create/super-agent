@@ -1,0 +1,79 @@
+import React from 'react';
+import { View, Text } from 'react-native';
+import { router } from 'expo-router';
+import { Screen, H1, H2, P, Card, Button, Badge, Row, Empty, he, statusTone } from '../../src/ui/kit';
+import { C } from '../../src/ui/theme';
+import { useData } from '../../src/ui/useData';
+import * as repo from '../../src/db/repo';
+import { loadSettings } from '../../src/core/services';
+import { CAPABILITIES } from '../../src/core/capabilities';
+
+export default function Home() {
+  const [d] = useData(async (db) => {
+    const s = await loadSettings();
+    const [approvals, jobs, runs, activity, tasks, ai] = await Promise.all([
+      repo.listApprovals(db, 'pending'), repo.listJobs(db, 20), repo.listRuns(db, 10), repo.listActivity(db, 8),
+      repo.listTasks(db, { status: 'open' }), repo.aiStatsToday(db),
+    ]);
+    return { s, approvals, jobs, runs, activity, tasks, ai };
+  }, [], 4000);
+  if (!d) return <Screen><Empty text="טוען…" /></Screen>;
+  const running = d.jobs.filter((j) => j.status === 'running' || j.status === 'queued');
+  const failed = d.jobs.filter((j) => j.status === 'failed').slice(0, 3);
+  const activeRuns = d.runs.filter((r) => r.status === 'running');
+  const attention = (d.s.apiKey ? 0 : 1) + d.approvals.length + failed.length;
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? 'בוקר טוב' : hour < 18 ? 'צהריים טובים' : 'ערב טוב';
+
+  return (
+    <Screen>
+      <H1>{greet}, מיטל</H1>
+      <P dim>SUPER AGENT · השותף האישי שמתכנן, בונה ומבצע</P>
+
+      <Card title="דורש תשומת לב" right={<Badge text={String(attention)} tone={attention ? 'warn' : 'good'} />}>
+        {!d.s.apiKey && <View style={{ gap: 8 }}><P>כדי שהסוכן יעבוד צריך להזין מפתח Gemini חינמי.</P><Button small title="להגדרות" onPress={() => router.push('/settings')} /></View>}
+        {d.approvals.map((a) => (
+          <Row key={a.id} style={{ justifyContent: 'space-between' }}>
+            <P style={{ flex: 1 }}>ממתין לאישורך: {a.summary}</P>
+            <Button small kind="quiet" title="לאישורים" onPress={() => router.push('/control')} />
+          </Row>
+        ))}
+        {failed.map((j) => <P key={j.id}>עבודה #{j.id} נכשלה: {j.error}</P>)}
+        {attention === 0 && <P dim>אין כרגע משהו שמחכה לך.</P>}
+      </Card>
+
+      <Card title="קורה עכשיו">
+        {running.length === 0 && activeRuns.length === 0 ? <P dim>שום דבר לא רץ כרגע.</P> : null}
+        {activeRuns.map((r) => <Row key={`r${r.id}`}><Badge text="הסוכן עובד" tone="info" /><P style={{ flex: 1 }}>{r.goal.slice(0, 80)}</P></Row>)}
+        {running.map((j) => <Row key={j.id}><Badge text={he(j.status)} tone={statusTone(j.status)} /><P style={{ flex: 1 }}>{j.type === 'builder_build' ? 'בניית אפליקציה' : 'שינוי באפליקציה'} #{j.ref_id}: {j.log.trim().split('\n').pop()?.replace(/^\[[^\]]*\]\s*/, '')}</P></Row>)}
+      </Card>
+
+      <Row>
+        <View style={{ flex: 1 }}><Button title="משימה חדשה לסוכן" onPress={() => router.push('/chat')} /></View>
+        <View style={{ flex: 1 }}><Button kind="ghost" title="לבנות אפליקציה" onPress={() => router.push('/studio')} /></View>
+      </Row>
+
+      <Card title="הושלם לאחרונה">
+        {d.activity.length === 0 ? <P dim>עדיין אין פעילות.</P> : d.activity.map((a) => <P key={a.id} dim>• {a.text}</P>)}
+      </Card>
+
+      <Card title="משימות פתוחות" right={<Badge text={String(d.tasks.length)} />}>
+        {d.tasks.slice(0, 5).map((t) => <Row key={t.id}><Badge text={he(t.status)} tone={statusTone(t.status)} /><P style={{ flex: 1 }}>{t.title}</P></Row>)}
+        {d.tasks.length === 0 && <P dim>אין משימות פתוחות.</P>}
+      </Card>
+
+      <Card title="מנוע ה־AI היום">
+        <P dim>{d.ai.total} בקשות, {d.ai.ok} הצליחו{d.ai.avgLatency ? `, זמן תגובה ממוצע ${(d.ai.avgLatency / 1000).toFixed(1)} שניות` : ''}.</P>
+        <P dim>מודלים: {d.s.models.join(', ')} · תקציב: 0 ש״ח</P>
+      </Card>
+
+      <H2>מה עובד עכשיו, בכנות</H2>
+      {CAPABILITIES.map((c) => (
+        <Card key={c.name}>
+          <Row style={{ justifyContent: 'space-between' }}><Text style={{ color: C.text, fontWeight: '700', fontSize: 15, flex: 1 }}>{c.name}</Text><Badge text={c.status} tone={c.tone} /></Row>
+          <P dim>{c.note}</P>
+        </Card>
+      ))}
+    </Screen>
+  );
+}

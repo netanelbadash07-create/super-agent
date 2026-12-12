@@ -1,0 +1,151 @@
+import { GeminiEngine } from '../src/ai/gemini';
+import { startRun, decideApproval, cancelRun } from '../src/agent/agent';
+import { decide, TOOL_MAP } from '../src/agent/tools';
+import * as repo from '../src/db/repo';
+import { testDb, fakeGemini, textReply, callReply, fakeDevice } from './helpers';
+
+async function setup(responses: any[], phoneMode: any = 'approve', autoAllowed: string[] = []) {
+  const db = await testDb();
+  const f = fakeGemini(responses);
+  const device = fakeDevice();
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} });
+  return { db, f, device, deps: { db, engine, device, phoneMode, autoAllowed } };
+}
+
+test('plans, runs real tools with verification, then answers', async () => {
+  const { db, deps, f } = await setup([
+    callReply('set_plan', { steps: ['ליצור פרויקט', 'ליצור משימה'] }),
+    callReply('create_project', { name: 'חנות', goal: 'למכור' }),
+    callReply('create_task', { title: 'לצלם מוצרים', project_id: 1 }),
+    callReply('update_plan_step', { index: 1, status: 'done' }),
+    textReply('יצרתי פרויקט ומשימה.'),
+  ]);
+  const conv = await repo.createConversation(db, 'test');
+  await repo.addMessage(db, conv.id, 'user', 'פתח פרויקט חנות');
+  const out = await startRun(deps as any, conv.id, 'פתח פרויקט חנות');
+  expect(out.status).toBe('done');
+  expect(out.text).toBe('יצרתי פרויקט ומשימה.');
+  const steps = await repo.listSteps(db, out.runId);
+  const toolSteps = steps.filter((s) => s.kind === 'tool');
+  expect(toolSteps.map((s) => s.tool)).toEqual(['set_plan', 'create_project', 'create_task', 'update_plan_step']);
+  expect(toolSteps.every((s) => s.ok === 1 && s.verified === 1)).toBe(true);
+  expect((await repo.listTasks(db))[0].project_id).toBe(1);
+  const run = await repo.getRun(db, out.runId);
+  expect(JSON.parse(run!.plan)[1].status).toBe('done');
+  // function responses were sent back to the model with verification info
+  const last = f.calls[f.calls.length - 1].body.contents;
+  const fr = last.flatMap((c: any) => c.parts).filter((p: any) => p.functionResponse);
+  expect(fr[1].functionResponse.response.verified).toBe(true);
+});
+
+test('sensitive action waits for approval and runs only after approval', async () => {
+  const { db, deps, device } = await setup([
+    callReply('share_text', { text: 'הצעת מחיר' }),
+    textReply('השיתוף ממתין לאישורך.'),
+    textReply('שיתפתי.'),
+  ]);
+  const out = await startRun(deps as any, null, 'שתף את ההצעה');
+  expect(out.status).toBe('waiting_approval');
+  expect(device.log).toEqual([]);
+  const [ap] = await repo.listApprovals(db, 'pending');
+  expect(ap.tool).toBe('share_text');
+  const after = await decideApproval(deps as any, ap.id, true);
+  expect(device.log).toEqual(['share:הצעת מחיר']);
+  expect(after!.status).toBe('done');
+  expect((await repo.getApproval(db, ap.id))!.status).toBe('executed');
+});
+
+test('rejected action never runs', async () => {
+  const { db, deps, device } = await setup([
+    callReply('compose_email', { to: ['a@b.co'], subject: 's', body: 'b' }),
+    textReply('ממתין.'),
+    textReply('בסדר, לא שלחתי.'),
+  ]);
+  await startRun(deps as any, null, 'שלח מייל');
+  const [ap] = await repo.listApprovals(db, 'pending');
+  const after = await decideApproval(deps as any, ap.id, false);
+  expect(device.log).toEqual([]);
+  expect(after!.text).toBe('בסדר, לא שלחתי.');
+  expect((await repo.getApproval(db, ap.id))!.status).toBe('rejected');
+});
+
+test('view-only phone mode blocks phone actions without asking', async () => {
+  const { db, deps, device } = await setup([callReply('open_on_phone', { target: 'wifi' }), textReply('לא אפשרי במצב צפייה.')], 'view');
+  const out = await startRun(deps as any, null, 'פתח וויפי');
+  expect(out.status).toBe('done');
+  expect(device.log).toEqual([]);
+  expect((await repo.listApprovals(db)).length).toBe(0);
+});
+
+test('auto mode runs allowed phone tools but still asks before sends and deletes', () => {
+  expect(decide(TOOL_MAP.open_on_phone, 'auto', ['open_on_phone'])).toBe('run');
+  expect(decide(TOOL_MAP.open_on_phone, 'auto', [])).toBe('ask');
+  expect(decide(TOOL_MAP.share_text, 'auto', ['share_text'])).toBe('ask');
+  expect(decide(TOOL_MAP.delete_task, 'auto', ['delete_task'])).toBe('ask');
+  expect(decide(TOOL_MAP.create_task, 'view', [])).toBe('run');
+});
+
+test('AI failure ends the run as failed with a Hebrew error, not a fake success', async () => {
+  const { db, deps } = await setup([{ status: 400, body: { error: { message: 'API key not valid' } } }]);
+  const out = await startRun(deps as any, null, 'משהו');
+  expect(out.status).toBe('failed');
+  expect(out.text).toMatch(/מפתח/);
+  expect((await repo.getRun(db, out.runId))!.status).toBe('failed');
+});
+
+test('unknown tool and failing tool are reported to the model as failures', async () => {
+  const { db, deps } = await setup([
+    callReply('no_such_tool', {}),
+    callReply('update_task', { id: 999, status: 'done' }),
+    textReply('לא הצלחתי.'),
+  ]);
+  const out = await startRun(deps as any, null, 'x');
+  const steps = (await repo.listSteps(db, out.runId)).filter((s) => s.kind === 'tool');
+  expect(steps.map((s) => s.ok)).toEqual([0, 0]);
+});
+
+test('task dependencies are enforced', async () => {
+  const db = await testDb();
+  const a = await repo.createTask(db, { title: 'a' });
+  const b = await repo.createTask(db, { title: 'b', depends_on: [a.id] });
+  await expect(repo.updateTask(db, b.id, { status: 'done' })).rejects.toThrow(/תלויה/);
+  await repo.updateTask(db, a.id, { status: 'done' });
+  expect((await repo.updateTask(db, b.id, { status: 'done' }))!.status).toBe('done');
+});
+
+test('cancelled run stops and rejects its pending approvals', async () => {
+  const { db, deps } = await setup([callReply('share_text', { text: 'x' }), textReply('ממתין')]);
+  const out = await startRun(deps as any, null, 'x');
+  await cancelRun(db, out.runId);
+  expect((await repo.listApprovals(db, 'pending')).length).toBe(0);
+  expect((await repo.getRun(db, out.runId))!.status).toBe('cancelled');
+});
+
+test('memory is injected into the system prompt', async () => {
+  const { db, deps, f } = await setup([textReply('בסדר')]);
+  await repo.addMemory(db, 'מיטל מעדיפה תשובות קצרות', 'preference');
+  await startRun(deps as any, null, 'שלום');
+  expect(f.calls[0].body.systemInstruction.parts[0].text).toContain('מיטל מעדיפה תשובות קצרות');
+});
+
+test('documents export to real files and reminders are verified', async () => {
+  const { db, deps, device } = await setup([
+    callReply('create_document', { title: 'הצעת מחיר', format: 'md', content: '# כותרת\n- פריט' }),
+    callReply('export_document', { id: 1, as: 'pdf' }),
+    callReply('speak', { text: 'מוכן' }),
+    textReply('המסמך מוכן'),
+  ]);
+  const out = await startRun(deps as any, null, 'הכן הצעת מחיר');
+  const steps = (await repo.listSteps(db, out.runId)).filter((s) => s.kind === 'tool');
+  expect(steps.every((s) => s.verified === 1)).toBe(true);
+  expect(device.log).toContain('speak:מוכן');
+});
+
+test('business tools compute a real finance report', async () => {
+  const db = await testDb();
+  await repo.addTxn(db, { kind: 'income', amount: 1000, category: 'מכירות', date: '2026-12-01' });
+  await repo.addTxn(db, { kind: 'expense', amount: 300, category: 'שיווק', date: '2026-12-02' });
+  const r = await repo.financeReport(db, '2026-12-01', '2026-12-31');
+  expect(r.profit).toBe(700);
+  await expect(repo.addTxn(db, { kind: 'income', amount: -5 })).rejects.toThrow();
+});

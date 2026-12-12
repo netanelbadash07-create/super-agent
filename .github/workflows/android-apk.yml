@@ -1,0 +1,60 @@
+# Builds the SUPER AGENT Android APK on GitHub's free runners. Runs only when started by hand.
+name: Android APK
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version name, e.g. 1.0.0"
+        required: true
+        default: "1.0.0"
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Tests
+        run: npx tsc --noEmit && npx jest --ci
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --no-install --clean
+        env:
+          EXPO_NO_TELEMETRY: 1
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "Missing ANDROID_KEYSTORE_B64 secret"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > android/app/release.keystore
+          node scripts/ci-sign.js android/app/build.gradle
+      - name: Build APK
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/SUPER-AGENT-${{ inputs.version }}.apk"
+          sha256sum out/*.apk | tee out/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: super-agent-apk
+          path: out/
+          retention-days: 30
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v${{ inputs.version }}" out/* --title "SUPER AGENT ${{ inputs.version }}" --notes "APK לאנדרואיד. נבנה ונחתם ב־GitHub Actions."

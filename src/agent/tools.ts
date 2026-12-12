@@ -1,0 +1,425 @@
+import type { Db } from '../db/types';
+import * as repo from '../db/repo';
+import type { GeminiEngine, FunctionDeclaration } from '../ai/gemini';
+import { AiError } from '../ai/gemini';
+import type { Device, OpenTarget, PhoneMode } from './device';
+import { ROLES, roleById } from './roles';
+import { markdownToHtml, wrapHtmlDocument, csvFromRows } from '../lib/markdown';
+import { htmlToText } from '../lib/html';
+
+export type Risk = 'safe' | 'approval' | 'always_approval';
+export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | 'documents';
+
+export interface ToolContext {
+  db: Db;
+  engine: () => GeminiEngine;
+  device: Device;
+  runId: number | null;
+  fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+}
+
+export interface ToolResult {
+  ok: boolean;
+  message: string;
+  data?: unknown;
+  verified: boolean;
+  verifyDetail: string;
+}
+
+export interface ToolDef extends FunctionDeclaration {
+  risk: Risk;
+  category: Category;
+  label: string; // Hebrew name shown in the app
+  summarize?: (args: any) => string;
+  execute: (args: any, ctx: ToolContext) => Promise<ToolResult>;
+}
+
+const ok = (message: string, data: unknown, verified: boolean, verifyDetail: string): ToolResult => ({ ok: true, message, data, verified, verifyDetail });
+const fail = (message: string): ToolResult => ({ ok: false, message, verified: false, verifyDetail: '' });
+const str = (v: unknown, d = '') => (typeof v === 'string' ? v : v == null ? d : String(v));
+const num = (v: unknown) => (typeof v === 'number' ? v : Number(v));
+
+const OPEN_TARGETS: OpenTarget[] = ['settings', 'wifi', 'bluetooth', 'location', 'notifications', 'battery', 'display', 'dialer', 'sms', 'email', 'maps', 'browser', 'whatsapp', 'calendar', 'camera'];
+
+function safeHttpUrl(u: string): string | null {
+  try {
+    const url = new URL(u);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    const h = url.hostname;
+    if (h === 'localhost' || /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return null;
+    return url.toString();
+  } catch { return null; }
+}
+
+export const TOOLS: ToolDef[] = [
+  // ---------- planning ----------
+  {
+    name: 'set_plan', label: 'יצירת תוכנית', risk: 'safe', category: 'internal',
+    description: 'Create or replace the work plan for the current task. Call first for any multi-step task.',
+    parameters: { type: 'object', properties: { steps: { type: 'array', items: { type: 'string' }, description: 'Ordered steps, in Hebrew' } }, required: ['steps'] },
+    async execute(a, ctx) {
+      const steps = (Array.isArray(a.steps) ? a.steps : []).map((s: unknown) => str(s)).filter(Boolean).slice(0, 20);
+      if (!steps.length || ctx.runId == null) return fail('אין שלבים לתוכנית');
+      const plan = steps.map((title: string) => ({ title, status: 'pending', note: '' }));
+      await repo.updateRun(ctx.db, ctx.runId, { plan: JSON.stringify(plan) });
+      const back = JSON.parse((await repo.getRun(ctx.db, ctx.runId))!.plan);
+      return ok(`נוצרה תוכנית עם ${steps.length} שלבים`, { steps }, back.length === steps.length, 'התוכנית נשמרה ונקראה בחזרה');
+    },
+  },
+  {
+    name: 'update_plan_step', label: 'עדכון שלב בתוכנית', risk: 'safe', category: 'internal',
+    description: 'Update the status of one plan step (0-based index).',
+    parameters: { type: 'object', properties: { index: { type: 'integer' }, status: { type: 'string', enum: ['in_progress', 'done', 'failed', 'skipped'] }, note: { type: 'string' } }, required: ['index', 'status'] },
+    async execute(a, ctx) {
+      if (ctx.runId == null) return fail('אין ריצה פעילה');
+      const run = await repo.getRun(ctx.db, ctx.runId);
+      const plan = JSON.parse(run!.plan || '[]');
+      const i = num(a.index);
+      if (!plan[i]) return fail('אין שלב כזה בתוכנית');
+      plan[i].status = str(a.status); plan[i].note = str(a.note);
+      await repo.updateRun(ctx.db, ctx.runId, { plan: JSON.stringify(plan) });
+      return ok(`שלב ${i + 1}: ${plan[i].status}`, plan[i], true, 'עודכן');
+    },
+  },
+  {
+    name: 'consult_specialist', label: 'התייעצות עם מומחה', risk: 'safe', category: 'internal',
+    description: `Ask a specialist role for focused work. Roles: ${ROLES.map((r) => `${r.id} (${r.duty})`).join(', ')}. These are roles of the same model.`,
+    parameters: { type: 'object', properties: { role: { type: 'string', enum: ROLES.map((r) => r.id) }, request: { type: 'string' } }, required: ['role', 'request'] },
+    async execute(a, ctx) {
+      const role = roleById(str(a.role));
+      if (!role) return fail('תפקיד לא מוכר');
+      const res = await ctx.engine().generate({ system: role.system, contents: [{ role: 'user', parts: [{ text: str(a.request) }] }], temperature: 0.5 });
+      return ok(`${role.name} השיב`, { role: role.name, answer: res.text }, res.text.length > 0, 'התקבלה תשובה לא ריקה מהמודל');
+    },
+  },
+
+  // ---------- projects & tasks ----------
+  {
+    name: 'create_project', label: 'יצירת פרויקט', risk: 'safe', category: 'internal',
+    description: 'Create a project to group tasks.',
+    parameters: { type: 'object', properties: { name: { type: 'string' }, goal: { type: 'string' } }, required: ['name'] },
+    async execute(a, ctx) {
+      const p = await repo.createProject(ctx.db, str(a.name), str(a.goal));
+      const back = await repo.getProject(ctx.db, p.id);
+      return ok(`נוצר הפרויקט "${p.name}"`, p, !!back && back.name === p.name, 'הפרויקט נמצא במסד הנתונים');
+    },
+  },
+  {
+    name: 'list_projects', label: 'רשימת פרויקטים', risk: 'safe', category: 'internal',
+    description: 'List projects.', parameters: { type: 'object', properties: {} },
+    async execute(_a, ctx) { const l = await repo.listProjects(ctx.db); return ok(`${l.length} פרויקטים`, l, true, 'נקרא ממסד הנתונים'); },
+  },
+  {
+    name: 'create_task', label: 'יצירת משימה', risk: 'safe', category: 'internal',
+    description: 'Create a task. priority: 1 high, 2 normal, 3 low. depends_on: ids of tasks that must finish first.',
+    parameters: { type: 'object', properties: { title: { type: 'string' }, details: { type: 'string' }, project_id: { type: 'integer' }, priority: { type: 'integer' }, depends_on: { type: 'array', items: { type: 'integer' } }, due: { type: 'string', description: 'ISO date' } }, required: ['title'] },
+    async execute(a, ctx) {
+      if (a.project_id != null && !(await repo.getProject(ctx.db, num(a.project_id)))) return fail('הפרויקט לא נמצא');
+      const t = await repo.createTask(ctx.db, { title: str(a.title), details: str(a.details), project_id: a.project_id != null ? num(a.project_id) : null, priority: a.priority ? num(a.priority) : 2, depends_on: (a.depends_on ?? []).map(num), due: a.due ? str(a.due) : null });
+      const back = await repo.getTask(ctx.db, t.id);
+      return ok(`נוצרה משימה #${t.id}: ${t.title}`, t, !!back && back.title === t.title, 'המשימה נמצאה במסד הנתונים');
+    },
+  },
+  {
+    name: 'update_task', label: 'עדכון משימה', risk: 'safe', category: 'internal',
+    description: 'Update a task title, details, status (todo, doing, done, blocked, cancelled) or priority.',
+    parameters: { type: 'object', properties: { id: { type: 'integer' }, title: { type: 'string' }, details: { type: 'string' }, status: { type: 'string', enum: ['todo', 'doing', 'done', 'blocked', 'cancelled'] }, priority: { type: 'integer' } }, required: ['id'] },
+    async execute(a, ctx) {
+      try {
+        const t = await repo.updateTask(ctx.db, num(a.id), { title: a.title, details: a.details, status: a.status, priority: a.priority != null ? num(a.priority) : undefined });
+        if (!t) return fail('המשימה לא נמצאה');
+        const verified = a.status ? t.status === a.status : true;
+        return ok(`משימה #${t.id} עודכנה`, t, verified, 'הסטטוס נקרא בחזרה');
+      } catch (e: any) { return fail(e.message); }
+    },
+  },
+  {
+    name: 'list_tasks', label: 'רשימת משימות', risk: 'safe', category: 'internal',
+    description: 'List tasks, optionally by project or status ("open" for not done).',
+    parameters: { type: 'object', properties: { project_id: { type: 'integer' }, status: { type: 'string' } } },
+    async execute(a, ctx) {
+      const l = await repo.listTasks(ctx.db, { project_id: a.project_id != null ? num(a.project_id) : undefined, status: a.status });
+      return ok(`${l.length} משימות`, l.slice(0, 50), true, 'נקרא ממסד הנתונים');
+    },
+  },
+  {
+    name: 'delete_task', label: 'מחיקת משימה', risk: 'always_approval', category: 'internal',
+    description: 'Delete a task permanently. Needs the user\'s approval.',
+    parameters: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] },
+    summarize: (a) => `מחיקת משימה #${a.id}`,
+    async execute(a, ctx) {
+      const n = await repo.deleteTask(ctx.db, num(a.id));
+      const gone = !(await repo.getTask(ctx.db, num(a.id)));
+      return n ? ok(`משימה #${a.id} נמחקה`, null, gone, 'המשימה כבר לא קיימת') : fail('המשימה לא נמצאה');
+    },
+  },
+
+  // ---------- memory ----------
+  {
+    name: 'save_memory', label: 'שמירה בזיכרון', risk: 'safe', category: 'internal',
+    description: 'Save a fact, decision or preference for later conversations. kind: fact, preference, decision.',
+    parameters: { type: 'object', properties: { content: { type: 'string' }, kind: { type: 'string', enum: ['fact', 'preference', 'decision'] } }, required: ['content'] },
+    async execute(a, ctx) {
+      const m = await repo.addMemory(ctx.db, str(a.content), str(a.kind, 'fact'));
+      return ok('נשמר בזיכרון', m, (await repo.listMemories(ctx.db)).some((x) => x.id === m.id), 'נמצא בזיכרון');
+    },
+  },
+  {
+    name: 'search_memory', label: 'חיפוש בזיכרון', risk: 'safe', category: 'internal',
+    description: 'Search saved memories.', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+    async execute(a, ctx) { const l = await repo.searchMemories(ctx.db, str(a.query)); return ok(`${l.length} תוצאות`, l, true, 'נקרא מהזיכרון'); },
+  },
+
+  // ---------- web ----------
+  {
+    name: 'web_research', label: 'מחקר באינטרנט', risk: 'safe', category: 'web',
+    description: 'Research a question on the web with Google Search grounding (free tier). Returns an answer with sources.',
+    parameters: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] },
+    async execute(a, ctx) {
+      try {
+        const res = await ctx.engine().generate({
+          system: roleById('researcher')!.system,
+          contents: [{ role: 'user', parts: [{ text: str(a.question) }] }],
+          builtinTools: [{ google_search: {} }],
+        });
+        return ok(`נמצאו ${res.sources.length} מקורות`, { answer: res.text, sources: res.sources.slice(0, 8) }, res.sources.length > 0, res.sources.length ? 'התשובה מגובה במקורות מהחיפוש' : 'לא חזרו מקורות, התשובה לא אומתה');
+      } catch (e) {
+        return fail(e instanceof AiError ? `החיפוש נכשל: ${e.hebrew}` : 'החיפוש נכשל');
+      }
+    },
+  },
+  {
+    name: 'fetch_url', label: 'קריאת דף אינטרנט', risk: 'safe', category: 'web',
+    description: 'Read the text of a public web page (http/https).',
+    parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
+    async execute(a, ctx) {
+      const url = safeHttpUrl(str(a.url));
+      if (!url) return fail('כתובת לא חוקית או פנימית');
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 20000);
+      try {
+        const res = await (ctx.fetchImpl ?? fetch)(url, { signal: ctrl.signal, headers: { 'User-Agent': 'SuperAgent/1.0' } });
+        if (!res.ok) return fail(`הדף החזיר שגיאה ${res.status}`);
+        const html = await res.text();
+        const { title, text } = htmlToText(html);
+        return ok(`נקרא הדף "${title || url}"`, { url, title, text }, text.length > 0, `${text.length} תווים נקראו`);
+      } catch (e: any) {
+        return fail(e?.name === 'AbortError' ? 'הדף לא נטען בזמן' : 'לא הצלחתי לקרוא את הדף');
+      } finally { clearTimeout(t); }
+    },
+  },
+
+  // ---------- documents ----------
+  {
+    name: 'create_document', label: 'יצירת מסמך', risk: 'safe', category: 'documents',
+    description: 'Create a document saved in the app. format: md (Markdown, also used for PDF/Word export), csv (for Excel), html. For a presentation write Markdown with "---" between slides.',
+    parameters: { type: 'object', properties: { title: { type: 'string' }, format: { type: 'string', enum: ['md', 'csv', 'html'] }, content: { type: 'string' } }, required: ['title', 'format', 'content'] },
+    async execute(a, ctx) {
+      const d = await repo.createDocument(ctx.db, str(a.title), str(a.format, 'md'), str(a.content));
+      const back = await repo.getDocument(ctx.db, d.id);
+      return ok(`נוצר המסמך "${d.title}" (#${d.id})`, { id: d.id, title: d.title }, !!back && back.content.length === d.content.length, 'המסמך נשמר ונקרא בחזרה');
+    },
+  },
+  {
+    name: 'read_document', label: 'קריאת מסמך', risk: 'safe', category: 'documents',
+    description: 'Read a saved document by id.', parameters: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] },
+    async execute(a, ctx) { const d = await repo.getDocument(ctx.db, num(a.id)); return d ? ok(d.title, d, true, 'נקרא') : fail('המסמך לא נמצא'); },
+  },
+  {
+    name: 'export_document', label: 'ייצוא מסמך לקובץ', risk: 'safe', category: 'documents',
+    description: 'Export a saved document to a file on the phone: pdf, doc (opens in Word), csv (opens in Excel), html. Does not share it.',
+    parameters: { type: 'object', properties: { id: { type: 'integer' }, as: { type: 'string', enum: ['pdf', 'doc', 'csv', 'html'] } }, required: ['id', 'as'] },
+    async execute(a, ctx) {
+      const d = await repo.getDocument(ctx.db, num(a.id));
+      if (!d) return fail('המסמך לא נמצא');
+      const body = d.format === 'html' ? d.content : d.format === 'csv' ? `<pre>${d.content.replace(/</g, '&lt;')}</pre>` : markdownToHtml(d.content.replace(/^---$/gm, '\n<<<SLIDE>>>\n')).replace(/<p>&lt;&lt;&lt;SLIDE&gt;&gt;&gt;<\/p>/g, '<div class="slide"></div>');
+      const html = wrapHtmlDocument(d.title, body);
+      const safeName = d.title.replace(/[^\p{L}\p{N}_ -]/gu, '').slice(0, 40) || `doc-${d.id}`;
+      let uri: string;
+      if (a.as === 'pdf') uri = await ctx.device.htmlToPdf(html, safeName);
+      else if (a.as === 'doc') uri = await ctx.device.writeFile(`${safeName}.doc`, html);
+      else if (a.as === 'csv') uri = await ctx.device.writeFile(`${safeName}.csv`, d.format === 'csv' ? (d.content.startsWith('﻿') ? d.content : '﻿' + d.content) : csvFromRows(d.content.split('\n').map((l) => [l])));
+      else uri = await ctx.device.writeFile(`${safeName}.html`, html);
+      const exists = await ctx.device.fileExists(uri);
+      return ok(`הקובץ נוצר: ${safeName}.${a.as}`, { uri }, exists, exists ? 'הקובץ קיים בטלפון' : 'לא הצלחתי לאמת שהקובץ נוצר');
+    },
+  },
+  {
+    name: 'delete_document', label: 'מחיקת מסמך', risk: 'always_approval', category: 'documents',
+    description: 'Delete a document. Needs approval.', parameters: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] },
+    summarize: (a) => `מחיקת מסמך #${a.id}`,
+    async execute(a, ctx) { const n = await repo.deleteDocument(ctx.db, num(a.id)); return n ? ok('המסמך נמחק', null, !(await repo.getDocument(ctx.db, num(a.id))), 'המסמך כבר לא קיים') : fail('המסמך לא נמצא'); },
+  },
+
+  // ---------- business ----------
+  {
+    name: 'add_client', label: 'הוספת לקוח', risk: 'safe', category: 'business',
+    description: 'Add a client (customer).',
+    parameters: { type: 'object', properties: { name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, notes: { type: 'string' } }, required: ['name'] },
+    async execute(a, ctx) { const c = await repo.addClient(ctx.db, { name: str(a.name), phone: str(a.phone), email: str(a.email), notes: str(a.notes) }); return ok(`נוסף הלקוח ${c.name}`, c, !!(await repo.getClient(ctx.db, c.id)), 'הלקוח נמצא במסד הנתונים'); },
+  },
+  {
+    name: 'list_clients', label: 'רשימת לקוחות', risk: 'safe', category: 'business',
+    description: 'List or search clients.', parameters: { type: 'object', properties: { query: { type: 'string' } } },
+    async execute(a, ctx) { const l = await repo.listClients(ctx.db, str(a.query)); return ok(`${l.length} לקוחות`, l.slice(0, 50), true, 'נקרא'); },
+  },
+  {
+    name: 'add_transaction', label: 'רישום הכנסה או הוצאה', risk: 'safe', category: 'business',
+    description: 'Record income or expense in ILS. This only records it in the app; it never moves money.',
+    parameters: { type: 'object', properties: { kind: { type: 'string', enum: ['income', 'expense'] }, amount: { type: 'number' }, category: { type: 'string' }, client_id: { type: 'integer' }, note: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD' } }, required: ['kind', 'amount'] },
+    async execute(a, ctx) {
+      try {
+        const t = await repo.addTxn(ctx.db, { kind: a.kind, amount: num(a.amount), category: str(a.category), client_id: a.client_id != null ? num(a.client_id) : null, note: str(a.note), date: a.date ? str(a.date) : undefined });
+        return ok(`נרשמה ${t.kind === 'income' ? 'הכנסה' : 'הוצאה'} של ${t.amount} ₪`, t, true, 'נשמר במסד הנתונים');
+      } catch (e: any) { return fail(e.message); }
+    },
+  },
+  {
+    name: 'finance_report', label: 'דוח הכנסות והוצאות', risk: 'safe', category: 'business',
+    description: 'Income, expenses and profit by category for a date range.',
+    parameters: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } } },
+    async execute(a, ctx) { const r = await repo.financeReport(ctx.db, a.from, a.to); return ok(`הכנסות ${r.income} ₪, הוצאות ${r.expense} ₪, רווח ${r.profit} ₪`, r, true, 'חושב ממסד הנתונים'); },
+  },
+
+  // ---------- app builder ----------
+  {
+    name: 'builder_create_app', label: 'בניית אפליקציה', risk: 'safe', category: 'builder',
+    description: 'Start building a real working app from a Hebrew description in the App Studio: plan, files, run tests, fix, preview, ZIP. Runs as a background job in the app.',
+    parameters: { type: 'object', properties: { name: { type: 'string' }, description: { type: 'string' } }, required: ['description'] },
+    async execute(a, ctx) {
+      const p = await repo.createBuilderProject(ctx.db, str(a.name, 'אפליקציה חדשה'), str(a.description));
+      const job = await repo.enqueueJob(ctx.db, 'builder_build', { projectId: p.id }, p.id);
+      const back = await repo.getJob(ctx.db, job.id);
+      return ok(`פרויקט אפליקציה #${p.id} נוצר והבנייה נכנסה לתור`, { projectId: p.id, jobId: job.id }, back?.status === 'queued', 'הפרויקט קיים והעבודה בתור');
+    },
+  },
+  {
+    name: 'builder_change_app', label: 'שינוי באפליקציה', risk: 'safe', category: 'builder',
+    description: 'Request a change to an app in the App Studio. Creates a new version after tests.',
+    parameters: { type: 'object', properties: { project_id: { type: 'integer' }, request: { type: 'string' } }, required: ['project_id', 'request'] },
+    async execute(a, ctx) {
+      const p = await repo.getBuilderProject(ctx.db, num(a.project_id));
+      if (!p) return fail('הפרויקט לא נמצא');
+      const job = await repo.enqueueJob(ctx.db, 'builder_modify', { projectId: p.id, request: str(a.request) }, p.id);
+      return ok(`בקשת השינוי נכנסה לתור (עבודה #${job.id})`, { jobId: job.id }, true, 'העבודה בתור');
+    },
+  },
+  {
+    name: 'list_apps', label: 'רשימת אפליקציות בסטודיו', risk: 'safe', category: 'builder',
+    description: 'List App Studio projects and their status.', parameters: { type: 'object', properties: {} },
+    async execute(_a, ctx) { const l = await repo.listBuilderProjects(ctx.db); return ok(`${l.length} אפליקציות`, l.map(({ spec, ...r }) => r), true, 'נקרא'); },
+  },
+
+  // ---------- phone ----------
+  {
+    name: 'schedule_reminder', label: 'קביעת תזכורת', risk: 'approval', category: 'phone',
+    description: 'Schedule a local notification on this phone at a date and time (ISO, local time).',
+    parameters: { type: 'object', properties: { title: { type: 'string' }, body: { type: 'string' }, at: { type: 'string' } }, required: ['title', 'at'] },
+    summarize: (a) => `תזכורת "${a.title}" ב־${a.at}`,
+    async execute(a, ctx) {
+      const at = new Date(str(a.at));
+      if (Number.isNaN(at.getTime()) || at.getTime() < Date.now()) return fail('המועד לא חוקי או שכבר עבר');
+      const id = await ctx.device.scheduleNotification(str(a.title), str(a.body), at);
+      const listed = (await ctx.device.listScheduledNotifications()).includes(id);
+      return ok(`נקבעה תזכורת ל־${at.toLocaleString('he-IL')}`, { id }, listed, listed ? 'התזכורת מופיעה ברשימת ההתראות המתוזמנות' : 'לא הצלחתי לאמת');
+    },
+  },
+  {
+    name: 'open_on_phone', label: 'פתיחה בטלפון', risk: 'approval', category: 'phone',
+    description: `Open a screen or app on the phone. target: ${OPEN_TARGETS.join(', ')}. value: phone number, address, URL or search text when relevant. It only opens; the user completes any action.`,
+    parameters: { type: 'object', properties: { target: { type: 'string', enum: OPEN_TARGETS }, value: { type: 'string' } }, required: ['target'] },
+    summarize: (a) => `פתיחת ${a.target}${a.value ? ` (${a.value})` : ''} בטלפון`,
+    async execute(a, ctx) {
+      if (!OPEN_TARGETS.includes(a.target)) return fail('יעד לא מוכר');
+      const opened = await ctx.device.openTarget(a.target, a.value ? str(a.value) : undefined);
+      return opened ? ok('נפתח בטלפון', null, true, 'מערכת ההפעלה אישרה את הפתיחה') : fail('הטלפון לא הצליח לפתוח את היעד');
+    },
+  },
+  {
+    name: 'open_url', label: 'פתיחת קישור', risk: 'approval', category: 'phone',
+    description: 'Open a web link in the browser.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
+    summarize: (a) => `פתיחת הקישור ${a.url}`,
+    async execute(a, ctx) {
+      const url = safeHttpUrl(str(a.url));
+      if (!url) return fail('כתובת לא חוקית');
+      return (await ctx.device.openUrl(url)) ? ok('הקישור נפתח', null, true, 'הדפדפן נפתח') : fail('לא הצלחתי לפתוח');
+    },
+  },
+  {
+    name: 'share_text', label: 'שיתוף טקסט', risk: 'always_approval', category: 'phone',
+    description: 'Open the share sheet with text (the user picks the app). Always needs approval.',
+    parameters: { type: 'object', properties: { text: { type: 'string' }, title: { type: 'string' } }, required: ['text'] },
+    summarize: (a) => `שיתוף טקסט: "${str(a.text).slice(0, 80)}"`,
+    async execute(a, ctx) {
+      const r = await ctx.device.share(str(a.text), a.title ? str(a.title) : undefined);
+      if (r === 'unavailable') return fail('שיתוף לא זמין במכשיר');
+      return ok(r === 'shared' ? 'שותף' : 'חלון השיתוף נסגר בלי שיתוף', { result: r }, r === 'shared', 'לפי תשובת מערכת ההפעלה');
+    },
+  },
+  {
+    name: 'compose_email', label: 'הכנת מייל', risk: 'always_approval', category: 'phone',
+    description: 'Open the phone\'s mail app with a prepared email. The user presses Send there. Always needs approval.',
+    parameters: { type: 'object', properties: { to: { type: 'array', items: { type: 'string' } }, subject: { type: 'string' }, body: { type: 'string' } }, required: ['to', 'subject', 'body'] },
+    summarize: (a) => `מייל אל ${(a.to ?? []).join(', ')}: "${a.subject}"`,
+    async execute(a, ctx) {
+      const to = (Array.isArray(a.to) ? a.to : []).map((x: unknown) => str(x)).filter((x: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+      if (!to.length) return fail('אין כתובת מייל חוקית');
+      const r = await ctx.device.composeEmail({ to, subject: str(a.subject), body: str(a.body) });
+      if (r === 'unavailable') return fail('אין אפליקציית מייל זמינה');
+      const words: Record<string, string> = { sent: 'נשלח', saved: 'נשמר כטיוטה', cancelled: 'בוטל', unknown: 'נפתח, ומערכת ההפעלה לא דיווחה אם נשלח' };
+      return ok(`המייל ${words[r]}`, { result: r }, r === 'sent', 'לפי תשובת אפליקציית המייל');
+    },
+  },
+  {
+    name: 'calendar_add_event', label: 'הוספת אירוע ליומן', risk: 'approval', category: 'phone',
+    description: 'Open the phone calendar with a prefilled event (title, start and end as ISO local time, location, notes). The user saves it in the calendar app.',
+    parameters: { type: 'object', properties: { title: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, location: { type: 'string' }, notes: { type: 'string' } }, required: ['title', 'start'] },
+    summarize: (a) => `אירוע ביומן: "${a.title}" ב־${a.start}`,
+    async execute(a, ctx) {
+      const start = new Date(str(a.start));
+      if (Number.isNaN(start.getTime())) return fail('מועד ההתחלה לא חוקי');
+      const end = a.end ? new Date(str(a.end)) : new Date(start.getTime() + 3600_000);
+      if (Number.isNaN(end.getTime()) || end <= start) return fail('מועד הסיום לא חוקי');
+      const opened = await ctx.device.addCalendarEvent({ title: str(a.title), start, end, location: a.location ? str(a.location) : undefined, notes: a.notes ? str(a.notes) : undefined });
+      return opened ? ok('היומן נפתח עם האירוע; צריך ללחוץ שמירה ביומן', null, false, 'אין לאפליקציה דרך לדעת אם האירוע נשמר') : fail('לא הצלחתי לפתוח את היומן');
+    },
+  },
+  {
+    name: 'copy_to_clipboard', label: 'העתקה ללוח', risk: 'approval', category: 'phone',
+    description: 'Copy text to the clipboard.', parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+    summarize: (a) => `העתקה ללוח: "${str(a.text).slice(0, 60)}"`,
+    async execute(a, ctx) { return (await ctx.device.copyToClipboard(str(a.text))) ? ok('הועתק ללוח', null, true, 'הלוח עודכן') : fail('ההעתקה נכשלה'); },
+  },
+  {
+    name: 'speak', label: 'הקראה בקול', risk: 'safe', category: 'phone',
+    description: 'Read text aloud in Hebrew on the phone speaker.', parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+    async execute(a, ctx) { await ctx.device.speak(str(a.text)); return ok('הוקרא בקול', null, true, 'מנוע הדיבור הופעל'); },
+  },
+  {
+    name: 'add_automation', label: 'הוספת אוטומציה', risk: 'approval', category: 'phone',
+    description: 'Create a recurring automation: kind "daily" at time HH:MM (a reminder notification fires, and the task runs when the app opens), or "on_open" (runs each time the app opens, at most once a day). prompt: what the agent should do.',
+    parameters: { type: 'object', properties: { name: { type: 'string' }, kind: { type: 'string', enum: ['daily', 'on_open'] }, time: { type: 'string' }, prompt: { type: 'string' } }, required: ['name', 'kind', 'prompt'] },
+    summarize: (a) => `אוטומציה "${a.name}" (${a.kind === 'daily' ? `כל יום ב־${a.time ?? '08:00'}` : 'בכל פתיחה'})`,
+    async execute(a, ctx) {
+      const time = /^\d{2}:\d{2}$/.test(str(a.time)) ? str(a.time) : '08:00';
+      const au = await repo.addAutomation(ctx.db, { name: str(a.name), kind: a.kind === 'on_open' ? 'on_open' : 'daily', time, prompt: str(a.prompt) });
+      return ok(`נוצרה האוטומציה "${au.name}"`, au, true, 'נשמרה במסד הנתונים');
+    },
+  },
+];
+
+export const TOOL_MAP: Record<string, ToolDef> = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
+
+export const declarations = (): FunctionDeclaration[] => TOOLS.map(({ name, description, parameters }) => ({ name, description, parameters }));
+
+export type ApprovalDecision = 'run' | 'ask' | 'blocked';
+
+/** Phone modes: view = never act on the phone; approve = ask every time; auto = run the tools the user allowed. Sends and deletes always ask. */
+export function decide(tool: ToolDef, mode: PhoneMode, autoAllowed: string[]): ApprovalDecision {
+  if (tool.category === 'phone' && mode === 'view' && tool.risk !== 'safe') return 'blocked';
+  if (tool.risk === 'safe') return 'run';
+  if (tool.risk === 'always_approval') return 'ask';
+  if (tool.category === 'phone' && mode === 'auto' && autoAllowed.includes(tool.name)) return 'run';
+  return 'ask';
+}
