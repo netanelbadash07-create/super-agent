@@ -13,6 +13,7 @@ import { pickAttachment, type Picked } from '../../src/core/pick';
 import { emitChange } from '../../src/core/bus';
 import { MicButton } from '../../src/ui/MicButton';
 import { useLocalSearchParams } from 'expo-router';
+import { ConversationManager } from '../../src/ui/ConversationManager';
 
 const SUGGESTIONS = ['בנה לי אפליקציה לניהול לקוחות והכנסות', 'תכין לי תוכנית עבודה לשבוע ותיצור משימות', 'תכין הצעת מחיר כ־PDF', 'מה המצב של הפרויקטים שלי?'];
 
@@ -22,6 +23,7 @@ export default function Chat() {
   const [sending, setSending] = useState(false);
   const [att, setAtt] = useState<Picked | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [manage, setManage] = useState(false);
   const listRef = useRef<FlatList>(null);
   const params = useLocalSearchParams<{ prompt?: string }>();
   useEffect(() => { if (typeof params.prompt === 'string' && params.prompt) setText(params.prompt); }, [params.prompt]);
@@ -32,6 +34,9 @@ export default function Chat() {
       if (convs.length) setConvId(convs[0].id);
       else initServices().then((db) => repo.createConversation(db, 'שיחה ראשית')).then((c) => { setConvId(c.id); emitChange(); });
     }
+  }, [convs, convId]);
+  useEffect(() => {
+    if (convId != null && convs) initServices().then((db) => repo.getConversation(db, convId)).then((c) => { if (!c) setConvId(null); });
   }, [convs, convId]);
   const [msgs] = useData(async (db) => (convId ? repo.listMessages(db, convId) : []), [convId]);
   const [activeRun] = useData(async (db) => (convId ? (await repo.listRuns(db, 5)).find((r) => r.conversation_id === convId && r.status === 'running') ?? null : null), [convId], 1500);
@@ -68,8 +73,10 @@ export default function Chat() {
         <View style={{ paddingHorizontal: S.lg, paddingTop: S.md, gap: S.sm }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             <Chip text="+ שיחה חדשה" onPress={newConv} />
+            <Chip text="☰ ניהול שיחות" active={manage} onPress={() => setManage(!manage)} />
             {convs?.map((c) => <Chip key={c.id} text={c.title} active={c.id === convId} onPress={() => setConvId(c.id)} />)}
           </ScrollView>
+          {manage ? <ScrollView style={{ maxHeight: 420 }}><ConversationManager current={convId} onOpen={setConvId} onClose={() => setManage(false)} /></ScrollView> : null}
         </View>
         <FlatList
           ref={listRef}

@@ -11,6 +11,9 @@ import { ROLES } from '../../src/agent/roles';
 import { TOOLS } from '../../src/agent/tools';
 import { CAPABILITIES } from '../../src/core/capabilities';
 import { NightQueue } from '../../src/ui/NightCards';
+import { TasksPanel } from '../../src/ui/TasksPanel';
+import { DocsPanel } from '../../src/ui/DocsPanel';
+import { ConnectionsPanel } from '../../src/ui/ConnectionsPanel';
 import { markdownToHtml, wrapHtmlDocument, csvFromRows } from '../../src/lib/markdown';
 import type { TaskStatus } from '../../src/db/types';
 
@@ -27,15 +30,15 @@ export default function Control() {
       <H1>מרכז בקרה</H1>
       <Row>{SECTIONS.map(([k, t]) => <Chip key={k} text={t} active={sec === k} onPress={() => setSec(k)} />)}</Row>
       {sec === 'approvals' && <Approvals />}
-      {sec === 'tasks' && <Tasks />}
+      {sec === 'tasks' && <TasksPanel />}
       {sec === 'business' && <Business />}
-      {sec === 'docs' && <Docs />}
+      {sec === 'docs' && <DocsPanel />}
       {sec === 'jobs' && <Jobs />}
       {sec === 'agents' && <Agents />}
       {sec === 'memory' && <MemorySec />}
       {sec === 'automations' && <Automations />}
       {sec === 'phone' && <Phone />}
-      {sec === 'connections' && <Connections />}
+      {sec === 'connections' && <ConnectionsPanel />}
       {sec === 'log' && <Log />}
     </Screen>
   );

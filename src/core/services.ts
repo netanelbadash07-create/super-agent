@@ -11,6 +11,9 @@ import { buildApp, modifyApp } from '../builder/pipeline';
 import { runtimeTest } from './qa';
 import { getSecret, setSecret } from './secrets';
 import { emitChange } from './bus';
+import { setTokenStore } from './connections';
+import { tokenStore } from './tokenStore';
+setTokenStore(tokenStore);
 
 export interface AppSettings {
   apiKey: string;

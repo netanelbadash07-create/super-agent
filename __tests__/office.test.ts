@@ -1,0 +1,35 @@
+import { makeDocx, makeXlsx, makePptx, slidesFromMarkdown, rowsFromText, checkOfficeFile, parseMarkdown } from '../src/lib/office';
+import * as fs from 'fs';
+
+const MD = '# הצעת מחיר\n\nשלום **דנה**, להלן ההצעה.\n\n## פריטים\n\n| פריט | מחיר |\n|---|---|\n| עיצוב לוגו | 1200 |\n| אתר | 4500 |\n\n- תוקף: 30 יום\n- מחירים לפני מע״מ\n\n1. אישור\n2. מקדמה';
+
+describe('office files', () => {
+  test('markdown is parsed into headings, paragraphs, lists and tables', () => {
+    const b = parseMarkdown(MD);
+    expect(b.map((x) => x.t)).toEqual(['h', 'p', 'h', 'table', 'li', 'li', 'li', 'li']);
+    expect((b[3] as any).rows).toEqual([['פריט', 'מחיר'], ['עיצוב לוגו', '1200'], ['אתר', '4500']]);
+  });
+
+  test('docx, xlsx and pptx are complete Office packages', async () => {
+    const out = process.env.OFFICE_OUT;
+    const docx = await makeDocx('הצעת מחיר ללקוחה', MD);
+    expect(await checkOfficeFile(docx, 'docx')).toMatchObject({ ok: true });
+    const xlsx = await makeXlsx('תנועות', [['תאריך', 'סוג', 'סכום'], ['2026-12-12', 'הכנסה', 1200], ['2026-12-12', 'הוצאה', '350.5']]);
+    expect(await checkOfficeFile(xlsx, 'xlsx')).toMatchObject({ ok: true });
+    const slides = slidesFromMarkdown('# פתיחה\n- מטרה\n- קהל\n---\n# מספרים\n| א | ב |\n|---|---|\n| 1 | 2 |');
+    expect(slides).toEqual([{ title: 'פתיחה', bullets: ['מטרה', 'קהל'] }, { title: 'מספרים', bullets: ['א · ב', '1 · 2'] }]);
+    const pptx = await makePptx('מצגת בדיקה', slides);
+    expect(await checkOfficeFile(pptx, 'pptx')).toMatchObject({ ok: true });
+    if (out) {
+      fs.writeFileSync(`${out}/t.docx`, Buffer.from(docx, 'base64'));
+      fs.writeFileSync(`${out}/t.xlsx`, Buffer.from(xlsx, 'base64'));
+      fs.writeFileSync(`${out}/t.pptx`, Buffer.from(pptx, 'base64'));
+    }
+    expect(await checkOfficeFile('bm90IGEgemlw', 'docx')).toMatchObject({ ok: false });
+  });
+
+  test('CSV with quotes and Markdown tables both become rows', () => {
+    expect(rowsFromText('﻿שם,הערה\n"כהן, דנה","אמרה ""שלום"""')).toEqual([['שם', 'הערה'], ['כהן, דנה', 'אמרה "שלום"']]);
+    expect(rowsFromText('| a | b |\n|--|--|\n| 1 | 2 |')).toEqual([['a', 'b'], ['1', '2']]);
+  });
+});

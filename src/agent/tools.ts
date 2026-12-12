@@ -7,6 +7,8 @@ import { ROLES, roleById } from './roles';
 import { markdownToHtml, wrapHtmlDocument, csvFromRows } from '../lib/markdown';
 import { htmlToText } from '../lib/html';
 import { currentCloud } from '../cloud/provider';
+import { exportDocument, EXPORT_MIME, type ExportKind } from '../core/exportDoc';
+import { currentTokenStore, githubRepos, githubIssues, githubCreateIssue, notionSearch, notionCreatePage } from '../core/connections';
 import { enqueueNight, listCloudJobs } from '../cloud/night';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
@@ -194,6 +196,42 @@ export const TOOLS: ToolDef[] = [
     },
   },
 
+  // ---------- connected services (her own tokens) ----------
+  {
+    name: 'github_repos', label: 'GitHub: רשימת מאגרים', risk: 'safe', category: 'web',
+    description: 'List the user\'s GitHub repositories (needs GitHub connected in Control > Connections).',
+    parameters: { type: 'object', properties: {} },
+    async execute() { try { const l = await githubRepos(currentTokenStore()); return ok(`${l.length} מאגרים`, l, true, 'נקרא מ־GitHub'); } catch (e: any) { return fail(e.message); } },
+  },
+  {
+    name: 'github_issues', label: 'GitHub: משימות פתוחות במאגר', risk: 'safe', category: 'web',
+    description: 'List open issues of a repository "owner/name".',
+    parameters: { type: 'object', properties: { repo: { type: 'string' } }, required: ['repo'] },
+    async execute(a) { try { const l = await githubIssues(currentTokenStore(), str(a.repo)); return ok(`${l.length} משימות פתוחות`, l, true, 'נקרא מ־GitHub'); } catch (e: any) { return fail(e.message); } },
+  },
+  {
+    name: 'github_create_issue', label: 'GitHub: פתיחת Issue', risk: 'always_approval', category: 'web', level: 2,
+    description: 'Open a new issue in a GitHub repository "owner/name". Needs approval.',
+    parameters: { type: 'object', properties: { repo: { type: 'string' }, title: { type: 'string' }, body: { type: 'string' } }, required: ['repo', 'title'] },
+    summarize: (a) => `פתיחת Issue ב־${str(a.repo)}: "${str(a.title).slice(0, 60)}"`,
+    impact: (a) => `ייפתח Issue חדש במאגר ${str(a.repo)}, וכל מי שיש לו גישה למאגר יראה אותו.`,
+    async execute(a) { try { const r = await githubCreateIssue(currentTokenStore(), str(a.repo), str(a.title), str(a.body)); return ok(`נפתח Issue #${r.number}`, r, !!r.number, 'GitHub החזיר מספר Issue'); } catch (e: any) { return fail(e.message); } },
+  },
+  {
+    name: 'notion_search', label: 'Notion: חיפוש', risk: 'safe', category: 'web',
+    description: 'Search pages and databases shared with the user\'s Notion integration.',
+    parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+    async execute(a) { try { const l = await notionSearch(currentTokenStore(), str(a.query)); return ok(`${l.length} תוצאות ב־Notion`, l, true, 'נקרא מ־Notion'); } catch (e: any) { return fail(e.message); } },
+  },
+  {
+    name: 'notion_create_page', label: 'Notion: יצירת עמוד', risk: 'always_approval', category: 'web', level: 2,
+    description: 'Create a page with text under an existing Notion page (parent_id from notion_search). Needs approval.',
+    parameters: { type: 'object', properties: { parent_id: { type: 'string' }, title: { type: 'string' }, text: { type: 'string' } }, required: ['parent_id', 'title', 'text'] },
+    summarize: (a) => `יצירת עמוד ב־Notion: "${str(a.title).slice(0, 60)}"`,
+    impact: () => 'ייווצר עמוד חדש בסביבת ה־Notion שלך, וכל מי ששותף בעמוד האב יראה אותו.',
+    async execute(a) { try { const r = await notionCreatePage(currentTokenStore(), str(a.parent_id), str(a.title), str(a.text)); return ok('העמוד נוצר ב־Notion', r, !!r.id, 'Notion החזיר מזהה עמוד'); } catch (e: any) { return fail(e.message); } },
+  },
+
   // ---------- night mode (cloud) ----------
   {
     name: 'schedule_night_work', label: 'העברה לעבודת לילה בענן', risk: 'safe', category: 'internal',
@@ -291,21 +329,15 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'export_document', label: 'ייצוא מסמך לקובץ', risk: 'safe', category: 'documents',
-    description: 'Export a saved document to a file on the phone: pdf, doc (opens in Word), csv (opens in Excel), html. Does not share it.',
-    parameters: { type: 'object', properties: { id: { type: 'integer' }, as: { type: 'string', enum: ['pdf', 'doc', 'csv', 'html'] } }, required: ['id', 'as'] },
+    description: 'Export a saved document to a real file on the phone: pdf, docx (Word), xlsx (Excel, from a Markdown table or CSV), pptx (PowerPoint, "---" between slides), csv, html. The file is checked after it is written. Does not share it.',
+    parameters: { type: 'object', properties: { id: { type: 'integer' }, as: { type: 'string', enum: ['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'html'] } }, required: ['id', 'as'] },
     async execute(a, ctx) {
       const d = await repo.getDocument(ctx.db, num(a.id));
       if (!d) return fail('המסמך לא נמצא');
-      const body = d.format === 'html' ? d.content : d.format === 'csv' ? `<pre>${d.content.replace(/</g, '&lt;')}</pre>` : markdownToHtml(d.content.replace(/^---$/gm, '\n<<<SLIDE>>>\n')).replace(/<p>&lt;&lt;&lt;SLIDE&gt;&gt;&gt;<\/p>/g, '<div class="slide"></div>');
-      const html = wrapHtmlDocument(d.title, body);
-      const safeName = d.title.replace(/[^\p{L}\p{N}_ -]/gu, '').slice(0, 40) || `doc-${d.id}`;
-      let uri: string;
-      if (a.as === 'pdf') uri = await ctx.device.htmlToPdf(html, safeName);
-      else if (a.as === 'doc') uri = await ctx.device.writeFile(`${safeName}.doc`, html);
-      else if (a.as === 'csv') uri = await ctx.device.writeFile(`${safeName}.csv`, d.format === 'csv' ? (d.content.startsWith('﻿') ? d.content : '﻿' + d.content) : csvFromRows(d.content.split('\n').map((l) => [l])));
-      else uri = await ctx.device.writeFile(`${safeName}.html`, html);
-      const exists = await ctx.device.fileExists(uri);
-      return ok(`הקובץ נוצר: ${safeName}.${a.as}`, { uri }, exists, exists ? 'הקובץ קיים בטלפון' : 'לא הצלחתי לאמת שהקובץ נוצר');
+      const as = (str(a.as) === 'doc' ? 'docx' : str(a.as)) as ExportKind;
+      if (!(as in EXPORT_MIME)) return fail('סוג קובץ לא נתמך');
+      const r = await exportDocument(ctx.device, d, as);
+      return ok(`הקובץ נוצר: ${r.name}`, { uri: r.uri }, r.verified, r.detail);
     },
   },
   {

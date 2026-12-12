@@ -41,7 +41,7 @@ export default function RootLayout() {
       <StatusBar style="light" />
       {Platform.OS === 'web' ? (
         <View style={{ backgroundColor: C.warning, paddingVertical: 6, paddingHorizontal: 12 }}>
-          <Text style={{ color: '#1a1200', fontSize: 13, fontWeight: '600' }}>גרסת תצוגה באינטרנט. בתצוגה בתוך Claude החיבור ל־Gemini חסום, ולכן הסוכן והסטודיו עובדים רק באפליקציה בטלפון.</Text>
+          <Text style={{ color: '#1a1200', fontSize: 13, fontWeight: '600' }}>גרסת תצוגה באינטרנט. בתצוגה בתוך Claude החיבור ל־Gemini ולענן חסום, ולכן הסוכן, הסטודיו והענן עובדים רק באפליקציה בטלפון.</Text>
         </View>
       ) : null}
       <Stack screenOptions={{ headerStyle: { backgroundColor: C.surface }, headerTintColor: C.text, contentStyle: { backgroundColor: C.bg }, headerTitleStyle: { fontWeight: '700' } }}>

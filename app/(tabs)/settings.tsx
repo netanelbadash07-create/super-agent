@@ -9,6 +9,9 @@ import type { PhoneMode } from '../../src/agent/device';
 import * as repo from '../../src/db/repo';
 import { emitChange } from '../../src/core/bus';
 import { CloudCard } from '../../src/ui/CloudCard';
+import Constants from 'expo-constants';
+import { exportBackupFile, importBackupFile } from '../../src/core/backup';
+import { confirmAsk } from '../../src/ui/confirm';
 
 export default function Settings() {
   const [key, setKey] = useState('');
@@ -21,6 +24,7 @@ export default function Settings() {
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  const [backupBusy, setBackupBusy] = useState<'in' | 'out' | null>(null);
 
   useEffect(() => { loadSettings().then((s) => { setHasKey(!!s.apiKey); setModels(s.models); setMode(s.phoneMode); setAuto(s.autoAllowed); setTimeoutSec(String(s.timeoutSec)); }); }, []);
 
@@ -96,6 +100,17 @@ export default function Settings() {
 
       <CloudCard />
 
+      <Card title="גיבוי ושחזור">
+        <P dim>גיבוי לקובץ אחד עם כל הפרויקטים, המשימות, השיחות, המסמכים, הלקוחות וההגדרות. מפתחות וסיסמאות לא נכנסים לגיבוי.</P>
+        <Row>
+          <Button small title="גיבוי לקובץ" busy={backupBusy === 'out'} onPress={async () => { setBackupBusy('out'); try { setSaved(await exportBackupFile()); } catch (e: any) { setSaved(`הגיבוי נכשל: ${e?.message ?? e}`); } finally { setBackupBusy(null); } }} />
+          <Button small kind="quiet" title="שחזור מקובץ" busy={backupBusy === 'in'} onPress={async () => {
+            if (!(await confirmAsk('שחזור מגיבוי', 'רשומות מהגיבוי יחליפו רשומות עם אותו מספר בטלפון. רשומות אחרות יישארו.', 'שחזור'))) return;
+            setBackupBusy('in'); try { const m = await importBackupFile(); if (m) setSaved(m); } catch (e: any) { setSaved(`השחזור נכשל: ${e?.message ?? e}`); } finally { setBackupBusy(null); }
+          }} />
+        </Row>
+      </Card>
+
       <Card title="פרטיות ונתונים">
         <P dim>הנתונים נשמרים בטלפון, ואם חיברת את הענן, גם בפרויקט Supabase הפרטי שלך. רק הטקסט שאת שולחת לסוכן, והקבצים שאת מצרפת, נשלחים ל־Gemini כדי לקבל תשובה.</P>
         <Button small kind="danger" title="מחיקת כל השיחות וההיסטוריה" onPress={async () => {
@@ -107,7 +122,7 @@ export default function Settings() {
       </Card>
 
       <Card title="על האפליקציה">
-        <P dim>SUPER AGENT גרסה 1.0 · תקציב 0 ש״ח · אין חיובים, אין רכישות ואין שירות בתשלום.</P>
+        <P dim>SUPER AGENT גרסה {Constants.expoConfig?.version ?? '1.1.0'} · תקציב 0 ש״ח · אין חיובים, אין רכישות ואין שירות בתשלום.</P>
       </Card>
       <View style={{ height: 20 }} />
     </Screen>

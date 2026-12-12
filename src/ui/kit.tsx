@@ -14,7 +14,7 @@ export function Screen({ children, scroll = true, padded = true }: { children: R
 
 export const H1 = ({ children }: { children: React.ReactNode }) => <Text style={st.h1} accessibilityRole="header">{children}</Text>;
 export const H2 = ({ children }: { children: React.ReactNode }) => <Text style={st.h2} accessibilityRole="header">{children}</Text>;
-export const P = ({ children, dim, style }: { children: React.ReactNode; dim?: boolean; style?: any }) => <Text style={[st.p, dim && { color: C.textDim }, style]}>{children}</Text>;
+export const P = ({ children, dim, style, selectable }: { children: React.ReactNode; dim?: boolean; style?: any; selectable?: boolean }) => <Text selectable={selectable} style={[st.p, dim && { color: C.textDim }, style]}>{children}</Text>;
 
 export function Card({ children, style, title, right }: { children?: React.ReactNode; style?: ViewStyle; title?: string; right?: React.ReactNode }) {
   return (
@@ -76,7 +76,7 @@ export const STATUS_HE: Record<string, string> = {
   running: 'רץ', waiting_approval: 'ממתין לאישור', failed: 'נכשל',
   queued: 'בתור', pending: 'ממתין', approved: 'אושר', rejected: 'נדחה', executed: 'בוצע',
   new: 'חדש', planning: 'מתכנן', coding: 'כותב קוד', testing: 'בודק', ready: 'מוכן', needs_fix: 'נשארו תקלות',
-  in_progress: 'בביצוע', skipped: 'דולג', active: 'פעיל',
+  in_progress: 'בביצוע', skipped: 'דולג', active: 'פעיל', paused: 'מושהה',
 };
 export const he = (s: string) => STATUS_HE[s] ?? s;
 

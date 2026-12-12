@@ -1,0 +1,62 @@
+import React, { useState } from 'react';
+import { View } from 'react-native';
+import { Card, P, Button, Field, Badge, Row, Chip, Empty } from './kit';
+import { C } from './theme';
+import { useData } from './useData';
+import * as repo from '../db/repo';
+import { initServices, device } from '../core/services';
+import { emitChange } from '../core/bus';
+import { exportDocument, EXPORT_MIME, type ExportKind } from '../core/exportDoc';
+import { confirmAsk } from './confirm';
+
+const KINDS: [ExportKind, string][] = [['pdf', 'PDF'], ['docx', 'Word'], ['xlsx', 'Excel'], ['pptx', 'PowerPoint']];
+
+/** File library: search, open, versions with restore, real Office export, share and delete. */
+export function DocsPanel() {
+  const [q, setQ] = useState('');
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [docs] = useData((db) => (q.trim() ? repo.searchDocuments(db, q.trim()) : repo.listDocuments(db)), [q]);
+  const [open] = useData(async (db) => (openId ? { d: await repo.getDocument(db, openId), versions: await repo.listDocumentVersions(db, openId) } : null), [openId]);
+
+  const exp = async (id: number, as: ExportKind) => {
+    setBusy(`${id}${as}`); setMsg(null);
+    try {
+      const d = await repo.getDocument(await initServices(), id);
+      if (!d) throw new Error('המסמך לא נמצא');
+      const r = await exportDocument(device, d, as);
+      if (!r.verified) throw new Error(r.detail);
+      const shared = await device.shareFile(r.uri, EXPORT_MIME[as]);
+      setMsg({ ok: true, text: shared === 'shared' ? `הקובץ ${r.name} נוצר ונפתח חלון שיתוף.` : `הקובץ ${r.name} נשמר בטלפון.` });
+    } catch (e: any) { setMsg({ ok: false, text: `הייצוא נכשל: ${e?.message ?? e}` }); }
+    finally { setBusy(null); }
+  };
+
+  if (!docs) return <Empty text="טוען…" />;
+  return <>
+    <P dim>כל המסמכים, הצעות המחיר, הדוחות והמצגות שהסוכן יצר. כל שינוי נשמר כגרסה חדשה, ואפשר לחזור לגרסה קודמת.</P>
+    <Field label="חיפוש במסמכים" value={q} onChangeText={setQ} placeholder="מילה מהכותרת או מהתוכן" />
+    {msg ? <P style={{ color: msg.ok ? C.success : C.danger }}>{msg.text}</P> : null}
+    {docs.length === 0 ? <Empty text={q ? 'לא נמצאו מסמכים.' : 'אין מסמכים עדיין. אפשר לבקש מהסוכן בצ׳אט מסמך, הצעת מחיר, דוח או מצגת.'} /> : docs.map((d) => (
+      <Card key={d.id} title={d.title} right={<Badge text={`${d.format.toUpperCase()} · v${d.version}`} />}>
+        <P dim>{d.content.slice(0, 140)}</P>
+        <Row>{KINDS.map(([k, label]) => <Button key={k} small kind="quiet" title={label} busy={busy === `${d.id}${k}`} onPress={() => exp(d.id, k)} />)}</Row>
+        <Row>
+          <Button small kind="ghost" title={openId === d.id ? 'סגירה' : 'פתיחה וגרסאות'} onPress={() => setOpenId(openId === d.id ? null : d.id)} />
+          <Button small kind="danger" title="מחיקה" onPress={async () => { if (await confirmAsk('מחיקת מסמך', `למחוק את "${d.title}" וכל הגרסאות שלו?`)) { await repo.deleteDocument(await initServices(), d.id); if (openId === d.id) setOpenId(null); emitChange(); } }} />
+        </Row>
+        {openId === d.id && open?.d ? <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8 }}>
+          <P selectable>{open.d.content.slice(0, 4000)}{open.d.content.length > 4000 ? '…' : ''}</P>
+          <P style={{ fontWeight: '700' }}>גרסאות ({open.versions.length})</P>
+          {open.versions.map((v) => (
+            <Row key={v.version} style={{ justifyContent: 'space-between' }}>
+              <P dim style={{ flex: 1 }}>v{v.version} · {new Date(v.created_at).toLocaleString('he-IL')} · {v.content.length} תווים</P>
+              {v.version !== open.d!.version ? <Button small kind="quiet" title="שחזור" onPress={async () => { await repo.updateDocument(await initServices(), d.id, v.content); setMsg({ ok: true, text: `גרסה ${v.version} שוחזרה כגרסה חדשה.` }); emitChange(); }} /> : <Chip text="נוכחית" active onPress={() => {}} />}
+            </Row>
+          ))}
+        </View> : null}
+      </Card>
+    ))}
+  </>;
+}

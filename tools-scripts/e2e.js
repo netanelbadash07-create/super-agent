@@ -1,0 +1,162 @@
+// End-to-end UI test of the web build with a scripted fake Gemini (no real key available here).
+const puppeteer = require('/home/user/browser/node_modules/puppeteer-core');
+const URL0 = process.argv[2] || 'http://localhost:8765/';
+const shots = '/tmp/e2e';
+require('fs').mkdirSync(shots, { recursive: true });
+
+const SPEC = { name: 'ניהול לקוחות', summary: 'אפליקציה לניהול לקוחות והכנסות', users: ['בעלת עסק'], screens: [{ name: 'לקוחות', purpose: 'הוספה ורשימה' }, { name: 'הכנסות', purpose: 'רישום וסיכום' }], data: [{ entity: 'לקוח', fields: ['שם'] }], flows: ['הוספת לקוח'], design: { primary: '#2563eb', background: '#fff', style: 'נקי' }, success_criteria: ['אפשר להוסיף לקוח', 'רואים סכום הכנסות'], assumptions: ['שימוש אישי'] };
+const HTML = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול לקוחות</title><link rel="stylesheet" href="styles.css"></head><body>
+<header><h1>ניהול לקוחות</h1><nav><button class="tab" data-t="c">לקוחות</button><button class="tab" data-t="i">הכנסות</button></nav></header>
+<section id="c"><form id="cf"><label>שם לקוח <input id="cn" required></label><button type="submit">הוספה</button></form><ul id="cl"></ul></section>
+<section id="i" hidden><form id="if"><label>סכום <input id="ia" type="number"></label><button type="submit">רישום</button></form><p>סה״כ: <b id="it">0</b> ₪</p></section>
+<p id="msg" role="status"></p><script src="app.js"></script></body></html>`;
+const CSS = `body{font-family:sans-serif;margin:0;background:#f6f8fb;color:#111}header{background:#2563eb;color:#fff;padding:12px}nav{display:flex;gap:8px}.tab{background:#fff2;color:#fff;border:0;padding:8px 14px;border-radius:8px;font-size:16px}section{padding:16px}input{font-size:16px;padding:8px;width:100%;box-sizing:border-box}button[type=submit]{margin-top:8px;padding:10px 16px;background:#2563eb;color:#fff;border:0;border-radius:8px;font-size:16px}li{background:#fff;margin:6px 0;padding:10px;border-radius:8px}`;
+const JS_BAD = `var S=JSON.parse(localStorage.getItem('crm')||'{"c":[],"i":[]}');document.getElementById('nothere').onclick=function(){};`;
+const JS_GOOD = `var KEY='crm';function load(){try{return JSON.parse(localStorage.getItem(KEY))||{c:[],i:[]}}catch(e){return {c:[],i:[]}}}var S=load();function save(){localStorage.setItem(KEY,JSON.stringify(S))}
+function render(){var l=document.getElementById('cl');l.textContent='';S.c.forEach(function(n){var li=document.createElement('li');li.textContent=n;l.appendChild(li)});document.getElementById('it').textContent=S.i.reduce(function(a,b){return a+b},0)}
+document.querySelectorAll('.tab').forEach(function(b){b.addEventListener('click',function(){document.getElementById('c').hidden=b.dataset.t!=='c';document.getElementById('i').hidden=b.dataset.t!=='i'})});
+document.getElementById('cf').addEventListener('submit',function(e){e.preventDefault();var v=document.getElementById('cn').value.trim();if(!v){document.getElementById('msg').textContent='צריך שם';return}S.c.push(v);save();render();document.getElementById('cn').value='';document.getElementById('msg').textContent='הלקוח נוסף'});
+document.getElementById('if').addEventListener('submit',function(e){e.preventDefault();var v=Number(document.getElementById('ia').value);if(!(v>0)){document.getElementById('msg').textContent='סכום לא חוקי';return}S.i.push(v);save();render();document.getElementById('msg').textContent='נרשם'});render();`;
+const block = (p, c) => `=== FILE: ${p} ===\n${c}\n=== END FILE ===`;
+
+const reply = (parts) => ({ candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP' }] });
+let agentStep = 0, codeCalls = 0, qaCalls = 0;
+const log = [];
+function fakeGemini(url, body) {
+  if (url.includes('/models?')) return { models: [{ name: 'models/gemini-flash-latest', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-flash-lite-latest', supportedGenerationMethods: ['generateContent'] }] };
+  const sys = body.systemInstruction?.parts?.[0]?.text ?? '';
+  const userText = (body.contents ?? []).map((c) => (c.parts ?? []).map((p) => p.text ?? '').join('')).join('\n');
+  if (body.tools?.[0]?.functionDeclarations) {
+    agentStep++;
+    log.push(`agent step ${agentStep}`);
+    if (agentStep === 1) return reply([{ functionCall: { name: 'set_plan', args: { steps: ['ליצור משימה', 'לשמור העדפה', 'לשתף סיכום'] } } }]);
+    if (agentStep === 2) return reply([{ functionCall: { name: 'create_task', args: { title: 'להתקשר לספק', priority: 1 } } }, { functionCall: { name: 'save_memory', args: { content: 'מיטל אוהבת תשובות קצרות', kind: 'preference' } } }]);
+    if (agentStep === 3) return reply([{ functionCall: { name: 'share_text', args: { text: 'סיכום: נוצרה משימה להתקשר לספק' } } }]);
+    if (agentStep === 4) return reply([{ text: 'יצרתי משימה ושמרתי העדפה. השיתוף ממתין לאישורך.' }]);
+    return reply([{ text: 'עדכנתי: השיתוף טופל לפי מה שהמכשיר אפשר.' }]);
+  }
+  if (/ענה במילה אחת/.test(userText)) return reply([{ text: 'תקין' }]);
+  if (body.generationConfig?.responseMimeType === 'application/json' && /תכנן אפליקציה/.test(userText)) return reply([{ text: JSON.stringify(SPEC) }]);
+  if (/בנה את האפליקציה המלאה/.test(userText)) { codeCalls++; return reply([{ text: [block('index.html', HTML), block('styles.css', CSS), block('app.js', JS_BAD)].join('\n') }]); }
+  if (/תקן את הבעיות/.test(userText) || /בקשת שינוי/.test(userText)) { codeCalls++; return reply([{ text: block('app.js', JS_GOOD) }]); }
+  if (/בדוק את הקוד מול קריטריוני/.test(userText)) { qaCalls++; return reply([{ text: JSON.stringify({ summary: 'הקוד עומד בקריטריונים', issues: [] }) }]); }
+  return reply([{ text: 'בסדר' }]);
+}
+
+async function clickText(page, text, exact = true) {
+  const ok = await page.evaluate((t, exact) => {
+    const els = Array.from(document.querySelectorAll('[role=button],button,div,span'));
+    const el = els.find((e) => (exact ? e.textContent.trim() === t : e.textContent.includes(t)) && e.offsetParent !== null && !Array.from(e.children).some((c) => (exact ? c.textContent.trim() === t : c.textContent.includes(t))));
+    if (!el) return false;
+    (el.closest('[role=button],button,[tabindex]') || el).click();
+    return true;
+  }, text, exact);
+  if (!ok) throw new Error(`לא נמצא: ${text}`);
+  await new Promise((r) => setTimeout(r, 700));
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function textOf(page) { return page.evaluate(() => document.body.innerText); }
+async function waitText(page, t, ms = 20000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if ((await textOf(page)).includes(t)) return; await sleep(400); }
+  throw new Error(`לא הופיע: ${t}`);
+}
+
+(async () => {
+  const browser = await puppeteer.launch({ args: ['--no-sandbox', '--disable-gpu', '--single-process', '--no-zygote', '--disable-dev-shm-usage'], executablePath: '/tmp/chromium', headless: true, defaultViewport: { width: 412, height: 860 } });
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setRequestInterception(true);
+  page.on('request', (req) => {
+    const u = req.url();
+    if (u.startsWith('https://generativelanguage.googleapis.com/')) {
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
+      if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers: cors, body: '' });
+      if (req.headers()['x-goog-api-key'] !== 'TEST-KEY') return req.respond({ status: 400, headers: cors, contentType: 'application/json', body: JSON.stringify({ error: { message: 'API key not valid' } }) });
+      const body = req.postData() ? JSON.parse(req.postData()) : {};
+      return req.respond({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(fakeGemini(u, body)) });
+    }
+    req.continue();
+  });
+  const results = [];
+  const step = async (name, fn) => {
+    try { await fn(); results.push(`✓ ${name}`); } catch (e) { results.push(`✗ ${name}: ${e.message}`); await page.screenshot({ path: `${shots}/fail-${results.length}.png` }); }
+  };
+  await page.goto(URL0, { waitUntil: 'networkidle0' });
+  await sleep(1500);
+
+  await step('מסך הבית נטען', async () => { await waitText(page, 'דורש תשומת לב'); await page.screenshot({ path: `${shots}/1-home.png` }); });
+  await step('שמירת מפתח ובדיקת חיבור', async () => {
+    await clickText(page, 'הגדרות');
+    await page.type('input[placeholder="AIza…"]', 'TEST-KEY');
+    await clickText(page, 'שמירה');
+    await waitText(page, 'החיבור תקין');
+    await page.screenshot({ path: `${shots}/2-settings.png` });
+  });
+  await step('צ׳אט: תוכנית, כלים מאומתים ובקשת אישור', async () => {
+    await clickText(page, 'צ׳אט');
+    await page.type('textarea[placeholder="מה לעשות?"]', 'תיצור משימה להתקשר לספק ותשתף סיכום');
+    await clickText(page, 'מה לעשות?', false).catch(() => {});
+    await page.click('[aria-label="שליחה"]');
+    await waitText(page, 'השיתוף ממתין לאישורך', 30000);
+    await waitText(page, 'ממתין לאישורך:');
+    await page.screenshot({ path: `${shots}/3-chat-approval.png` });
+  });
+  await step('אישור פעולה והמשך הסוכן', async () => {
+    const inp = await page.$('input[aria-label^="כדי לאשר"],textarea[aria-label^="כדי לאשר"]');
+    if (inp) await inp.type('מאשרת');
+    await clickText(page, 'לאשר ולבצע');
+    await waitText(page, 'עדכנתי', 20000);
+    await page.screenshot({ path: `${shots}/4-chat-after.png` });
+  });
+  await step('המשימה והזיכרון נשמרו (מרכז בקרה)', async () => {
+    await clickText(page, 'בקרה');
+    await clickText(page, 'פרויקטים ומשימות');
+    await waitText(page, 'להתקשר לספק');
+    await clickText(page, 'זיכרון');
+    await waitText(page, 'מיטל אוהבת תשובות קצרות');
+    await clickText(page, 'אישורים');
+    await waitText(page, 'היסטוריה');
+    await page.screenshot({ path: `${shots}/5-control.png` });
+  });
+  await step('ענן ועבודת לילה: כרטיס בהגדרות ובבית', async () => {
+    await clickText(page, 'הגדרות');
+    await waitText(page, 'ענן ועבודת לילה');
+    await waitText(page, 'לחבר את הענן');
+    await clickText(page, 'בית');
+    await waitText(page, 'עבודת לילה');
+    await page.screenshot({ path: `${shots}/5b-cloud.png` });
+  });
+  await step('סטודיו: בנייה, הרצה, כשל, תיקון ומעבר בדיקות', async () => {
+    await clickText(page, 'סטודיו');
+    await page.type('textarea[placeholder^="למשל"]', 'אפליקציה לניהול לקוחות והכנסות לעסק קטן');
+    await clickText(page, 'לבנות');
+    await waitText(page, 'סבב תיקון 1', 60000);
+    await waitText(page, 'עברו', 60000);
+    await page.screenshot({ path: `${shots}/6-studio-status.png` });
+  });
+  await step('תצוגה מקדימה של האפליקציה שנבנתה עובדת', async () => {
+    await clickText(page, 'תצוגה מקדימה');
+    await sleep(1500);
+    const frame = page.frames().find((f) => f !== page.mainFrame() && f.name() !== 'qa');
+    const fr = page.frames().filter((f) => f !== page.mainFrame());
+    const target = fr[fr.length - 1];
+    await target.type('#cn', 'דנה כהן');
+    await target.click('#cf button[type=submit]');
+    await sleep(400);
+    const li = await target.evaluate(() => document.getElementById('cl').innerText);
+    if (!li.includes('דנה כהן')) throw new Error('הלקוח לא נוסף בתצוגה');
+    await page.screenshot({ path: `${shots}/7-preview.png` });
+  });
+  await step('קבצים וגרסאות', async () => {
+    await clickText(page, 'קבצים');
+    await waitText(page, 'app.js');
+    await clickText(page, 'גרסאות');
+    await waitText(page, 'גרסה 1 (נוכחית)');
+  });
+  console.log(results.join('\n'));
+  console.log('fake gemini:', log.length, 'agent calls; code calls', codeCalls, '; qa calls', qaCalls);
+  console.log('page errors:', errors.slice(0, 10).join(' | ') || 'none');
+  await browser.close();
+})().catch((e) => { console.error('FATAL', e); process.exit(1); });
