@@ -9,7 +9,7 @@ export interface Db {
   get<T = any>(sql: string, params?: SqlValue[]): Promise<T | null>;
 }
 
-export type TaskStatus = 'todo' | 'doing' | 'done' | 'blocked' | 'cancelled';
+export type TaskStatus = 'todo' | 'doing' | 'paused' | 'done' | 'blocked' | 'cancelled';
 export type RunStatus = 'running' | 'waiting_approval' | 'done' | 'failed' | 'cancelled';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'executed' | 'failed';
@@ -18,13 +18,15 @@ export interface Project { id: number; name: string; goal: string; status: strin
 export interface Task {
   id: number; project_id: number | null; title: string; details: string; status: TaskStatus;
   priority: number; depends_on: string; due: string | null; created_at: string; updated_at: string;
+  assignee: string; success_criteria: string;
 }
 export interface Message { id: number; conversation_id: number; role: 'user' | 'assistant' | 'system'; text: string; run_id: number | null; created_at: string }
-export interface Conversation { id: number; title: string; created_at: string; updated_at: string }
+export interface Conversation { id: number; title: string; created_at: string; updated_at: string; project_id: number | null; archived: number }
 export interface Memory { id: number; kind: string; content: string; created_at: string }
 export interface Approval {
   id: number; run_id: number | null; tool: string; args: string; summary: string; risk: string;
   status: ApprovalStatus; result: string | null; created_at: string; decided_at: string | null;
+  level: number; impact: string; decided_by: string | null;
 }
 export interface AgentRun {
   id: number; conversation_id: number | null; goal: string; status: RunStatus; state: string;
@@ -43,7 +45,8 @@ export interface BuilderProject {
   current_version: number; created_at: string; updated_at: string;
 }
 export interface BuilderFile { id: number; project_id: number; version: number; path: string; content: string }
-export interface DocumentRow { id: number; title: string; format: string; content: string; created_at: string }
+export interface DocumentRow { id: number; title: string; format: string; content: string; created_at: string; project_id: number | null; version: number }
+export interface Connection { service: string; status: 'connected' | 'error' | 'disconnected'; account: string; last_check: string | null; last_error: string | null }
 export interface ActivityRow { id: number; kind: string; text: string; created_at: string }
 export interface Client { id: number; name: string; phone: string; email: string; notes: string; created_at: string }
 export interface Txn { id: number; kind: 'income' | 'expense'; amount: number; category: string; client_id: number | null; note: string; date: string; created_at: string }

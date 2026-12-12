@@ -7,13 +7,12 @@ import * as repo from '../db/repo';
 import { TOOL_MAP } from '../agent/tools';
 import { cancelRun } from '../agent/agent';
 import { initServices } from '../core/services';
-import { resolveApproval } from '../core/actions';
+import { ApprovalCard } from './ApprovalCard';
 import { emitChange } from '../core/bus';
 
 /** Shows what the agent planned, did, verified and is waiting for, for one run. */
 export function RunCard({ runId }: { runId: number }) {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<number | null>(null);
   const [d] = useData(async (db) => {
     const run = await repo.getRun(db, runId);
     const steps = await repo.listSteps(db, runId);
@@ -24,13 +23,6 @@ export function RunCard({ runId }: { runId: number }) {
   const plan: { title: string; status: string; note: string }[] = JSON.parse(d.run.plan || '[]');
   const toolSteps = d.steps.filter((s) => s.kind !== 'answer');
   const pending = d.approvals.filter((a) => a.status === 'pending');
-
-  const decide = async (id: number, ok: boolean) => {
-    setBusy(id);
-    try {
-      await resolveApproval(id, ok);
-    } finally { setBusy(null); emitChange(); }
-  };
 
   return (
     <Card style={{ backgroundColor: C.surface2, padding: 12 }}>
@@ -54,15 +46,7 @@ export function RunCard({ runId }: { runId: number }) {
           <P dim>{s.output.slice(0, 300)}</P>
         </View>
       ))}
-      {pending.map((a) => (
-        <View key={a.id} style={{ gap: 8, borderWidth: 1, borderColor: C.warning, borderRadius: 12, padding: 10 }}>
-          <P>ממתין לאישורך: {a.summary}</P>
-          <Row>
-            <View style={{ flex: 1 }}><Button small title="לאשר" busy={busy === a.id} onPress={() => decide(a.id, true)} /></View>
-            <View style={{ flex: 1 }}><Button small kind="ghost" title="לא לבצע" onPress={() => decide(a.id, false)} /></View>
-          </Row>
-        </View>
-      ))}
+      {pending.map((a) => <ApprovalCard key={a.id} a={a} />)}
       {(d.run.status === 'running' || d.run.status === 'waiting_approval') && (
         <Button small kind="quiet" title="לעצור את המשימה" onPress={async () => { await cancelRun(await initServices(), runId); emitChange(); }} />
       )}

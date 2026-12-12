@@ -59,6 +59,21 @@ export const MIGRATIONS: string[] = [
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL, time TEXT NOT NULL DEFAULT '08:00',
     prompt TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, last_run TEXT, notification_id TEXT, created_at TEXT NOT NULL);
   `,
+  `
+  ALTER TABLE approvals ADD COLUMN level INTEGER NOT NULL DEFAULT 2;
+  ALTER TABLE approvals ADD COLUMN impact TEXT NOT NULL DEFAULT '';
+  ALTER TABLE approvals ADD COLUMN decided_by TEXT;
+  ALTER TABLE tasks ADD COLUMN assignee TEXT NOT NULL DEFAULT '';
+  ALTER TABLE tasks ADD COLUMN success_criteria TEXT NOT NULL DEFAULT '';
+  ALTER TABLE conversations ADD COLUMN project_id INTEGER;
+  ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE documents ADD COLUMN project_id INTEGER;
+  ALTER TABLE documents ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+  CREATE TABLE IF NOT EXISTS document_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, document_id INTEGER NOT NULL, version INTEGER NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS connections (
+    service TEXT PRIMARY KEY, status TEXT NOT NULL, account TEXT NOT NULL DEFAULT '', last_check TEXT, last_error TEXT);
+  `,
 ];
 
 export async function migrate(db: Db): Promise<void> {

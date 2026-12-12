@@ -2,7 +2,7 @@ import type { Db } from '../db/types';
 import * as repo from '../db/repo';
 import { AiError, trimHistory, type Content, type Part } from '../ai/gemini';
 import { MAIN_AGENT_SYSTEM } from './roles';
-import { TOOL_MAP, declarations, decide, type ToolContext, type ToolResult } from './tools';
+import { TOOL_MAP, declarations, decide, levelOf, type ToolContext, type ToolResult } from './tools';
 import type { PhoneMode } from './device';
 
 export interface AgentDeps extends Omit<ToolContext, 'runId'> {
@@ -119,7 +119,7 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
           await repo.addStep(db, { run_id: runId, kind: 'blocked', tool: call.name, input, output: String(payload.message), ok: 0, verified: 0, detail: '' });
         } else if (d === 'ask') {
           const summary = tool.summarize ? tool.summarize(call.args) : tool.label;
-          const ap = await repo.createApproval(db, { run_id: runId, tool: call.name, args: call.args, summary, risk: tool.risk });
+          const ap = await repo.createApproval(db, { run_id: runId, tool: call.name, args: call.args, summary, risk: tool.risk, level: levelOf(tool), impact: tool.impact ? tool.impact(call.args) : '' });
           payload = { ok: true, status: 'waiting_approval', approval_id: ap.id, message: `הפעולה "${summary}" ממתינה לאישור המשתמשת ולא בוצעה עדיין.` };
           await repo.addStep(db, { run_id: runId, kind: 'approval', tool: call.name, input, output: summary, ok: 1, verified: 0, detail: `approval #${ap.id}` });
         } else {
@@ -141,18 +141,18 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
 }
 
 /** The user approved or rejected an action. Approved actions run now; then the agent continues. */
-export async function decideApproval(deps: AgentDeps, approvalId: number, approve: boolean): Promise<RunOutcome | null> {
+export async function decideApproval(deps: AgentDeps, approvalId: number, approve: boolean, decidedBy = 'מיטל'): Promise<RunOutcome | null> {
   const db = deps.db;
   const ap = await repo.getApproval(db, approvalId);
   if (!ap || ap.status !== 'pending') return null;
   const tool = TOOL_MAP[ap.tool];
   let note: string;
   if (!approve || !tool) {
-    await repo.setApprovalStatus(db, approvalId, 'rejected');
+    await repo.setApprovalStatus(db, approvalId, 'rejected', undefined, decidedBy);
     note = `[מערכת] המשתמשת דחתה את הפעולה "${ap.summary}". היא לא בוצעה.`;
     if (ap.run_id) await repo.addStep(db, { run_id: ap.run_id, kind: 'rejected', tool: ap.tool, input: ap.args, output: ap.summary, ok: 0, verified: 0, detail: '' });
   } else {
-    await repo.setApprovalStatus(db, approvalId, 'approved');
+    await repo.setApprovalStatus(db, approvalId, 'approved', undefined, decidedBy);
     let r: ToolResult;
     try { r = await tool.execute(JSON.parse(ap.args), { ...deps, runId: ap.run_id }); } catch (e: any) { r = { ok: false, message: String(e?.message ?? e), verified: false, verifyDetail: '' }; }
     await repo.setApprovalStatus(db, approvalId, r.ok ? 'executed' : 'failed', r.message);

@@ -31,7 +31,11 @@ export interface ToolDef extends FunctionDeclaration {
   risk: Risk;
   category: Category;
   label: string; // Hebrew name shown in the app
+  /** 1 = internal and safe, 2 = affects the outside world (needs approval), 3 = irreversible or critical (explicit typed approval). */
+  level?: 1 | 2 | 3;
   summarize?: (args: any) => string;
+  /** What will change, for whom, if approved. */
+  impact?: (args: any) => string;
   execute: (args: any, ctx: ToolContext) => Promise<ToolResult>;
 }
 
@@ -94,6 +98,26 @@ export const TOOLS: ToolDef[] = [
     },
   },
 
+  {
+    name: 'team_review', label: 'עבודת צוות מומחים', risk: 'safe', category: 'internal',
+    description: 'Send one task to several specialist roles at the same time (parallel requests), then the chief manager merges their answers into one decision. Use for planning, design reviews, architecture and QA of larger work.',
+    parameters: { type: 'object', properties: { task: { type: 'string' }, roles: { type: 'array', items: { type: 'string', enum: ROLES.map((r) => r.id) } } }, required: ['task', 'roles'] },
+    async execute(a, ctx) {
+      const roles = (Array.isArray(a.roles) ? a.roles : []).map((r: unknown) => roleById(str(r))).filter(Boolean).slice(0, 5) as typeof ROLES;
+      if (!roles.length) return fail('לא נבחרו תפקידים');
+      const settled = await Promise.allSettled(roles.map((r) => ctx.engine().generate({ system: r.system, contents: [{ role: 'user', parts: [{ text: str(a.task) }] }], temperature: 0.5, maxOutputTokens: 3000 })));
+      const answers = settled.map((s, i) => ({ role: roles[i].name, ok: s.status === 'fulfilled', text: s.status === 'fulfilled' ? s.value.text : (s.reason?.hebrew ?? 'נכשל') }));
+      const good = answers.filter((x) => x.ok);
+      if (!good.length) return fail(`כל המומחים נכשלו: ${answers[0].text}`);
+      const manager = roleById('manager')!;
+      const merged = await ctx.engine().generate({
+        system: manager.system, temperature: 0.3, maxOutputTokens: 3000,
+        contents: [{ role: 'user', parts: [{ text: `המשימה: ${str(a.task)}\n\nתשובות המומחים:\n${good.map((x) => `### ${x.role}\n${x.text}`).join('\n\n')}\n\nאחד לתוכנית/החלטה אחת ברורה, ציין מחלוקות ומה הוחלט.` }] }],
+      });
+      return ok(`${good.length} מתוך ${roles.length} מומחים ענו, והמנהל הראשי איחד`, { answers, decision: merged.text }, good.length === roles.length && merged.text.length > 0, 'כל המומחים ענו והתקבלה החלטה מאוחדת');
+    },
+  },
+
   // ---------- projects & tasks ----------
   {
     name: 'create_project', label: 'יצירת פרויקט', risk: 'safe', category: 'internal',
@@ -112,22 +136,22 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_task', label: 'יצירת משימה', risk: 'safe', category: 'internal',
-    description: 'Create a task. priority: 1 high, 2 normal, 3 low. depends_on: ids of tasks that must finish first.',
-    parameters: { type: 'object', properties: { title: { type: 'string' }, details: { type: 'string' }, project_id: { type: 'integer' }, priority: { type: 'integer' }, depends_on: { type: 'array', items: { type: 'integer' } }, due: { type: 'string', description: 'ISO date' } }, required: ['title'] },
+    description: 'Create a task. priority: 1 high, 2 normal, 3 low. depends_on: ids of tasks that must finish first. assignee: a specialist role id. success_criteria: how we know it is done.',
+    parameters: { type: 'object', properties: { title: { type: 'string' }, details: { type: 'string' }, project_id: { type: 'integer' }, priority: { type: 'integer' }, depends_on: { type: 'array', items: { type: 'integer' } }, due: { type: 'string', description: 'ISO date' }, assignee: { type: 'string', enum: ROLES.map((r) => r.id) }, success_criteria: { type: 'string' } }, required: ['title'] },
     async execute(a, ctx) {
       if (a.project_id != null && !(await repo.getProject(ctx.db, num(a.project_id)))) return fail('הפרויקט לא נמצא');
-      const t = await repo.createTask(ctx.db, { title: str(a.title), details: str(a.details), project_id: a.project_id != null ? num(a.project_id) : null, priority: a.priority ? num(a.priority) : 2, depends_on: (a.depends_on ?? []).map(num), due: a.due ? str(a.due) : null });
+      const t = await repo.createTask(ctx.db, { title: str(a.title), details: str(a.details), project_id: a.project_id != null ? num(a.project_id) : null, priority: a.priority ? num(a.priority) : 2, depends_on: (a.depends_on ?? []).map(num), due: a.due ? str(a.due) : null, assignee: str(a.assignee), success_criteria: str(a.success_criteria) });
       const back = await repo.getTask(ctx.db, t.id);
       return ok(`נוצרה משימה #${t.id}: ${t.title}`, t, !!back && back.title === t.title, 'המשימה נמצאה במסד הנתונים');
     },
   },
   {
     name: 'update_task', label: 'עדכון משימה', risk: 'safe', category: 'internal',
-    description: 'Update a task title, details, status (todo, doing, done, blocked, cancelled) or priority.',
-    parameters: { type: 'object', properties: { id: { type: 'integer' }, title: { type: 'string' }, details: { type: 'string' }, status: { type: 'string', enum: ['todo', 'doing', 'done', 'blocked', 'cancelled'] }, priority: { type: 'integer' } }, required: ['id'] },
+    description: 'Update a task title, details, status (todo, doing, paused, done, blocked, cancelled), priority or assignee role.',
+    parameters: { type: 'object', properties: { id: { type: 'integer' }, title: { type: 'string' }, details: { type: 'string' }, status: { type: 'string', enum: ['todo', 'doing', 'paused', 'done', 'blocked', 'cancelled'] }, priority: { type: 'integer' }, assignee: { type: 'string', enum: ROLES.map((r) => r.id) } }, required: ['id'] },
     async execute(a, ctx) {
       try {
-        const t = await repo.updateTask(ctx.db, num(a.id), { title: a.title, details: a.details, status: a.status, priority: a.priority != null ? num(a.priority) : undefined });
+        const t = await repo.updateTask(ctx.db, num(a.id), { title: a.title, details: a.details, status: a.status, priority: a.priority != null ? num(a.priority) : undefined, assignee: a.assignee });
         if (!t) return fail('המשימה לא נמצאה');
         const verified = a.status ? t.status === a.status : true;
         return ok(`משימה #${t.id} עודכנה`, t, verified, 'הסטטוס נקרא בחזרה');
@@ -144,10 +168,23 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'project_report', label: 'דוח פרויקט', risk: 'safe', category: 'internal',
+    description: 'Progress report for a project: percent done, open tasks and stuck tasks (no update for 2 days, past due, or blocked).',
+    parameters: { type: 'object', properties: { project_id: { type: 'integer' } }, required: ['project_id'] },
+    async execute(a, ctx) {
+      const p = await repo.getProject(ctx.db, num(a.project_id));
+      if (!p) return fail('הפרויקט לא נמצא');
+      const r = await repo.projectReport(ctx.db, p.id);
+      return ok(`${p.name}: ${r.percent}% הושלם (${r.done}/${r.total}), ${r.stuck.length} תקועות`, { ...r, open: r.open.map((t) => ({ id: t.id, title: t.title, status: t.status, assignee: t.assignee })), stuck: r.stuck.map((t) => ({ id: t.id, title: t.title, reason: t.reason })) }, true, 'חושב ממסד הנתונים');
+    },
+  },
+  {
     name: 'delete_task', label: 'מחיקת משימה', risk: 'always_approval', category: 'internal',
     description: 'Delete a task permanently. Needs the user\'s approval.',
     parameters: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] },
+    level: 3,
     summarize: (a) => `מחיקת משימה #${a.id}`,
+    impact: () => 'המשימה תימחק לצמיתות ואי אפשר יהיה לשחזר אותה.',
     async execute(a, ctx) {
       const n = await repo.deleteTask(ctx.db, num(a.id));
       const gone = !(await repo.getTask(ctx.db, num(a.id)));
@@ -227,6 +264,15 @@ export const TOOLS: ToolDef[] = [
     async execute(a, ctx) { const d = await repo.getDocument(ctx.db, num(a.id)); return d ? ok(d.title, d, true, 'נקרא') : fail('המסמך לא נמצא'); },
   },
   {
+    name: 'update_document', label: 'עדכון מסמך', risk: 'safe', category: 'documents',
+    description: 'Replace a document\'s content. The previous version is kept and can be restored.',
+    parameters: { type: 'object', properties: { id: { type: 'integer' }, content: { type: 'string' } }, required: ['id', 'content'] },
+    async execute(a, ctx) {
+      const d = await repo.updateDocument(ctx.db, num(a.id), str(a.content));
+      return d ? ok(`המסמך עודכן לגרסה ${d.version}`, { id: d.id, version: d.version }, d.content === str(a.content), 'התוכן נקרא בחזרה') : fail('המסמך לא נמצא');
+    },
+  },
+  {
     name: 'export_document', label: 'ייצוא מסמך לקובץ', risk: 'safe', category: 'documents',
     description: 'Export a saved document to a file on the phone: pdf, doc (opens in Word), csv (opens in Excel), html. Does not share it.',
     parameters: { type: 'object', properties: { id: { type: 'integer' }, as: { type: 'string', enum: ['pdf', 'doc', 'csv', 'html'] } }, required: ['id', 'as'] },
@@ -248,7 +294,9 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'delete_document', label: 'מחיקת מסמך', risk: 'always_approval', category: 'documents',
     description: 'Delete a document. Needs approval.', parameters: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] },
+    level: 3,
     summarize: (a) => `מחיקת מסמך #${a.id}`,
+    impact: () => 'המסמך וכל הגרסאות שלו יימחקו לצמיתות.',
     async execute(a, ctx) { const n = await repo.deleteDocument(ctx.db, num(a.id)); return n ? ok('המסמך נמחק', null, !(await repo.getDocument(ctx.db, num(a.id))), 'המסמך כבר לא קיים') : fail('המסמך לא נמצא'); },
   },
 
@@ -317,6 +365,7 @@ export const TOOLS: ToolDef[] = [
     description: 'Schedule a local notification on this phone at a date and time (ISO, local time).',
     parameters: { type: 'object', properties: { title: { type: 'string' }, body: { type: 'string' }, at: { type: 'string' } }, required: ['title', 'at'] },
     summarize: (a) => `תזכורת "${a.title}" ב־${a.at}`,
+    impact: () => 'תופיע התראה בטלפון במועד הזה.',
     async execute(a, ctx) {
       const at = new Date(str(a.at));
       if (Number.isNaN(at.getTime()) || at.getTime() < Date.now()) return fail('המועד לא חוקי או שכבר עבר');
@@ -330,6 +379,7 @@ export const TOOLS: ToolDef[] = [
     description: `Open a screen or app on the phone. target: ${OPEN_TARGETS.join(', ')}. value: phone number, address, URL or search text when relevant. It only opens; the user completes any action.`,
     parameters: { type: 'object', properties: { target: { type: 'string', enum: OPEN_TARGETS }, value: { type: 'string' } }, required: ['target'] },
     summarize: (a) => `פתיחת ${a.target}${a.value ? ` (${a.value})` : ''} בטלפון`,
+    impact: () => 'אפליקציה או מסך אחר ייפתח בטלפון. שום דבר לא נשלח בלי שתלחצי בעצמך.',
     async execute(a, ctx) {
       if (!OPEN_TARGETS.includes(a.target)) return fail('יעד לא מוכר');
       const opened = await ctx.device.openTarget(a.target, a.value ? str(a.value) : undefined);
@@ -340,6 +390,7 @@ export const TOOLS: ToolDef[] = [
     name: 'open_url', label: 'פתיחת קישור', risk: 'approval', category: 'phone',
     description: 'Open a web link in the browser.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
     summarize: (a) => `פתיחת הקישור ${a.url}`,
+    impact: (a) => `הדפדפן ייפתח באתר ${(() => { try { return new URL(String(a.url)).hostname; } catch { return 'לא ידוע'; } })()}.`,
     async execute(a, ctx) {
       const url = safeHttpUrl(str(a.url));
       if (!url) return fail('כתובת לא חוקית');
@@ -351,6 +402,7 @@ export const TOOLS: ToolDef[] = [
     description: 'Open the share sheet with text (the user picks the app). Always needs approval.',
     parameters: { type: 'object', properties: { text: { type: 'string' }, title: { type: 'string' } }, required: ['text'] },
     summarize: (a) => `שיתוף טקסט: "${str(a.text).slice(0, 80)}"`,
+    impact: () => 'ייפתח חלון שיתוף; הטקסט יגיע למי שתבחרי שם.',
     async execute(a, ctx) {
       const r = await ctx.device.share(str(a.text), a.title ? str(a.title) : undefined);
       if (r === 'unavailable') return fail('שיתוף לא זמין במכשיר');
@@ -362,6 +414,7 @@ export const TOOLS: ToolDef[] = [
     description: 'Open the phone\'s mail app with a prepared email. The user presses Send there. Always needs approval.',
     parameters: { type: 'object', properties: { to: { type: 'array', items: { type: 'string' } }, subject: { type: 'string' }, body: { type: 'string' } }, required: ['to', 'subject', 'body'] },
     summarize: (a) => `מייל אל ${(a.to ?? []).join(', ')}: "${a.subject}"`,
+    impact: (a) => `אפליקציית המייל תיפתח עם הודעה מוכנה אל ${(a.to ?? []).join(', ')}. ההודעה נשלחת רק כשאת לוחצת שליחה שם.`,
     async execute(a, ctx) {
       const to = (Array.isArray(a.to) ? a.to : []).map((x: unknown) => str(x)).filter((x: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
       if (!to.length) return fail('אין כתובת מייל חוקית');
@@ -372,10 +425,24 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'whatsapp_prepare', label: 'הכנת הודעת WhatsApp', risk: 'always_approval', category: 'phone',
+    description: 'Open WhatsApp with a prepared message to a phone number (international format). The user presses Send in WhatsApp.',
+    parameters: { type: 'object', properties: { phone: { type: 'string' }, text: { type: 'string' } }, required: ['phone', 'text'] },
+    summarize: (a) => `הודעת WhatsApp אל ${a.phone}: "${str(a.text).slice(0, 60)}"`,
+    impact: (a) => `WhatsApp ייפתח עם ההודעה מוכנה אל ${a.phone}. היא נשלחת רק כשאת לוחצת שליחה שם.`,
+    async execute(a, ctx) {
+      const digits = str(a.phone).replace(/\D/g, '');
+      if (digits.length < 8) return fail('מספר הטלפון לא חוקי');
+      const opened = await ctx.device.openUrl(`https://wa.me/${digits}?text=${encodeURIComponent(str(a.text))}`);
+      return opened ? ok('WhatsApp נפתח עם ההודעה; צריך ללחוץ שליחה שם', null, false, 'אין לאפליקציה דרך לדעת אם ההודעה נשלחה') : fail('לא הצלחתי לפתוח את WhatsApp');
+    },
+  },
+  {
     name: 'calendar_add_event', label: 'הוספת אירוע ליומן', risk: 'approval', category: 'phone',
     description: 'Open the phone calendar with a prefilled event (title, start and end as ISO local time, location, notes). The user saves it in the calendar app.',
     parameters: { type: 'object', properties: { title: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, location: { type: 'string' }, notes: { type: 'string' } }, required: ['title', 'start'] },
     summarize: (a) => `אירוע ביומן: "${a.title}" ב־${a.start}`,
+    impact: () => 'היומן ייפתח עם אירוע מוכן; הוא נשמר רק כשאת לוחצת שמירה.',
     async execute(a, ctx) {
       const start = new Date(str(a.start));
       if (Number.isNaN(start.getTime())) return fail('מועד ההתחלה לא חוקי');
@@ -389,6 +456,7 @@ export const TOOLS: ToolDef[] = [
     name: 'copy_to_clipboard', label: 'העתקה ללוח', risk: 'approval', category: 'phone',
     description: 'Copy text to the clipboard.', parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
     summarize: (a) => `העתקה ללוח: "${str(a.text).slice(0, 60)}"`,
+    impact: () => 'התוכן הנוכחי של הלוח יוחלף.',
     async execute(a, ctx) { return (await ctx.device.copyToClipboard(str(a.text))) ? ok('הועתק ללוח', null, true, 'הלוח עודכן') : fail('ההעתקה נכשלה'); },
   },
   {
@@ -401,6 +469,7 @@ export const TOOLS: ToolDef[] = [
     description: 'Create a recurring automation: kind "daily" at time HH:MM (a reminder notification fires, and the task runs when the app opens), or "on_open" (runs each time the app opens, at most once a day). prompt: what the agent should do.',
     parameters: { type: 'object', properties: { name: { type: 'string' }, kind: { type: 'string', enum: ['daily', 'on_open'] }, time: { type: 'string' }, prompt: { type: 'string' } }, required: ['name', 'kind', 'prompt'] },
     summarize: (a) => `אוטומציה "${a.name}" (${a.kind === 'daily' ? `כל יום ב־${a.time ?? '08:00'}` : 'בכל פתיחה'})`,
+    impact: (a) => `הסוכן יריץ את המשימה "${str(a.prompt).slice(0, 80)}" באופן קבוע. אפשר לכבות אותה בכל רגע במרכז הבקרה.`,
     async execute(a, ctx) {
       const time = /^\d{2}:\d{2}$/.test(str(a.time)) ? str(a.time) : '08:00';
       const au = await repo.addAutomation(ctx.db, { name: str(a.name), kind: a.kind === 'on_open' ? 'on_open' : 'daily', time, prompt: str(a.prompt) });
@@ -416,7 +485,10 @@ export const declarations = (): FunctionDeclaration[] => TOOLS.map(({ name, desc
 export type ApprovalDecision = 'run' | 'ask' | 'blocked';
 
 /** Phone modes: view = never act on the phone; approve = ask every time; auto = run the tools the user allowed. Sends and deletes always ask. */
+export const levelOf = (t: ToolDef): 1 | 2 | 3 => t.level ?? (t.risk === 'safe' ? 1 : 2);
+
 export function decide(tool: ToolDef, mode: PhoneMode, autoAllowed: string[]): ApprovalDecision {
+  if (levelOf(tool) === 3) return tool.category === 'phone' && mode === 'view' ? 'blocked' : 'ask';
   if (tool.category === 'phone' && mode === 'view' && tool.risk !== 'safe') return 'blocked';
   if (tool.risk === 'safe') return 'run';
   if (tool.risk === 'always_approval') return 'ask';

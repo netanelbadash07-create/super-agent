@@ -5,7 +5,7 @@ import { C } from '../../src/ui/theme';
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
 import { initServices, jobs, device, loadSettings } from '../../src/core/services';
-import { resolveApproval } from '../../src/core/actions';
+import { ApprovalCard } from '../../src/ui/ApprovalCard';
 import { emitChange } from '../../src/core/bus';
 import { ROLES } from '../../src/agent/roles';
 import { TOOLS } from '../../src/agent/tools';
@@ -42,24 +42,19 @@ export default function Control() {
 
 function Approvals() {
   const [list] = useData((db) => repo.listApprovals(db), [], 2000);
-  const [busy, setBusy] = useState<number | null>(null);
-  if (!list) return null;
+  if (!list) return <Empty text="טוען…" />;
   const pending = list.filter((a) => a.status === 'pending');
-  const done = list.filter((a) => a.status !== 'pending').slice(0, 20);
-  const act = async (id: number, ok: boolean) => { setBusy(id); try { await resolveApproval(id, ok); } finally { setBusy(null); } };
+  const done = list.filter((a) => a.status !== 'pending').slice(0, 30);
   return <>
-    <P dim>כל פעולה שמשפיעה על העולם שבחוץ (שליחה, שיתוף, פתיחה בטלפון, מחיקה) מחכה כאן לאישורך.</P>
-    {pending.length === 0 ? <Empty text="אין פעולות שממתינות לאישור." /> : pending.map((a) => (
-      <Card key={a.id}>
-        <P style={{ fontWeight: '700' }}>{a.summary}</P>
-        <P dim>{TOOLS.find((t) => t.name === a.tool)?.label} · {new Date(a.created_at).toLocaleString('he-IL')}</P>
-        <Row>
-          <View style={{ flex: 1 }}><Button small title="לאשר ולבצע" busy={busy === a.id} onPress={() => act(a.id, true)} /></View>
-          <View style={{ flex: 1 }}><Button small kind="ghost" title="לא לבצע" onPress={() => act(a.id, false)} /></View>
-        </Row>
-      </Card>
-    ))}
-    {done.length ? <Card title="היסטוריה">{done.map((a) => <Row key={a.id}><Badge text={he(a.status)} tone={statusTone(a.status)} /><P style={{ flex: 1 }} dim>{a.summary}{a.result ? ` · ${a.result}` : ''}</P></Row>)}</Card> : null}
+    <P dim>רמה 1: פעולות פנימיות בטוחות רצות לבד. רמה 2: פעולות שמשפיעות על העולם שבחוץ מחכות לאישורך. רמה 3: פעולות בלתי הפיכות דורשות אישור מפורש בהקלדה.</P>
+    {pending.length === 0 ? <Empty text="אין פעולות שממתינות לאישור." /> : pending.map((a) => <ApprovalCard key={a.id} a={a} />)}
+    {done.length ? <Card title="יומן אישורים">{done.map((a) => (
+      <View key={a.id} style={{ gap: 2, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 6 }}>
+        <Row><Badge text={he(a.status)} tone={statusTone(a.status)} /><P style={{ flex: 1 }}>{a.summary}</P></Row>
+        <P dim>ביקש: הסוכן (משימה #{a.run_id ?? '—'}) · {a.decided_by ? `החליטה: ${a.decided_by}` : ''} · {a.decided_at ? new Date(a.decided_at).toLocaleString('he-IL') : ''}</P>
+        {a.result ? <P dim>תוצאה: {a.result}</P> : null}
+      </View>
+    ))}</Card> : null}
   </>;
 }
 
@@ -70,7 +65,7 @@ function Tasks() {
   const [filter, setFilter] = useState<'open' | 'all'>('open');
   if (!d) return null;
   const tasks = filter === 'open' ? d.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled') : d.tasks;
-  const next: Record<TaskStatus, TaskStatus> = { todo: 'doing', doing: 'done', done: 'todo', blocked: 'todo', cancelled: 'todo' };
+  const next: Record<TaskStatus, TaskStatus> = { todo: 'doing', doing: 'done', paused: 'doing', done: 'todo', blocked: 'todo', cancelled: 'todo' };
   return <>
     <Card title="פרויקטים">
       {d.projects.map((p) => <P key={p.id}>• {p.name}{p.goal ? ` · ${p.goal}` : ''} ({d.tasks.filter((t) => t.project_id === p.id && t.status !== 'done').length} משימות פתוחות)</P>)}

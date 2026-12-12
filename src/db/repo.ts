@@ -1,4 +1,4 @@
-import type { Client, Txn, Automation } from './types';
+import type { Client, Txn, Automation, Connection } from './types';
 import type {
   Db, Project, Task, TaskStatus, Conversation, Message, Memory, Approval, ApprovalStatus,
   AgentRun, AgentStep, RunStatus, Job, JobStatus, BuilderProject, BuilderFile, DocumentRow, ActivityRow,
@@ -38,11 +38,11 @@ export async function updateProject(db: Db, id: number, patch: Partial<Pick<Proj
   return getProject(db, id);
 }
 
-export async function createTask(db: Db, t: { title: string; details?: string; project_id?: number | null; priority?: number; depends_on?: number[]; due?: string | null }): Promise<Task> {
+export async function createTask(db: Db, t: { title: string; details?: string; project_id?: number | null; priority?: number; depends_on?: number[]; due?: string | null; assignee?: string; success_criteria?: string }): Promise<Task> {
   const ts = now();
   const r = await db.run(
-    'INSERT INTO tasks (project_id, title, details, status, priority, depends_on, due, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [t.project_id ?? null, t.title, t.details ?? '', 'todo', t.priority ?? 2, (t.depends_on ?? []).join(','), t.due ?? null, ts, ts]);
+    'INSERT INTO tasks (project_id, title, details, status, priority, depends_on, due, created_at, updated_at, assignee, success_criteria) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [t.project_id ?? null, t.title, t.details ?? '', 'todo', t.priority ?? 2, (t.depends_on ?? []).join(','), t.due ?? null, ts, ts, t.assignee ?? '', t.success_criteria ?? '']);
   return (await getTask(db, r.lastId))!;
 }
 export const getTask = (db: Db, id: number) => db.get<Task>('SELECT * FROM tasks WHERE id = ?', [id]);
@@ -54,15 +54,15 @@ export async function listTasks(db: Db, opts: { project_id?: number; status?: Ta
   else if (opts.status) { where.push('status = ?'); params.push(opts.status); }
   return db.all<Task>(`SELECT * FROM tasks ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY priority ASC, id DESC`, params);
 }
-export async function updateTask(db: Db, id: number, patch: Partial<Pick<Task, 'title' | 'details' | 'status' | 'priority' | 'due'>>) {
+export async function updateTask(db: Db, id: number, patch: Partial<Pick<Task, 'title' | 'details' | 'status' | 'priority' | 'due' | 'assignee' | 'success_criteria'>>) {
   const t = await getTask(db, id);
   if (!t) return null;
   if (patch.status === 'doing' || patch.status === 'done') {
     const blockers = await openDependencies(db, t);
     if (blockers.length && patch.status === 'done') throw new Error(`המשימה תלויה במשימות פתוחות: ${blockers.join(', ')}`);
   }
-  await db.run('UPDATE tasks SET title = ?, details = ?, status = ?, priority = ?, due = ?, updated_at = ? WHERE id = ?',
-    [patch.title ?? t.title, patch.details ?? t.details, patch.status ?? t.status, patch.priority ?? t.priority, patch.due ?? t.due, now(), id]);
+  await db.run('UPDATE tasks SET title = ?, details = ?, status = ?, priority = ?, due = ?, assignee = ?, success_criteria = ?, updated_at = ? WHERE id = ?',
+    [patch.title ?? t.title, patch.details ?? t.details, patch.status ?? t.status, patch.priority ?? t.priority, patch.due ?? t.due, patch.assignee ?? t.assignee, patch.success_criteria ?? t.success_criteria, now(), id]);
   return getTask(db, id);
 }
 export async function openDependencies(db: Db, t: Task): Promise<number[]> {
@@ -74,15 +74,50 @@ export async function openDependencies(db: Db, t: Task): Promise<number[]> {
   }
   return open;
 }
+/** Tasks in progress with no update for `days`, or open tasks past their due date. */
+export async function stuckTasks(db: Db, days = 2): Promise<(Task & { reason: string })[]> {
+  const cutoff = new Date(Date.now() - days * 86400_000).toISOString();
+  const today = new Date().toISOString().slice(0, 10);
+  const open = await db.all<Task>("SELECT * FROM tasks WHERE status IN ('todo','doing','blocked')");
+  const out: (Task & { reason: string })[] = [];
+  for (const t of open) {
+    if (t.status === 'doing' && t.updated_at < cutoff) out.push({ ...t, reason: `בביצוע בלי עדכון יותר מ־${days} ימים` });
+    else if (t.due && t.due.slice(0, 10) < today) out.push({ ...t, reason: `עבר מועד היעד (${t.due.slice(0, 10)})` });
+    else if (t.status === 'blocked') out.push({ ...t, reason: 'מסומנת כחסומה' });
+  }
+  return out;
+}
+export async function projectReport(db: Db, projectId: number) {
+  const tasks = await listTasks(db, { project_id: projectId });
+  const counted = tasks.filter((t) => t.status !== 'cancelled');
+  const done = counted.filter((t) => t.status === 'done').length;
+  const stuck = (await stuckTasks(db)).filter((t) => t.project_id === projectId);
+  return { total: counted.length, done, percent: counted.length ? Math.round((done / counted.length) * 100) : 0, open: counted.filter((t) => t.status !== 'done'), stuck };
+}
 export async function deleteTask(db: Db, id: number) { return (await db.run('DELETE FROM tasks WHERE id = ?', [id])).changes; }
 
 // ---------- conversations ----------
-export async function createConversation(db: Db, title: string): Promise<Conversation> {
+export async function createConversation(db: Db, title: string, project_id: number | null = null): Promise<Conversation> {
   const t = now();
-  const r = await db.run('INSERT INTO conversations (title, created_at, updated_at) VALUES (?, ?, ?)', [title, t, t]);
+  const r = await db.run('INSERT INTO conversations (title, created_at, updated_at, project_id) VALUES (?, ?, ?, ?)', [title, t, t, project_id]);
   return (await db.get<Conversation>('SELECT * FROM conversations WHERE id = ?', [r.lastId]))!;
 }
-export const listConversations = (db: Db) => db.all<Conversation>('SELECT * FROM conversations ORDER BY updated_at DESC');
+export const listConversations = (db: Db, archived = false) => db.all<Conversation>('SELECT * FROM conversations WHERE archived = ? ORDER BY updated_at DESC', [archived ? 1 : 0]);
+export const getConversation = (db: Db, id: number) => db.get<Conversation>('SELECT * FROM conversations WHERE id = ?', [id]);
+export async function renameConversation(db: Db, id: number, title: string) { await db.run('UPDATE conversations SET title = ? WHERE id = ?', [title.slice(0, 80), id]); }
+export async function setConversationArchived(db: Db, id: number, archived: boolean) { await db.run('UPDATE conversations SET archived = ? WHERE id = ?', [archived ? 1 : 0, id]); }
+export async function setConversationProject(db: Db, id: number, project_id: number | null) { await db.run('UPDATE conversations SET project_id = ? WHERE id = ?', [project_id, id]); }
+export async function deleteConversation(db: Db, id: number) {
+  await db.run('DELETE FROM messages WHERE conversation_id = ?', [id]);
+  return (await db.run('DELETE FROM conversations WHERE id = ?', [id])).changes;
+}
+/** Conversations whose title or messages contain the text. */
+export async function searchConversations(db: Db, q: string) {
+  const like = `%${q}%`;
+  return db.all<Conversation & { snippet: string | null }>(
+    `SELECT c.*, (SELECT text FROM messages m WHERE m.conversation_id = c.id AND m.text LIKE ? ORDER BY m.id DESC LIMIT 1) AS snippet
+     FROM conversations c WHERE c.title LIKE ? OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.text LIKE ?) ORDER BY c.updated_at DESC LIMIT 50`, [like, like, like]);
+}
 export async function addMessage(db: Db, conversation_id: number, role: Message['role'], text: string, run_id: number | null = null): Promise<Message> {
   const t = now();
   const r = await db.run('INSERT INTO messages (conversation_id, role, text, run_id, created_at) VALUES (?, ?, ?, ?, ?)', [conversation_id, role, text, run_id, t]);
@@ -112,17 +147,17 @@ export async function searchMemories(db: Db, query: string, limit = 8): Promise<
 export async function deleteMemory(db: Db, id: number) { return (await db.run('DELETE FROM memories WHERE id = ?', [id])).changes; }
 
 // ---------- approvals ----------
-export async function createApproval(db: Db, a: { run_id: number | null; tool: string; args: unknown; summary: string; risk: string }): Promise<Approval> {
-  const r = await db.run('INSERT INTO approvals (run_id, tool, args, summary, risk, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [a.run_id, a.tool, JSON.stringify(a.args ?? {}), a.summary, a.risk, 'pending', now()]);
+export async function createApproval(db: Db, a: { run_id: number | null; tool: string; args: unknown; summary: string; risk: string; level?: number; impact?: string }): Promise<Approval> {
+  const r = await db.run('INSERT INTO approvals (run_id, tool, args, summary, risk, status, created_at, level, impact) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [a.run_id, a.tool, JSON.stringify(a.args ?? {}), a.summary, a.risk, 'pending', now(), a.level ?? 2, a.impact ?? '']);
   return (await getApproval(db, r.lastId))!;
 }
 export const getApproval = (db: Db, id: number) => db.get<Approval>('SELECT * FROM approvals WHERE id = ?', [id]);
 export const listApprovals = (db: Db, status?: ApprovalStatus) =>
   status ? db.all<Approval>('SELECT * FROM approvals WHERE status = ? ORDER BY id DESC', [status])
     : db.all<Approval>('SELECT * FROM approvals ORDER BY id DESC LIMIT 100');
-export async function setApprovalStatus(db: Db, id: number, status: ApprovalStatus, result?: string) {
-  await db.run('UPDATE approvals SET status = ?, result = COALESCE(?, result), decided_at = ? WHERE id = ?', [status, result ?? null, now(), id]);
+export async function setApprovalStatus(db: Db, id: number, status: ApprovalStatus, result?: string, decidedBy?: string) {
+  await db.run('UPDATE approvals SET status = ?, result = COALESCE(?, result), decided_at = ?, decided_by = COALESCE(?, decided_by) WHERE id = ?', [status, result ?? null, now(), decidedBy ?? null, id]);
 }
 
 // ---------- agent runs ----------
@@ -195,13 +230,27 @@ export async function listBuilderVersions(db: Db, project_id: number): Promise<n
 }
 
 // ---------- documents ----------
-export async function createDocument(db: Db, title: string, format: string, content: string): Promise<DocumentRow> {
-  const r = await db.run('INSERT INTO documents (title, format, content, created_at) VALUES (?, ?, ?, ?)', [title, format, content, now()]);
+export async function createDocument(db: Db, title: string, format: string, content: string, project_id: number | null = null): Promise<DocumentRow> {
+  const r = await db.run('INSERT INTO documents (title, format, content, created_at, project_id, version) VALUES (?, ?, ?, ?, ?, 1)', [title, format, content, now(), project_id]);
+  await db.run('INSERT INTO document_versions (document_id, version, content, created_at) VALUES (?, 1, ?, ?)', [r.lastId, content, now()]);
   return (await getDocument(db, r.lastId))!;
 }
+/** Saves a new version; older versions stay available. */
+export async function updateDocument(db: Db, id: number, content: string): Promise<DocumentRow | null> {
+  const d = await getDocument(db, id);
+  if (!d) return null;
+  const v = d.version + 1;
+  await db.run('UPDATE documents SET content = ?, version = ? WHERE id = ?', [content, v, id]);
+  await db.run('INSERT INTO document_versions (document_id, version, content, created_at) VALUES (?, ?, ?, ?)', [id, v, content, now()]);
+  return getDocument(db, id);
+}
+export const listDocumentVersions = (db: Db, id: number) =>
+  db.all<{ version: number; created_at: string; content: string }>('SELECT version, created_at, content FROM document_versions WHERE document_id = ? ORDER BY version DESC', [id]);
+export const searchDocuments = (db: Db, q: string) =>
+  db.all<DocumentRow>("SELECT id, title, format, substr(content,1,200) AS content, created_at, project_id, version FROM documents WHERE title LIKE ? OR content LIKE ? ORDER BY id DESC LIMIT 50", [`%${q}%`, `%${q}%`]);
 export const getDocument = (db: Db, id: number) => db.get<DocumentRow>('SELECT * FROM documents WHERE id = ?', [id]);
-export const listDocuments = (db: Db) => db.all<DocumentRow>('SELECT id, title, format, substr(content,1,200) AS content, created_at FROM documents ORDER BY id DESC');
-export async function deleteDocument(db: Db, id: number) { return (await db.run('DELETE FROM documents WHERE id = ?', [id])).changes; }
+export const listDocuments = (db: Db) => db.all<DocumentRow>('SELECT id, title, format, substr(content,1,200) AS content, created_at, project_id, version FROM documents ORDER BY id DESC');
+export async function deleteDocument(db: Db, id: number) { await db.run('DELETE FROM document_versions WHERE document_id = ?', [id]); return (await db.run('DELETE FROM documents WHERE id = ?', [id])).changes; }
 
 // ---------- AI call metrics ----------
 export async function recordAiCall(db: Db, model: string, ok: boolean, latency: number, errorKind: string | null) {
@@ -254,3 +303,11 @@ export async function updateAutomation(db: Db, id: number, patch: Partial<Pick<A
     [patch.enabled ?? a.enabled, patch.last_run === undefined ? a.last_run : patch.last_run, patch.notification_id === undefined ? a.notification_id : patch.notification_id, id]);
 }
 export async function deleteAutomation(db: Db, id: number) { return (await db.run('DELETE FROM automations WHERE id = ?', [id])).changes; }
+
+// ---------- connections ----------
+export const listConnections = (db: Db) => db.all<Connection>('SELECT * FROM connections ORDER BY service');
+export const getConnection = (db: Db, service: string) => db.get<Connection>('SELECT * FROM connections WHERE service = ?', [service]);
+export async function setConnection(db: Db, service: string, status: Connection['status'], account = '', error: string | null = null) {
+  await db.run(`INSERT INTO connections (service, status, account, last_check, last_error) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(service) DO UPDATE SET status = excluded.status, account = excluded.account, last_check = excluded.last_check, last_error = excluded.last_error`, [service, status, account, now(), error]);
+}

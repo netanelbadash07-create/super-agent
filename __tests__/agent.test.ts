@@ -149,3 +149,18 @@ test('business tools compute a real finance report', async () => {
   expect(r.profit).toBe(700);
   await expect(repo.addTxn(db, { kind: 'income', amount: -5 })).rejects.toThrow();
 });
+
+test('team_review runs specialists in parallel and merges with the chief manager', async () => {
+  const { db, deps, f } = await setup([
+    callReply('team_review', { task: 'תכנן אפליקציית תורים', roles: ['planner', 'designer', 'qa'] }),
+    textReply('תוכנית מתכנן'), textReply('עיצוב'), textReply('בדיקות'), textReply('החלטה מאוחדת'),
+    textReply('הצוות סיים.'),
+  ]);
+  const out = await startRun(deps as any, null, 'תכנן');
+  const step = (await repo.listSteps(db, out.runId)).find((s) => s.tool === 'team_review')!;
+  expect(step.ok).toBe(1);
+  expect(step.verified).toBe(1);
+  const systems = f.calls.slice(1, 4).map((c) => c.body.systemInstruction.parts[0].text);
+  expect(systems.some((t: string) => t.includes('מעצב'))).toBe(true);
+  expect(f.calls[4].body.contents[0].parts[0].text).toContain('תשובות המומחים');
+});
