@@ -74,7 +74,76 @@ export const MIGRATIONS: string[] = [
   CREATE TABLE IF NOT EXISTS connections (
     service TEXT PRIMARY KEY, status TEXT NOT NULL, account TEXT NOT NULL DEFAULT '', last_check TEXT, last_error TEXT);
   `,
+  `
+  CREATE TABLE IF NOT EXISTS sync_changes (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, local_id INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, changed_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS sync_flag (applying INTEGER NOT NULL);
+  INSERT INTO sync_flag (applying) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM sync_flag);
+  CREATE TRIGGER IF NOT EXISTS sync_projects_insert AFTER INSERT ON projects WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('projects', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_projects_update AFTER UPDATE ON projects WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('projects', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_projects_delete AFTER DELETE ON projects WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('projects', OLD.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_tasks_insert AFTER INSERT ON tasks WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('tasks', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_tasks_update AFTER UPDATE ON tasks WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('tasks', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_tasks_delete AFTER DELETE ON tasks WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('tasks', OLD.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_conversations_insert AFTER INSERT ON conversations WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('conversations', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_conversations_update AFTER UPDATE ON conversations WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('conversations', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_conversations_delete AFTER DELETE ON conversations WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('conversations', OLD.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_messages_insert AFTER INSERT ON messages WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('messages', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_messages_update AFTER UPDATE ON messages WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('messages', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_messages_delete AFTER DELETE ON messages WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('messages', OLD.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_memories_insert AFTER INSERT ON memories WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('memories', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_memories_update AFTER UPDATE ON memories WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('memories', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_memories_delete AFTER DELETE ON memories WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('memories', OLD.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_documents_insert AFTER INSERT ON documents WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('documents', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_documents_update AFTER UPDATE ON documents WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('documents', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_documents_delete AFTER DELETE ON documents WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('documents', OLD.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_clients_insert AFTER INSERT ON clients WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('clients', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_clients_update AFTER UPDATE ON clients WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('clients', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_clients_delete AFTER DELETE ON clients WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('clients', OLD.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_transactions_insert AFTER INSERT ON transactions WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('transactions', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_transactions_update AFTER UPDATE ON transactions WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('transactions', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_transactions_delete AFTER DELETE ON transactions WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('transactions', OLD.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_automations_insert AFTER INSERT ON automations WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('automations', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_automations_update AFTER UPDATE ON automations WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('automations', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_automations_delete AFTER DELETE ON automations WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('automations', OLD.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_builder_projects_insert AFTER INSERT ON builder_projects WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('builder_projects', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_builder_projects_update AFTER UPDATE ON builder_projects WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('builder_projects', NEW.id, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  CREATE TRIGGER IF NOT EXISTS sync_builder_projects_delete AFTER DELETE ON builder_projects WHEN (SELECT applying FROM sync_flag) = 0
+    BEGIN INSERT INTO sync_changes(kind, local_id, deleted, changed_at) VALUES ('builder_projects', OLD.id, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')); END;
+  `,
 ];
+
+// Tables that are copied to the cloud (see src/cloud/sync.ts).
+export const SYNCED_TABLES = ["projects", "tasks", "conversations", "messages", "memories", "documents", "clients", "transactions", "automations", "builder_projects"] as const;
 
 export async function migrate(db: Db): Promise<void> {
   await db.exec('CREATE TABLE IF NOT EXISTS schema_version (v INTEGER NOT NULL)');

@@ -6,6 +6,8 @@ import type { Device, OpenTarget, PhoneMode } from './device';
 import { ROLES, roleById } from './roles';
 import { markdownToHtml, wrapHtmlDocument, csvFromRows } from '../lib/markdown';
 import { htmlToText } from '../lib/html';
+import { currentCloud } from '../cloud/provider';
+import { enqueueNight, listCloudJobs } from '../cloud/night';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
 export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | 'documents';
@@ -189,6 +191,21 @@ export const TOOLS: ToolDef[] = [
       const n = await repo.deleteTask(ctx.db, num(a.id));
       const gone = !(await repo.getTask(ctx.db, num(a.id)));
       return n ? ok(`משימה #${a.id} נמחקה`, null, gone, 'המשימה כבר לא קיימת') : fail('המשימה לא נמצאה');
+    },
+  },
+
+  // ---------- night mode (cloud) ----------
+  {
+    name: 'schedule_night_work', label: 'העברה לעבודת לילה בענן', risk: 'safe', category: 'internal',
+    description: 'Queue a long internal job (research, analysis, writing, planning) to run in the user\'s own cloud at night (from 22:00 Israel time), even when the phone is closed. The result arrives as a document in the app and in the 07:00 morning report. External actions are never done at night; they come back as approvals. Use run_now=true to start right away.',
+    parameters: { type: 'object', properties: { goal: { type: 'string' }, context: { type: 'string' }, run_now: { type: 'boolean' } }, required: ['goal'] },
+    async execute(a) {
+      const c = currentCloud();
+      if (!c) return fail('הענן עוד לא חובר. מחברים אותו בהגדרות, באזור "ענן ועבודת לילה".');
+      const id = await enqueueNight(c, str(a.goal), { now: a.run_now === true, context: str(a.context) });
+      const jobs = await listCloudJobs(c);
+      const found = jobs.find((j) => j.id === id);
+      return ok(a.run_now ? `העבודה נשלחה לענן ותתחיל בדקות הקרובות (#${id})` : `העבודה נכנסה לתור הלילה (#${id}) ותרוץ מ־22:00`, { id }, !!found, found ? 'נמצאה בתור בענן' : 'לא נמצאה בתור');
     },
   },
 

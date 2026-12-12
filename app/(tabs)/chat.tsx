@@ -12,6 +12,7 @@ import { sendToAgent } from '../../src/core/actions';
 import { pickAttachment, type Picked } from '../../src/core/pick';
 import { emitChange } from '../../src/core/bus';
 import { MicButton } from '../../src/ui/MicButton';
+import { useLocalSearchParams } from 'expo-router';
 
 const SUGGESTIONS = ['בנה לי אפליקציה לניהול לקוחות והכנסות', 'תכין לי תוכנית עבודה לשבוע ותיצור משימות', 'תכין הצעת מחיר כ־PDF', 'מה המצב של הפרויקטים שלי?'];
 
@@ -22,6 +23,8 @@ export default function Chat() {
   const [att, setAtt] = useState<Picked | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const listRef = useRef<FlatList>(null);
+  const params = useLocalSearchParams<{ prompt?: string }>();
+  useEffect(() => { if (typeof params.prompt === 'string' && params.prompt) setText(params.prompt); }, [params.prompt]);
 
   const [convs] = useData((db) => repo.listConversations(db));
   useEffect(() => {

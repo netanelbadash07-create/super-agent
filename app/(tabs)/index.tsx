@@ -7,6 +7,7 @@ import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
 import { loadSettings } from '../../src/core/services';
 import { CAPABILITIES } from '../../src/core/capabilities';
+import { MorningReportCard, NightQueue } from '../../src/ui/NightCards';
 
 export default function Home() {
   const [d] = useData(async (db) => {
@@ -42,6 +43,8 @@ export default function Home() {
         {attention === 0 && <P dim>אין כרגע משהו שמחכה לך.</P>}
       </Card>
 
+      <MorningReportCard />
+
       <Card title="קורה עכשיו">
         {running.length === 0 && activeRuns.length === 0 ? <P dim>שום דבר לא רץ כרגע.</P> : null}
         {activeRuns.map((r) => <Row key={`r${r.id}`}><Badge text="הסוכן עובד" tone="info" /><P style={{ flex: 1 }}>{r.goal.slice(0, 80)}</P></Row>)}
@@ -52,6 +55,8 @@ export default function Home() {
         <View style={{ flex: 1 }}><Button title="משימה חדשה לסוכן" onPress={() => router.push('/chat')} /></View>
         <View style={{ flex: 1 }}><Button kind="ghost" title="לבנות אפליקציה" onPress={() => router.push('/studio')} /></View>
       </Row>
+
+      <NightQueue compact />
 
       <Card title="הושלם לאחרונה">
         {d.activity.length === 0 ? <P dim>עדיין אין פעילות.</P> : d.activity.map((a) => <P key={a.id} dim>• {a.text}</P>)}

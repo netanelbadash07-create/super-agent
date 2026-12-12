@@ -27,7 +27,9 @@
       ]
     },
     "extra": {
-      "supportsRTL": true
+      "supportsRTL": true,
+      "cloudUrl": "https://buvsncngflediiunrkoa.supabase.co",
+      "cloudPublishableKey": "sb_publishable_NE24omqndbtWVbkFeQTbFg_FEgeqV9w"
     },
     "plugins": [
       [

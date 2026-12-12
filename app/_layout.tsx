@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { initServices, loadSettings, kickJobs } from '../src/core/services';
 import { runDueAutomations } from '../src/core/automations';
+import { startCloudLoop, syncCloud } from '../src/core/cloud';
 import { QaHost } from '../src/ui/QaHost';
 import { C } from '../src/ui/theme';
 
@@ -27,9 +28,10 @@ export default function RootLayout() {
         await loadSettings();
         setReady(true);
         runDueAutomations().catch(() => {});
+        startCloudLoop();
       } catch (e: any) { setError(String(e?.message ?? e)); }
     })();
-    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') { kickJobs(); runDueAutomations().catch(() => {}); } });
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') { kickJobs(); runDueAutomations().catch(() => {}); syncCloud().catch(() => {}); } else if (s === 'background') { syncCloud().catch(() => {}); } });
     return () => sub.remove();
   }, []);
   if (error) return <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center', padding: 24 }}><Text style={{ color: C.danger, fontSize: 16 }}>שגיאה בפתיחת האפליקציה: {error}</Text></View>;

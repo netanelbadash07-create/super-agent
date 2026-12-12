@@ -10,6 +10,7 @@ import { emitChange } from '../../src/core/bus';
 import { ROLES } from '../../src/agent/roles';
 import { TOOLS } from '../../src/agent/tools';
 import { CAPABILITIES } from '../../src/core/capabilities';
+import { NightQueue } from '../../src/ui/NightCards';
 import { markdownToHtml, wrapHtmlDocument, csvFromRows } from '../../src/lib/markdown';
 import type { TaskStatus } from '../../src/db/types';
 
@@ -158,7 +159,8 @@ function Jobs() {
   const [list] = useData((db) => repo.listJobs(db, 30), [], 2000);
   if (!list) return null;
   return <>
-    <P dim>העבודות רצות כשהאפליקציה פתוחה, נשמרות בנקודות ביקורת וממשיכות אחרי סגירה ופתיחה מחדש.</P>
+    <NightQueue />
+    <P dim>עבודות בטלפון: רצות כשהאפליקציה פתוחה, נשמרות בנקודות ביקורת וממשיכות אחרי סגירה ופתיחה מחדש.</P>
     {list.length === 0 ? <Empty text="אין עבודות." /> : list.map((j) => (
       <Card key={j.id}>
         <Row style={{ justifyContent: 'space-between' }}><P style={{ fontWeight: '700' }}>#{j.id} {j.type === 'builder_build' ? 'בניית אפליקציה' : 'שינוי באפליקציה'}</P><Badge text={he(j.status)} tone={statusTone(j.status)} /></Row>

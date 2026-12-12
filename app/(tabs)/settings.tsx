@@ -8,6 +8,7 @@ import { TOOLS } from '../../src/agent/tools';
 import type { PhoneMode } from '../../src/agent/device';
 import * as repo from '../../src/db/repo';
 import { emitChange } from '../../src/core/bus';
+import { CloudCard } from '../../src/ui/CloudCard';
 
 export default function Settings() {
   const [key, setKey] = useState('');
@@ -93,8 +94,10 @@ export default function Settings() {
         </> : <P dim>{mode === 'view' ? 'הסוכן לא יבצע שום פעולה בטלפון.' : 'כל פעולה בטלפון תחכה לאישור שלך.'}</P>}
       </Card>
 
+      <CloudCard />
+
       <Card title="פרטיות ונתונים">
-        <P dim>כל הנתונים נשמרים רק בטלפון. רק הטקסט שאת שולחת לסוכן, והקבצים שאת מצרפת, נשלחים ל־Gemini כדי לקבל תשובה.</P>
+        <P dim>הנתונים נשמרים בטלפון, ואם חיברת את הענן, גם בפרויקט Supabase הפרטי שלך. רק הטקסט שאת שולחת לסוכן, והקבצים שאת מצרפת, נשלחים ל־Gemini כדי לקבל תשובה.</P>
         <Button small kind="danger" title="מחיקת כל השיחות וההיסטוריה" onPress={async () => {
           const db = await initServices();
           for (const t of ['messages', 'conversations', 'agent_runs', 'agent_steps', 'approvals', 'activity', 'ai_calls']) await db.run(`DELETE FROM ${t}`);
