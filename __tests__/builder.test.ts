@@ -142,3 +142,14 @@ describe('security review of studio apps', () => {
     expect(m).toContain('major:אבטחה: הטמעת אתר חיצוני');
   });
 });
+
+import { bundle as bundleFiles, TEST_HARNESS as HARNESS, runtimeIssues as rtIssues } from '../src/builder/files';
+test('a JavaScript syntax error in a built app is caught by the runtime test', async () => {
+  const files = [
+    { path: 'index.html', content: '<!doctype html><html dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>אפליקציה לבדיקה עם מספיק טקסט</h1><button>כפתור</button><script src="app.js"></script></body></html>' },
+    { path: 'app.js', content: 'function broken( { return 1 }' },
+  ];
+  const r = await jsdomRuntimeTest(bundleFiles(files, HARNESS));
+  const issues = rtIssues(r);
+  expect(issues.some((i) => i.severity === 'critical' && /SyntaxError|Unexpected/i.test(i.message))).toBe(true);
+});
