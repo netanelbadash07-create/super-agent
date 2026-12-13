@@ -104,8 +104,16 @@ test('a failing free provider never falls back to a paid one', async () => {
   const r = await new ChainEngine(orderProviders(list, 'gemini'), { fetchImpl: f }).generate({ contents: [{ role: 'user', parts: [{ text: 'x' }] }] });
   expect(r.text).toBe('מגרוק');
   expect(hosts).not.toContain('api.openai.com');
-  const badAuth = (async () => resp(400, { error: { message: 'API key not valid' } })) as any;
-  await expect(new ChainEngine(orderProviders(list, 'gemini'), { fetchImpl: badAuth }).generate({ contents: [{ role: 'user', parts: [{ text: 'x' }] }] })).rejects.toMatchObject({ kind: 'auth' });
+  // Any failure moves on: a rejected key at Gemini still lets Groq answer.
+  const tried: string[] = [];
+  const badAuth = (async (url: string) => { tried.push(new URL(url).host); return url.includes('googleapis') ? resp(400, { error: { message: 'API key not valid' } }) : resp(200, { model: 'l', choices: [{ message: { content: 'גיבוי' } }] }); }) as any;
+  expect((await new ChainEngine(orderProviders(list, 'gemini'), { fetchImpl: badAuth }).generate({ contents: [{ role: 'user', parts: [{ text: 'x' }] }] })).text).toBe('גיבוי');
+  expect(tried).not.toContain('api.openai.com');
+  // A paid provider joins the chain only when she allowed it as a backup.
+  expect(orderProviders(list.map((c) => (c.id === 'openai' ? { ...c, paidBackup: true } : c)), 'gemini').map((c) => c.id)).toEqual(['gemini', 'openai', 'groq']);
+  // When every provider fails, the last error comes back.
+  const down = (async () => resp(503, { error: { message: 'overloaded' } })) as any;
+  await expect(new ChainEngine(orderProviders(list, 'gemini'), { fetchImpl: down, sleep: async () => {} } as any).generate({ contents: [{ role: 'user', parts: [{ text: 'x' }] }] })).rejects.toBeTruthy();
 });
 
 test('web search goes to Gemini when it is on', async () => {
@@ -129,5 +137,13 @@ test('test button gives a real result and a network diagnosis', async () => {
   expect(b.text).toContain('חסום מהטלפון הזה');
   expect(b.text).toContain('Network request failed');
   const offline = (async () => { throw new TypeError('Network request failed'); }) as any;
-  expect(await diagnoseNetwork('https://api.groq.com/openai/v1', offline)).toContain('אין גישה לאינטרנט');
+  expect(await diagnoseNetwork('https://api.groq.com/openai/v1', offline)).toContain('לא מגיעה לאף אתר');
+});
+
+test('each model of a provider is tried before moving on', async () => {
+  const seen: string[] = [];
+  const f = (async (_u: string, init: any) => { const m = JSON.parse(init.body).model; seen.push(m); return m === 'a' ? resp(404, { error: { message: 'model not found' } }) : resp(200, { model: m, choices: [{ message: { content: 'ok' } }] }); }) as any;
+  const r = await new ChainEngine([{ id: 'groq', enabled: true, models: ['a', 'b'], key: 'gsk_abcdefghijklmnopqrstuvwxyz' }], { fetchImpl: f }).generate({ contents: [{ role: 'user', parts: [{ text: 'x' }] }] });
+  expect(seen).toEqual(['a', 'b']);
+  expect(r.model).toBe('b');
 });

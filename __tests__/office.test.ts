@@ -33,3 +33,15 @@ describe('office files', () => {
     expect(rowsFromText('| a | b |\n|--|--|\n| 1 | 2 |')).toEqual([['a', 'b'], ['1', '2']]);
   });
 });
+
+test('a Word file made by the app can be imported back as text', async () => {
+  const { docxToText, formatOf } = require('../src/core/importDoc');
+  const { makeDocx } = require('../src/lib/office');
+  const b64 = await makeDocx('הצעת מחיר', '# הצעת מחיר\n\nלוגו & מיתוג: 1200 ש״ח');
+  const text = await docxToText(b64);
+  expect(text).toContain('הצעת מחיר');
+  expect(text).toContain('לוגו & מיתוג: 1200 ש״ח');
+  expect(formatOf('a.CSV')).toBe('csv');
+  expect(formatOf('a.docx')).toBe('md');
+  expect(formatOf('a.htm')).toBe('html');
+});

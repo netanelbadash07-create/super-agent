@@ -44,6 +44,7 @@ function fakeGemini(url, body) {
   return reply([{ text: 'בסדר' }]);
 }
 
+const scrollToText = (page, t) => page.evaluate((t) => { const el = Array.from(document.querySelectorAll('div,span')).find((e) => e.textContent.trim() === t && !Array.from(e.children).some((c) => c.textContent.trim() === t)); if (el) el.scrollIntoView({ block: 'center' }); return !!el; }, t);
 async function clickText(page, text, exact = true) {
   const ok = await page.evaluate((t, exact) => {
     const els = Array.from(document.querySelectorAll('[role=button],button,div,span'));
@@ -126,6 +127,12 @@ async function waitText(page, t, ms = 20000) {
     await waitText(page, 'מחובר. המודל');
     await waitText(page, 'ראשי: Google Gemini');
     await page.screenshot({ path: `${shots}/2-settings.png` });
+  });
+  await step('מנהל מודלים: סדר גיבוי והסבר על סינון', async () => {
+    await waitText(page, 'סדר הגיבוי');
+    await clickText(page, 'יש סינון אינטרנט (נטפרי, רימון)?');
+    await waitText(page, 'generativelanguage.googleapis.com');
+    await clickText(page, 'סגירת ההסבר על סינון');
   });
   await step('מנהל מודלים: חיבור Groq ובדיקה אמיתית מול השרת', async () => {
     await clickText(page, 'סגירה');
@@ -308,13 +315,15 @@ async function waitText(page, t, ms = 20000) {
   });
   await step('מילון ומצבי עבודה בהגדרות', async () => {
     await clickText(page, 'הגדרות');
-    await clickText(page, 'מילון ומצבי עבודה');
+    await sleep(800);
+    await scrollToText(page, 'מילון ומצבי עבודה'); await sleep(300);
     await clickText(page, 'פתיחה');
     await waitText(page, 'מתוכנן בלבד');
     await waitText(page, 'מפתח API');
   });
   await step('גיבוי לקובץ', async () => {
     await clickText(page, 'הגדרות');
+    await scrollToText(page, 'גיבוי לקובץ'); await sleep(300);
     await clickText(page, 'גיבוי לקובץ');
     await waitText(page, 'נוצר גיבוי עם');
     await page.screenshot({ path: `${shots}/12-backup.png` });

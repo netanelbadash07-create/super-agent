@@ -9,6 +9,7 @@ import { cancelRun } from '../agent/agent';
 import { initServices } from '../core/services';
 import { ApprovalCard } from './ApprovalCard';
 import { emitChange } from '../core/bus';
+import { providerInfo } from '../ai/providers';
 
 /** Shows what the agent planned, did, verified and is waiting for, for one run. */
 export function RunCard({ runId }: { runId: number }) {
@@ -17,7 +18,8 @@ export function RunCard({ runId }: { runId: number }) {
     const run = await repo.getRun(db, runId);
     const steps = await repo.listSteps(db, runId);
     const approvals = (await repo.listApprovals(db)).filter((a) => a.run_id === runId);
-    return { run, steps, approvals };
+    const ai = run ? await repo.aiCallsBetween(db, run.created_at, new Date(Math.max(Date.now(), Date.parse(run.updated_at))).toISOString()) : null;
+    return { run, steps, approvals, ai };
   }, [runId], 1500);
   if (!d?.run) return null;
   const plan: { title: string; status: string; note: string }[] = JSON.parse(d.run.plan || '[]');
@@ -30,6 +32,7 @@ export function RunCard({ runId }: { runId: number }) {
         <Badge text={he(d.run.status)} tone={statusTone(d.run.status)} />
         <Pressable onPress={() => setOpen(!open)} accessibilityRole="button"><Text style={{ color: C.accent, fontSize: 14 }}>{open ? 'הסתר פרטים' : `פרטים (${toolSteps.length} צעדים)`}</Text></Pressable>
       </Row>
+      {d.ai?.answered.length ? <P dim>ענה: {d.ai.answered.map((x) => { const [pv, m] = x.split('|'); return `${providerInfo(pv)?.name ?? pv} · ${m}`; }).join(', ')}{d.ai.failed ? ` · ${d.ai.failed} ניסיונות נכשלו והאפליקציה עברה למודל הבא` : ''}</P> : null}
       {plan.length > 0 && (
         <View style={{ gap: 2 }}>
           {plan.map((p, i) => <P key={i} dim={p.status === 'pending'}>{p.status === 'done' ? '✓' : p.status === 'failed' ? '✗' : p.status === 'in_progress' ? '◐' : '○'} {p.title}</P>)}

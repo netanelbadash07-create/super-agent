@@ -16,15 +16,23 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: 'groq', name: 'Groq', kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', cost: 'free_limited', costNote: 'מסלול חינמי עם מגבלת בקשות לדקה וליום', needsKey: true, keyUrl: 'https://console.groq.com/keys', keyHint: 'gsk_…', keyPattern: /^gsk_[0-9A-Za-z]{20,}$/, defaultModel: 'llama-3.3-70b-versatile', jsonMode: true },
   { id: 'openrouter', name: 'OpenRouter', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', cost: 'free_limited', costNote: 'חינמי רק במודלים שהשם שלהם נגמר ב־:free', needsKey: true, keyUrl: 'https://openrouter.ai/keys', keyHint: 'sk-or-…', keyPattern: /^sk-or-[0-9A-Za-z-]{20,}$/, defaultModel: 'meta-llama/llama-3.3-70b-instruct:free' },
   { id: 'mistral', name: 'Mistral', kind: 'openai', baseUrl: 'https://api.mistral.ai/v1', cost: 'free_limited', costNote: 'מסלול ניסיון חינמי עם מגבלת בקשות', needsKey: true, keyUrl: 'https://console.mistral.ai/api-keys', keyHint: 'מפתח מ־Mistral', defaultModel: 'mistral-small-latest', jsonMode: true },
+  { id: 'cerebras', name: 'Cerebras', kind: 'openai', baseUrl: 'https://api.cerebras.ai/v1', cost: 'free_limited', costNote: 'מסלול חינמי מהיר עם מגבלת בקשות ליום', needsKey: true, keyUrl: 'https://cloud.cerebras.ai/', keyHint: 'csk-…', keyPattern: /^csk-[0-9A-Za-z]{20,}$/, defaultModel: 'llama-3.3-70b' },
+  { id: 'github', name: 'GitHub Models', kind: 'openai', baseUrl: 'https://models.github.ai/inference', cost: 'free_limited', costNote: 'חינמי עם מגבלת בקשות. המפתח הוא Personal access token עם הרשאת models', needsKey: true, keyUrl: 'https://github.com/settings/personal-access-tokens', keyHint: 'github_pat_… או ghp_…', keyPattern: /^(github_pat_|ghp_)[0-9A-Za-z_]{20,}$/, defaultModel: 'openai/gpt-4o-mini' },
+  { id: 'sambanova', name: 'SambaNova', kind: 'openai', baseUrl: 'https://api.sambanova.ai/v1', cost: 'free_limited', costNote: 'מסלול חינמי עם מגבלת בקשות', needsKey: true, keyUrl: 'https://cloud.sambanova.ai/apis', keyHint: 'מפתח מ־SambaNova', defaultModel: 'Meta-Llama-3.3-70B-Instruct' },
+  { id: 'nvidia', name: 'NVIDIA NIM', kind: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', cost: 'free_limited', costNote: 'קרדיטים חינמיים לניסיון; כשנגמרים מקבלים שגיאה ולא חיוב', needsKey: true, keyUrl: 'https://build.nvidia.com/', keyHint: 'nvapi-…', keyPattern: /^nvapi-[0-9A-Za-z_-]{20,}$/, defaultModel: 'meta/llama-3.3-70b-instruct' },
+  { id: 'huggingface', name: 'Hugging Face', kind: 'openai', baseUrl: 'https://router.huggingface.co/v1', cost: 'free_limited', costNote: 'קרדיט חינמי קטן בכל חודש; כשנגמר מקבלים שגיאה ולא חיוב, כל עוד לא הוספת אמצעי תשלום', needsKey: true, keyUrl: 'https://huggingface.co/settings/tokens', keyHint: 'hf_…', keyPattern: /^hf_[0-9A-Za-z]{20,}$/, defaultModel: 'meta-llama/Llama-3.1-8B-Instruct' },
+  { id: 'cloudflare', name: 'Cloudflare Workers AI', kind: 'openai', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1', cost: 'free_limited', costNote: 'מכסה חינמית יומית. בכתובת צריך להחליף את ACCOUNT_ID במזהה החשבון שלך', needsKey: true, keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', keyHint: 'API token מ־Cloudflare', defaultModel: '@cf/meta/llama-3.1-8b-instruct' },
   { id: 'ollama', name: 'Ollama (מחשב בבית)', kind: 'openai', baseUrl: 'http://192.168.1.10:11434/v1', cost: 'local', costNote: 'חינמי, רץ על מחשב שלך באותה רשת Wi-Fi', needsKey: false, defaultModel: 'llama3.2' },
   { id: 'openai', name: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', cost: 'paid', costNote: 'בתשלום: כל בקשה מחויבת בחשבון שלך ב־OpenAI', needsKey: true, keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'sk-…', keyPattern: /^sk-[0-9A-Za-z_-]{20,}$/, defaultModel: 'gpt-4o-mini', jsonMode: true },
   { id: 'anthropic', name: 'Anthropic Claude', kind: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', cost: 'paid', costNote: 'בתשלום: כל בקשה מחויבת בחשבון שלך ב־Anthropic', needsKey: true, keyUrl: 'https://console.anthropic.com/settings/keys', keyHint: 'sk-ant-…', keyPattern: /^sk-ant-[0-9A-Za-z_-]{20,}$/, defaultModel: 'claude-haiku-5-5' },
+  { id: 'together', name: 'Together AI', kind: 'openai', baseUrl: 'https://api.together.xyz/v1', cost: 'paid', costNote: 'בתשלום: כל בקשה מחויבת בחשבון שלך ב־Together', needsKey: true, keyUrl: 'https://api.together.ai/settings/api-keys', keyHint: 'מפתח מ־Together', defaultModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo' },
+  { id: 'deepseek', name: 'DeepSeek', kind: 'openai', baseUrl: 'https://api.deepseek.com/v1', cost: 'paid', costNote: 'בתשלום: כל בקשה מחויבת בחשבון שלך ב־DeepSeek', needsKey: true, keyUrl: 'https://platform.deepseek.com/api_keys', keyHint: 'sk-…', defaultModel: 'deepseek-chat', jsonMode: true },
   { id: 'custom', name: 'שרת תואם OpenAI', kind: 'openai', baseUrl: 'https://', cost: 'paid', costNote: 'ספק אחר בתאימות OpenAI (LM Studio, Together, DeepSeek ועוד). העלות לפי הספק', needsKey: false, defaultModel: '' },
 ];
 export const providerInfo = (id: string) => PROVIDERS.find((p) => p.id === id);
 export const COST_LABEL: Record<Cost, string> = { free: 'חינמי', free_limited: 'חינמי עם מגבלה', paid: 'בתשלום', local: 'מקומי וחינמי' };
 
-export interface ProviderConfig { id: string; enabled: boolean; models: string[]; baseUrl?: string; key: string }
+export interface ProviderConfig { id: string; enabled: boolean; models: string[]; baseUrl?: string; key: string; paidBackup?: boolean }
 
 /** Checks a pasted key. Returns a Hebrew problem, or null when it looks right. */
 export function keyProblem(p: ProviderInfo, rawKey: string): string | null {
@@ -115,6 +123,19 @@ const parseArgs = (s: unknown): Record<string, unknown> => {
   try { const v = JSON.parse(String(s || '{}')); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
 };
 
+/** Tries the provider's models in order; moves on when one fails for a reason another model may not have. */
+async function eachModel(cfg: HttpCfg, run: (model: string) => Promise<GenerateResult>): Promise<GenerateResult> {
+  const models = cfg.models.filter(Boolean).length ? cfg.models.filter(Boolean) : [cfg.provider.defaultModel];
+  let last: unknown;
+  for (const m of models) {
+    try { return await run(m); } catch (e: any) {
+      last = e;
+      if (!(e instanceof AiError) || e.kind === 'cancelled' || e.kind === 'auth' || e.kind === 'no_key' || e.kind === 'network') throw e;
+    }
+  }
+  throw last;
+}
+
 /** OpenAI-compatible chat completions: OpenAI, Groq, OpenRouter, Mistral, Ollama, LM Studio and others. */
 export class OpenAICompatEngine implements AiEngine {
   constructor(private cfg: HttpCfg) {}
@@ -143,7 +164,10 @@ export class OpenAICompatEngine implements AiEngine {
     const p = this.cfg.provider;
     if (p.needsKey && !this.cfg.apiKey) throw new AiError('no_key', '', 0, 0, p.name);
     if (req.builtinTools?.length && !req.tools?.length) throw new AiError('unsupported', 'built-in web search', 0, 0, p.name);
-    const model = this.cfg.models[0] || p.defaultModel;
+    return eachModel(this.cfg, (model) => this.once(req, model));
+  }
+  private async once(req: GenerateRequest, model: string): Promise<GenerateResult> {
+    const p = this.cfg.provider;
     const t0 = Date.now();
     const body: any = { model, messages: this.toMessages(req), temperature: req.temperature ?? 0.4, max_tokens: req.maxOutputTokens ?? 4096 };
     if (req.tools?.length) body.tools = req.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters ?? { type: 'object', properties: {} } } }));
@@ -185,7 +209,10 @@ export class AnthropicEngine implements AiEngine {
     const p = this.cfg.provider;
     if (!this.cfg.apiKey) throw new AiError('no_key', '', 0, 0, p.name);
     if (req.builtinTools?.length && !req.tools?.length) throw new AiError('unsupported', 'built-in web search', 0, 0, p.name);
-    const model = this.cfg.models[0] || p.defaultModel;
+    return eachModel(this.cfg, (model) => this.once(req, model));
+  }
+  private async once(req: GenerateRequest, model: string): Promise<GenerateResult> {
+    const p = this.cfg.provider;
     const t0 = Date.now();
     const body: any = { model, max_tokens: req.maxOutputTokens ?? 4096, temperature: req.temperature ?? 0.4, messages: this.toMessages(req) };
     const sys = [req.system, req.json ? 'Answer with valid JSON only.' : ''].filter(Boolean).join('\n\n');
@@ -214,14 +241,16 @@ export function makeEngine(c: ProviderConfig, o: EngineOpts = {}): AiEngine {
   return p.kind === 'anthropic' ? new AnthropicEngine(cfg) : new OpenAICompatEngine(cfg);
 }
 
-const FALLBACK_KINDS: AiErrorKind[] = ['quota', 'overloaded', 'timeout', 'network', 'model_not_found', 'empty', 'payment', 'unsupported', 'no_key'];
+// Any failure moves on to the next model in the chain, so the app never stays stuck; only a cancel stops.
+const FALLBACK_KINDS: AiErrorKind[] = ['quota', 'overloaded', 'timeout', 'network', 'model_not_found', 'empty', 'payment', 'unsupported', 'no_key', 'auth', 'bad_request', 'blocked', 'unknown'];
 
-/** Primary provider first; on failure, only free or local backups the user turned on. Never a paid backup. */
+/** The failover chain: primary first, then every provider she turned on, in the order she set.
+ *  A paid provider is a backup only if she turned on "paid backup" for it herself; otherwise never. */
 export function orderProviders(list: ProviderConfig[], primaryId: string): ProviderConfig[] {
-  const on = list.filter((c) => c.enabled);
-  const primary = on.find((c) => c.id === primaryId) ?? on[0];
+  const usable = list.filter((c) => c.enabled && (!providerInfo(c.id)?.needsKey || !!c.key));
+  const primary = usable.find((c) => c.id === primaryId) ?? usable[0];
   if (!primary) return [];
-  const backups = on.filter((c) => c !== primary && providerInfo(c.id)?.cost !== 'paid');
+  const backups = usable.filter((c) => c !== primary && (providerInfo(c.id)?.cost !== 'paid' || c.paidBackup === true));
   return [primary, ...backups];
 }
 
@@ -293,7 +322,7 @@ export async function diagnoseNetwork(serviceUrl: string, fetchImpl: typeof fetc
     try { await fetchImpl(url, { method: 'GET', signal: ctrl.signal }); return true; } catch { return false; } finally { clearTimeout(t); }
   };
   const internet = await reach('https://www.google.com/generate_204') || await reach('https://www.cloudflare.com/cdn-cgi/trace');
-  if (!internet) return 'בדיקת רשת: אין גישה לאינטרנט בכלל מהאפליקציה. כדאי לבדוק Wi-Fi או נתונים, ושהאפליקציה לא חסומה בהגדרות הטלפון.';
+  if (!internet) return 'בדיקת רשת: האפליקציה לא מגיעה לאף אתר. אם Chrome כן עובד בטלפון, כנראה יש סינון אינטרנט (כמו נטפרי או רימון) או VPN שחוסם אפליקציות: צריך לבקש מספק הסינון לאשר את האפליקציה, או לוודא שתעודת הסינון מותקנת בטלפון. אם גם Chrome לא עובד, כדאי לבדוק Wi-Fi או נתונים.';
   let host = serviceUrl;
   try { host = new URL(serviceUrl).origin; } catch { /* keep */ }
   const service = await reach(host);

@@ -3,8 +3,9 @@ import { View, Linking } from 'react-native';
 import { Card, P, Button, Field, Badge, Row, Chip, LoadState } from './kit';
 import { C } from './theme';
 import { useData } from './useData';
-import { loadSettings, saveProvider, saveSettings } from '../core/services';
-import { PROVIDERS, COST_LABEL, providerInfo, testProvider, keyProblem, type ProviderConfig } from '../ai/providers';
+import { loadSettings, saveProvider, saveSettings, moveProvider } from '../core/services';
+import { DEFAULT_CLOUD_URL } from '../core/cloud';
+import { PROVIDERS, COST_LABEL, providerInfo, testProvider, keyProblem, orderProviders, type ProviderConfig } from '../ai/providers';
 import { sanitizeKey } from '../ai/gemini';
 import * as repo from '../db/repo';
 
@@ -23,7 +24,8 @@ export function ModelManager() {
   const usable = (c: ProviderConfig) => c.enabled && (!providerInfo(c.id)?.needsKey || !!c.key);
   return (
     <Card title="מנהל מודלים" right={<Badge text={primary && usable(primary) ? `ראשי: ${providerInfo(primary.id)?.name}` : 'אין מודל פעיל'} tone={primary && usable(primary) ? 'good' : 'bad'} />}>
-      <P dim>בוחרים ספק, מדביקים מפתח ולוחצים "בדיקה". ספקים חינמיים קודם. ספק בתשלום פועל רק אם הפעלת אותו בעצמך, ואם ספק חינמי נכשל לא עוברים לספק בתשלום.</P>
+      <P dim>בוחרים ספק, מדביקים מפתח ולוחצים "בדיקה". כשמודל נכשל, מכל סיבה, האפליקציה עוברת לבד למודל הבא ולספק הבא לפי הסדר כאן. ספק בתשלום נכנס לסדר רק אם הפעלת אותו בעצמך.</P>
+      <ChainView s={s} reload={reload} />
       {PROVIDERS.map((p) => {
         const c = s.providers.find((x) => x.id === p.id);
         const on = !!c && usable(c);
@@ -51,6 +53,32 @@ export function ModelManager() {
   );
 }
 
+/** The failover order she can see and change. */
+function ChainView({ s, reload }: { s: Awaited<ReturnType<typeof loadSettings>>; reload: () => void }) {
+  const chain = orderProviders(s.providers, s.primary);
+  const [help, setHelp] = useState(false);
+  const hosts = Array.from(new Set([...chain.map((c) => { try { return new URL(c.baseUrl || providerInfo(c.id)!.baseUrl).host; } catch { return ''; } }), (() => { try { return new URL(DEFAULT_CLOUD_URL).host; } catch { return ''; } })()].filter((h) => h && !/^(192\.168|10\.|127\.)/.test(h))));
+  return (
+    <View style={{ gap: 6, borderTopWidth: 1, borderColor: C.border, paddingTop: 8 }}>
+      <P style={{ fontWeight: '700' }}>סדר הגיבוי ({chain.length} ספקים, {chain.reduce((n, c) => n + Math.max(1, c.models.filter(Boolean).length), 0)} מודלים)</P>
+      {chain.length === 0 ? <P dim>עוד אין ספק פעיל. מחברים אחד למטה, ואפשר לחבר כמה שרוצים.</P> : chain.map((c, i) => (
+        <Row key={c.id} style={{ justifyContent: 'space-between' }}>
+          <P style={{ flex: 1 }}>{i + 1}. {providerInfo(c.id)?.name}{i === 0 ? ' (ראשי)' : ''} · {(c.models.filter(Boolean).length ? c.models.filter(Boolean) : [providerInfo(c.id)!.defaultModel]).join(', ')}</P>
+          <Button small kind="ghost" title="▲" disabled={i === 0} onPress={async () => { if (i === 1) await saveSettings({ primary: c.id }); else await moveProvider(c.id, -1); reload(); }} />
+          <Button small kind="ghost" title="▼" disabled={i === chain.length - 1} onPress={async () => { if (i === 0) await saveSettings({ primary: chain[1].id }); else await moveProvider(c.id, 1); reload(); }} />
+        </Row>
+      ))}
+      <Button small kind="quiet" title={help ? 'סגירת ההסבר על סינון' : 'יש סינון אינטרנט (נטפרי, רימון)?'} onPress={() => setHelp(!help)} />
+      {help ? <View style={{ gap: 4 }}>
+        <P dim>סינון אינטרנט יכול לחסום את האפליקציה גם כש־Chrome עובד. שני דברים עוזרים:</P>
+        <P dim>1. אם ספק הסינון נתן תעודת אבטחה להתקנה בטלפון, לוודא שהיא מותקנת (הגדרות הטלפון › אבטחה › הצפנה ופרטי כניסה). האפליקציה סומכת על תעודה כזאת.</P>
+        <P dim>2. לבקש מספק הסינון לפתוח את הכתובות האלה (אפשר להעתיק):</P>
+        <P selectable>{hosts.join('\n') || 'generativelanguage.googleapis.com'}</P>
+      </View> : null}
+    </View>
+  );
+}
+
 function ProviderEditor({ id, cfg, isPrimary, onSaved }: { id: string; cfg?: ProviderConfig; isPrimary: boolean; onSaved: () => void }) {
   const p = providerInfo(id)!;
   const [key, setKey] = useState('');
@@ -61,7 +89,7 @@ function ProviderEditor({ id, cfg, isPrimary, onSaved }: { id: string; cfg?: Pro
   const [models, setModels] = useState<string[]>([]);
   useEffect(() => { setRes(null); }, [id]);
   const hasKey = !!cfg?.key;
-  const current = (): ProviderConfig => ({ id, enabled: true, models: model.split(',').map((m) => m.trim()).filter(Boolean), baseUrl: p.id === 'ollama' || p.id === 'custom' ? base : undefined, key: key ? key : cfg?.key ?? '' });
+  const current = (): ProviderConfig => ({ id, enabled: true, models: model.split(',').map((m) => m.trim()).filter(Boolean), baseUrl: p.id === 'ollama' || p.id === 'custom' || p.id === 'cloudflare' ? base : undefined, key: key ? key : cfg?.key ?? '' });
   const test = async () => {
     setBusy(true); setRes(null);
     try {
@@ -89,9 +117,9 @@ function ProviderEditor({ id, cfg, isPrimary, onSaved }: { id: string; cfg?: Pro
       {p.keyUrl ? <Button small kind="ghost" title="ליצירת מפתח אצל הספק" onPress={() => Linking.openURL(p.keyUrl!)} /> : null}
       {p.needsKey || p.id === 'custom' ? <Field label="מפתח API" value={key} onChangeText={setKey} placeholder={hasKey ? '•••••••• (שמור)' : p.keyHint ?? ''} secureTextEntry autoCapitalize="none" autoCorrect={false} /> : null}
       {cleaned && cleaned.length !== key.length ? <P dim>הוסרו מהמפתח רווחים או סימני כיוון נסתרים שנוספו בהדבקה.</P> : null}
-      {p.id === 'ollama' || p.id === 'custom' ? <Field label="כתובת השרת" value={base} onChangeText={setBase} autoCapitalize="none" autoCorrect={false} placeholder="http://192.168.1.10:11434/v1" /> : null}
+      {p.id === 'ollama' || p.id === 'custom' || p.id === 'cloudflare' ? <Field label="כתובת השרת" value={base} onChangeText={setBase} autoCapitalize="none" autoCorrect={false} placeholder="http://192.168.1.10:11434/v1" /> : null}
       <Field label="מודל (אפשר כמה, מופרדים בפסיק, לפי סדר ניסיון)" value={model} onChangeText={setModel} autoCapitalize="none" autoCorrect={false} />
-      {models.length ? <Row>{models.slice(0, 12).map((m) => <Chip key={m} text={m} active={model.split(',').map((x) => x.trim()).includes(m)} onPress={() => setModel(m)} />)}</Row> : null}
+      {models.length ? <Row>{models.slice(0, 12).map((m) => <Chip key={m} text={m} active={model.split(',').map((x) => x.trim()).includes(m)} onPress={() => { const cur = model.split(',').map((x) => x.trim()).filter(Boolean); setModel((cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m]).join(', ')); }} />)}</Row> : null}
       <Row>
         <Button small title="בדיקה" busy={busy} disabled={p.needsKey && !key && !hasKey} onPress={test} />
         <Button small kind="quiet" title={cfg?.enabled ? 'שמירה' : 'שמירה והפעלה'} disabled={busy || (p.needsKey && !key && !hasKey)} onPress={() => save(true)} />
@@ -102,6 +130,11 @@ function ProviderEditor({ id, cfg, isPrimary, onSaved }: { id: string; cfg?: Pro
         }} /> : null}
         {hasKey ? <Button small kind="ghost" title="מחיקת המפתח" disabled={busy} onPress={async () => { await saveProvider(id, { key: '', enabled: false }); setRes({ ok: true, text: 'המפתח נמחק מהטלפון.' }); onSaved(); }} /> : null}
       </Row>
+      {models.length ? <P dim>לחיצה על מודל מוסיפה אותו לרשימה או מוציאה ממנה. כל המודלים ברשימה נוסו לפי הסדר.</P> : null}
+      {p.cost === 'paid' && cfg?.enabled && !isPrimary ? <Row><Chip text={cfg.paidBackup ? '✓ משמש גם כגיבוי (בתשלום)' : 'לא משמש כגיבוי'} active={!!cfg.paidBackup} onPress={async () => {
+        if (!cfg.paidBackup && !(await confirmAsk(`להשתמש ב־${p.name} כגיבוי?`, `${p.costNote}. כשכל הספקים שלפניו נכשלים, הבקשה תעבור אליו ותחויב בחשבון שלך שם.`, 'לאשר גיבוי בתשלום'))) return;
+        await saveProvider(id, { paidBackup: !cfg.paidBackup }); onSaved();
+      }} /></Row> : null}
       {res ? <P selectable style={{ color: res.ok ? C.success : C.danger }}>{res.text}</P> : null}
     </View>
   );

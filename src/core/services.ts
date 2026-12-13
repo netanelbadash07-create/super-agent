@@ -85,7 +85,7 @@ export async function loadSettings(): Promise<AppSettings> {
   for (const x of stored) {
     if (!providerInfo(x.id)) continue;
     const key = x.id === 'gemini' ? gemKey : sanitizeKey((await getSecret(keyName(x.id))) ?? '');
-    providers.push({ id: x.id, enabled: !!x.enabled, models: x.id === 'gemini' && models.length ? models : (x.models ?? []), baseUrl: x.baseUrl, key });
+    providers.push({ id: x.id, enabled: !!x.enabled, models: x.id === 'gemini' && models.length ? models : (x.models ?? []), baseUrl: x.baseUrl, key, paidBackup: !!x.paidBackup });
   }
   settingsCache = {
     apiKey: gemKey,
@@ -116,7 +116,7 @@ export async function saveSettings(patch: Partial<AppSettings>) {
 }
 
 /** Saves one provider of the model manager. The key goes to secure storage, never to the database. */
-export async function saveProvider(id: string, patch: { key?: string; enabled?: boolean; models?: string[]; baseUrl?: string }) {
+export async function saveProvider(id: string, patch: { key?: string; enabled?: boolean; models?: string[]; baseUrl?: string; paidBackup?: boolean }) {
   const d = await initServices();
   if (!providerInfo(id)) throw new Error('ספק לא מוכר');
   const s = settingsCache ?? (await loadSettings());
@@ -126,10 +126,33 @@ export async function saveProvider(id: string, patch: { key?: string; enabled?: 
   if (patch.enabled !== undefined) cur.enabled = patch.enabled;
   if (patch.models) { cur.models = patch.models.map((m) => m.trim()).filter(Boolean); if (id === 'gemini') await repo.setSetting(d, 'models', cur.models.join(',')); }
   if (patch.baseUrl !== undefined) cur.baseUrl = patch.baseUrl.trim();
+  if (patch.paidBackup !== undefined) cur.paidBackup = patch.paidBackup;
   if (patch.key !== undefined) await setSecret(keyName(id), sanitizeKey(patch.key));
   await repo.setSetting(d, 'ai_providers', JSON.stringify(list));
   await loadSettings();
   emitChange();
+}
+
+/** Moves a provider up or down in the failover order (the order backups are tried in). */
+export async function moveProvider(id: string, dir: -1 | 1) {
+  const d = await initServices();
+  const s = settingsCache ?? (await loadSettings());
+  const list = s.providers.map(({ key: _k, ...rest }) => rest);
+  const i = list.findIndex((x) => x.id === id);
+  let j = i + dir;
+  while (j >= 0 && j < list.length && !list[j].enabled) j += dir; // skip providers that are off
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  await repo.setSetting(d, 'ai_providers', JSON.stringify(list));
+  await loadSettings();
+  emitChange();
+}
+
+/** The failover chain in order: primary first, then every provider she turned on (paid ones only if she allowed it). */
+export function aiChain(purpose: 'chat' | 'studio' = 'chat') {
+  const s = settingsCache;
+  const primary = purpose === 'studio' && s?.studioProvider ? s.studioProvider : s?.primary ?? 'gemini';
+  return orderProviders(s?.providers ?? [], primary);
 }
 
 /** The chat engine: the primary provider, then free or local backups only. */

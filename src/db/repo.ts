@@ -283,6 +283,11 @@ export async function deleteDocument(db: Db, id: number) { await db.run('DELETE 
 export async function recordAiCall(db: Db, model: string, ok: boolean, latency: number, errorKind: string | null, provider = 'gemini') {
   await db.run('INSERT INTO ai_calls (model, ok, latency_ms, error_kind, created_at, provider) VALUES (?, ?, ?, ?, ?, ?)', [model, ok ? 1 : 0, Math.round(latency), errorKind, now(), provider]);
 }
+/** Which models answered during a time window (one agent run), and how many attempts failed and moved on. */
+export async function aiCallsBetween(db: Db, from: string, to: string) {
+  const rows = await db.all<{ provider: string; model: string; ok: number }>('SELECT provider, model, ok FROM ai_calls WHERE created_at >= ? AND created_at <= ? ORDER BY id', [from, to]);
+  return { answered: Array.from(new Set(rows.filter((r) => r.ok).map((r) => `${r.provider}|${r.model.replace(/^[a-z]+:/, '')}`))), failed: rows.filter((r) => !r.ok).length };
+}
 /** Today's requests per provider, with the last error, for the model manager. */
 export async function aiUsageByProvider(db: Db) {
   const since = new Date(); since.setHours(0, 0, 0, 0);

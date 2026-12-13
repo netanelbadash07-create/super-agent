@@ -45,3 +45,12 @@ test('model manager usage is counted per provider with the last error', async ()
   expect(u.gemini).toMatchObject({ total: 2, ok: 1, lastError: 'quota', avgLatency: 1200 });
   expect(u.groq).toMatchObject({ total: 1, ok: 1, lastError: null });
 });
+
+test('a run shows which models answered and how many attempts moved on', async () => {
+  const db = await testDb();
+  const from = new Date(Date.now() - 1000).toISOString();
+  await repo.recordAiCall(db, 'gemini-flash-latest', false, 100, 'quota', 'gemini');
+  await repo.recordAiCall(db, 'groq:llama-3.3-70b-versatile', true, 900, null, 'groq');
+  const r = await repo.aiCallsBetween(db, from, new Date(Date.now() + 1000).toISOString());
+  expect(r).toEqual({ answered: ['groq|llama-3.3-70b-versatile'], failed: 1 });
+});

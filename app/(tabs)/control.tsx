@@ -278,8 +278,24 @@ function Connections() {
   </>;
 }
 
+const LOG_KINDS: [string, string][] = [['agent', 'סוכן'], ['approval', 'אישורים'], ['builder', 'סטודיו'], ['job', 'עבודות רקע'], ['night', 'עבודת לילה'], ['cloud', 'ענן'], ['automation', 'אוטומציות'], ['docs', 'קבצים'], ['backup', 'גיבוי'], ['stop', 'עצירה'], ['privacy', 'פרטיות']];
+const LOG_RANGE: [string, string, number][] = [['all', 'הכול', 0], ['today', 'היום', 1], ['week', '7 ימים', 7], ['month', '30 יום', 30]];
+
+/** Section 9: the activity log, filtered by kind and date, with a text search. */
 function Log() {
-  const [list, reload_list, err_list] = useData((db) => repo.listActivity(db, 100), [], 3000);
+  const [kind, setKind] = useState<string | null>(null);
+  const [range, setRange] = useState('all');
+  const [q, setQ] = useState('');
+  const [list, reload_list, err_list] = useData((db) => repo.listActivity(db, 500), [], 3000);
   if (!list) return <LoadState error={err_list} onRetry={reload_list} />;
-  return list.length === 0 ? <Empty text="אין פעילות." /> : <Card>{list.map((a) => <Text key={a.id} style={{ color: C.textDim, fontSize: 13, lineHeight: 20 }}>{new Date(a.created_at).toLocaleString('he-IL')} · {a.text}</Text>)}</Card>;
+  const days = LOG_RANGE.find((r) => r[0] === range)![2];
+  const since = days ? (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (days - 1)); return d.toISOString(); })() : '';
+  const shown = list.filter((a) => (!kind || a.kind === kind) && (!since || a.created_at >= since) && (!q.trim() || a.text.includes(q.trim())));
+  return <Card>
+    <Row style={{ flexWrap: 'wrap' }}><Chip text="כל הסוגים" active={!kind} onPress={() => setKind(null)} />{LOG_KINDS.map(([k, l]) => <Chip key={k} text={l} active={kind === k} onPress={() => setKind(k)} />)}</Row>
+    <Row style={{ flexWrap: 'wrap' }}>{LOG_RANGE.map(([k, l]) => <Chip key={k} text={l} active={range === k} onPress={() => setRange(k)} />)}</Row>
+    <Field value={q} onChangeText={setQ} placeholder="חיפוש ביומן" accessibilityLabel="חיפוש ביומן" />
+    <P dim>{shown.length} רשומות</P>
+    {shown.length === 0 ? <Empty text="אין פעילות שמתאימה לסינון." /> : shown.slice(0, 200).map((a) => <Text key={a.id} style={{ color: C.textDim, fontSize: 13, lineHeight: 20 }}>{new Date(a.created_at).toLocaleString('he-IL')} · {a.text}</Text>)}
+  </Card>;
 }

@@ -8,6 +8,7 @@ import { initServices, device } from '../core/services';
 import { emitChange } from '../core/bus';
 import { exportDocument, EXPORT_MIME, type ExportKind } from '../core/exportDoc';
 import { confirmAsk } from './confirm';
+import { pickFileForImport } from '../core/importDoc';
 
 const KINDS: [ExportKind, string][] = [['pdf', 'PDF'], ['docx', 'Word'], ['xlsx', 'Excel'], ['pptx', 'PowerPoint']];
 
@@ -36,9 +37,24 @@ export function DocsPanel() {
     finally { setBusy(null); }
   };
 
+  const importFile = async () => {
+    setBusy('import'); setMsg(null);
+    try {
+      const f = await pickFileForImport();
+      if (!f) return;
+      const db = await initServices();
+      const doc = await repo.createDocument(db, f.title, f.format, f.content, folder === 'all' ? null : folder);
+      await repo.logActivity(db, 'docs', `יובא קובץ למרכז הקבצים: ${f.title}`);
+      setMsg({ ok: true, text: `"${doc.title}" נוסף למרכז הקבצים.` });
+      emitChange();
+    } catch (e: any) { setMsg({ ok: false, text: `הייבוא נכשל: ${e?.message ?? e}` }); }
+    finally { setBusy(null); }
+  };
+
   if (!docs) return <LoadState error={err_docs} onRetry={reload_docs} />;
   return <>
     <P dim>כל המסמכים, הצעות המחיר, הדוחות והמצגות שהסוכן יצר. כל שינוי נשמר כגרסה חדשה, ואפשר לחזור לגרסה קודמת.</P>
+    <Button small kind="quiet" title="ייבוא קובץ מהטלפון (Word, טקסט, CSV)" busy={busy === 'import'} onPress={importFile} />
     <Field label="חיפוש במסמכים" value={q} onChangeText={setQ} placeholder="מילה מהכותרת או מהתוכן" />
     {projects?.length ? <Row>
       <Chip text="כל התיקיות" active={folder === 'all'} onPress={() => setFolder('all')} />
