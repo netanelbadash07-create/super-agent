@@ -116,16 +116,22 @@ export async function makeXlsx(sheetName: string, rows: (string | number)[][]): 
 }
 
 // ---------------- PPTX ----------------
-export interface Slide { title: string; bullets: string[] }
+export interface Slide { title: string; bullets: string[]; imageRef?: number }
+/** A picture to put on a slide: base64 bytes and the file type. */
+export interface SlideImage { b64: string; ext: 'png' | 'jpeg' | 'gif' }
 
-/** "---" separates slides; the first heading is the slide title, list items and lines are bullets. */
+const IMG_REF = /!\[[^\]]*\]\(doc:(\d+)\)/;
+/** "---" separates slides; the first heading is the slide title, list items and lines are bullets.
+ *  A line ![תיאור](doc:12) puts picture #12 from the file center on that slide. */
 export function slidesFromMarkdown(md: string): Slide[] {
-  return md.replace(/\r/g, '').split(/\n-{3,}\n/).map((chunk) => {
+  return md.replace(/\r/g, '').split(/\n-{3,}\n/).map((raw) => {
+    const ref = raw.match(IMG_REF);
+    const chunk = raw.split('\n').filter((l) => !IMG_REF.test(l)).join('\n');
     const blocks = parseMarkdown(chunk);
     const h = blocks.find((b) => b.t === 'h') as { text: string } | undefined;
     const bullets = blocks.filter((b) => b !== h).flatMap((b) => (b.t === 'table' ? b.rows.map((r) => r.join(' · ')) : b.t === 'h' ? [b.text] : [b.text]));
-    return { title: h?.text ?? bullets.shift() ?? '', bullets: bullets.slice(0, 10) };
-  }).filter((s) => s.title || s.bullets.length);
+    return { title: h?.text ?? bullets.shift() ?? '', bullets: bullets.slice(0, 10), ...(ref ? { imageRef: Number(ref[1]) } : {}) };
+  }).filter((s) => s.title || s.bullets.length || s.imageRef);
 }
 
 const A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
@@ -137,11 +143,46 @@ function textBox(id: number, name: string, x: number, y: number, w: number, h: n
   return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" rtlCol="1"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`;
 }
 
-export async function makePptx(title: string, slides: Slide[]): Promise<string> {
+function rect(id: number, x: number, y: number, w: number, h: number, color: string) {
+  return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Accent"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`;
+}
+function picture(id: number, rId: string, x: number, y: number, w: number, h: number) {
+  return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Picture"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rId}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+}
+
+/** Width and height from a PNG, GIF or JPEG header, so a picture keeps its shape on the slide. */
+export function imageSize(b64: string): { w: number; h: number } | null {
+  try {
+    const bin = atob(b64.slice(0, 200_000));
+    const at = (i: number) => bin.charCodeAt(i);
+    if (bin.startsWith('\x89PNG')) return { w: (at(16) << 24 | at(17) << 16 | at(18) << 8 | at(19)) >>> 0, h: (at(20) << 24 | at(21) << 16 | at(22) << 8 | at(23)) >>> 0 };
+    if (bin.startsWith('GIF8')) return { w: at(6) | at(7) << 8, h: at(8) | at(9) << 8 };
+    if (at(0) === 0xff && at(1) === 0xd8) {
+      let i = 2;
+      while (i + 9 < bin.length) {
+        if (at(i) !== 0xff) { i++; continue; }
+        const m = at(i + 1), len = at(i + 2) << 8 | at(i + 3);
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: at(i + 7) << 8 | at(i + 8), h: at(i + 5) << 8 | at(i + 6) };
+        i += 2 + len;
+      }
+    }
+  } catch { /* not an image we can read */ }
+  return null;
+}
+
+/** Fit a w×h picture inside a box, centred, keeping its shape. */
+export function fitBox(size: { w: number; h: number } | null, x: number, y: number, bw: number, bh: number) {
+  if (!size || !size.w || !size.h) return { x, y, w: bw, h: bh };
+  const k = Math.min(bw / size.w, bh / size.h);
+  const w = Math.round(size.w * k), h = Math.round(size.h * k);
+  return { x: x + Math.round((bw - w) / 2), y: y + Math.round((bh - h) / 2), w, h };
+}
+
+export async function makePptx(title: string, slides: Slide[], images: Record<number, SlideImage> = {}): Promise<string> {
   const all: Slide[] = [{ title, bullets: [] }, ...slides];
   const zip = new JSZip();
   const slideCT = all.map((_, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join('');
-  zip.file('[Content_Types].xml', `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>${slideCT}</Types>`);
+  zip.file('[Content_Types].xml', `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>${slideCT}</Types>`);
   zip.file('_rels/.rels', `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/></Relationships>`);
   zip.file('ppt/presentation.xml', `${XML}<p:presentation ${A} rtl="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${all.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 3}"/>`).join('')}</p:sldIdLst><p:sldSz cx="${EMU_W}" cy="${EMU_H}"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`);
   zip.file('ppt/_rels/presentation.xml.rels', `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>${all.map((_, i) => `<Relationship Id="rId${i + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${i + 1}.xml"/>`).join('')}</Relationships>`);
@@ -154,11 +195,20 @@ export async function makePptx(title: string, slides: Slide[]): Promise<string> 
   zip.file('ppt/theme/theme1.xml', `${XML}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="SUPER AGENT"><a:themeElements><a:clrScheme name="SA">${clr('dk1', '000000')}${clr('lt1', 'FFFFFF')}${clr('dk2', '06150F')}${clr('lt2', 'E8F5EE')}${clr('accent1', '39E6A0')}${clr('accent2', '2B8C67')}${clr('accent3', 'F5B841')}${clr('accent4', '4FA3F7')}${clr('accent5', 'E5534B')}${clr('accent6', '9AA5A0')}${clr('hlink', '39E6A0')}${clr('folHlink', '2B8C67')}</a:clrScheme><a:fontScheme name="SA"><a:majorFont><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface="Arial"/></a:majorFont><a:minorFont><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface="Arial"/></a:minorFont></a:fontScheme><a:fmtScheme name="SA"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`);
   all.forEach((s, i) => {
     const first = i === 0;
+    const img = s.imageRef != null ? images[s.imageRef] : undefined;
+    const W = EMU_W - 1200000;
+    // Right-to-left: text on the right, the picture (when there is one) on the left half.
+    const textX = img ? EMU_W / 2 + 150000 : 600000, textW = img ? EMU_W / 2 - 750000 : W;
     const shapes = first
-      ? textBox(2, 'Title', 600000, 2200000, EMU_W - 1200000, 1400000, aPara(s.title, 4400, true, '39E6A0', false)) + textBox(3, 'Subtitle', 600000, 3700000, EMU_W - 1200000, 800000, aPara(`נוצר ב־SUPER AGENT · ${new Date().toLocaleDateString('he-IL')}`, 2000, false, 'B8C7BF', false))
-      : textBox(2, 'Title', 600000, 400000, EMU_W - 1200000, 1000000, aPara(s.title, 3200, true, '39E6A0', false)) + textBox(3, 'Body', 600000, 1500000, EMU_W - 1200000, EMU_H - 2000000, (s.bullets.length ? s.bullets : ['']).map((b) => aPara(b, s.bullets.length > 6 ? 1800 : 2200, false, 'F2F7F4', true)).join(''));
+      ? rect(4, 0, 0, EMU_W, 120000, '39E6A0') + textBox(2, 'Title', 600000, 2200000, W, 1400000, aPara(s.title, 4400, true, '39E6A0', false)) + textBox(3, 'Subtitle', 600000, 3700000, W, 800000, aPara(`נוצר ב־SUPER AGENT · ${new Date().toLocaleDateString('he-IL')}`, 2000, false, 'B8C7BF', false))
+      : textBox(2, 'Title', textX, 400000, textW, 1000000, aPara(s.title, 3200, true, '39E6A0', false))
+        + rect(4, textX + textW - 1400000, 1380000, 1400000, 50000, '39E6A0')
+        + textBox(3, 'Body', textX, 1550000, textW, EMU_H - 2200000, (s.bullets.length ? s.bullets : ['']).map((b) => aPara(b, s.bullets.length > 6 || img ? 1800 : 2200, false, 'F2F7F4', true)).join(''))
+        + (img ? (() => { const b = fitBox(imageSize(img.b64), 600000, 900000, EMU_W / 2 - 900000, EMU_H - 1800000); return picture(5, 'rId2', b.x, b.y, b.w, b.h); })() : '')
+        + textBox(6, 'Number', EMU_W - 1600000, EMU_H - 600000, 1000000, 400000, aPara(String(i), 1200, false, '7F8F87', false));
     zip.file(`ppt/slides/slide${i + 1}.xml`, `${XML}<p:sld ${A}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`);
-    zip.file(`ppt/slides/_rels/slide${i + 1}.xml.rels`, `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>`);
+    if (img) zip.file(`ppt/media/image${i + 1}.${img.ext}`, img.b64, { base64: true });
+    zip.file(`ppt/slides/_rels/slide${i + 1}.xml.rels`, `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>${img ? `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${i + 1}.${img.ext}"/>` : ''}</Relationships>`);
   });
   return zip.generateAsync({ type: 'base64', compression: 'DEFLATE' });
 }

@@ -64,7 +64,7 @@ export async function updateTask(db: Db, id: number, patch: TaskPatch, note?: st
   if (!t) return null;
   if (patch.status === 'doing' || patch.status === 'done') {
     const blockers = await openDependencies(db, t);
-    if (blockers.length && patch.status === 'done') throw new Error(`המשימה תלויה במשימות פתוחות: ${blockers.join(', ')}`);
+    if (blockers.length) throw new Error(`${patch.status === 'done' ? 'אי אפשר לסמן כהושלמה' : 'אי אפשר להתחיל'}: המשימה תלויה במשימות שעוד פתוחות (${blockers.map((b) => `#${b}`).join(', ')}).`);
   }
   if (patch.status === 'failed' && !(note ?? '').trim() && !(patch.actual_result ?? t.actual_result).trim())
     throw new Error('כדי לסמן משימה כנכשלה צריך לכתוב מה קרה (תוצאה בפועל או סיבה).');
@@ -106,6 +106,46 @@ export async function stuckTasks(db: Db, days = 2): Promise<(Task & { reason: st
   }
   return out;
 }
+// ---------- task manager (section 18) ----------
+const ROLE_HINTS: [string, RegExp][] = [
+  ['security', /אבטח|הרשא|סיסמ|פרטיות|security|auth/i],
+  ['qa', /בדיק|באג|שגיא|תקל|QA|test|bug/i],
+  ['designer', /עיצוב|מסך|ממשק|לוגו|צבע|UX|UI|design/i],
+  ['architect', /מסד נתונים|ארכיטקט|שרת|API|תשתית|database/i],
+  ['developer', /קוד|פיתוח|לבנות|אפליקצי|פיצ׳ר|feature|code/i],
+  ['researcher', /מחקר|לבדוק מה|להשוות|מידע על|research/i],
+  ['business', /מחיר|תמחור|לקוח|הכנס|הוצא|עסק|חשבונית/i],
+  ['content', /פוסט|שיווק|כתיב|מאמר|תוכן|מסמך|מצגת/i],
+  ['automation', /אוטומצי|תזכורת|כל יום|כל שבוע|לתזמן/i],
+  ['planner', /תוכנית|לתכנן|שלבים|plan/i],
+];
+/** The specialist role that fits a task's words best, or the project manager when nothing stands out. */
+export function suggestRole(text: string): string {
+  return ROLE_HINTS.find(([, re]) => re.test(text))?.[0] ?? 'pm';
+}
+
+export interface TaskQueue {
+  ready: Task[];
+  waiting: (Task & { blockers: number[] })[];
+  unassigned: (Task & { suggested: string })[];
+  stuck: (Task & { reason: string })[];
+}
+/** What to work on next: open tasks whose dependencies are done, by priority, then due date, then age. */
+export async function taskQueue(db: Db, projectId?: number): Promise<TaskQueue> {
+  const all = await db.all<Task>("SELECT * FROM tasks WHERE status IN ('todo','doing','paused','blocked')" + (projectId != null ? ' AND project_id = ?' : ''), projectId != null ? [projectId] : []);
+  const ready: Task[] = []; const waiting: TaskQueue['waiting'] = [];
+  for (const t of all) {
+    const b = await openDependencies(db, t);
+    if (b.length) waiting.push({ ...t, blockers: b });
+    else if (t.status !== 'paused') ready.push(t);
+  }
+  const key = (t: Task) => [t.status === 'doing' ? 0 : 1, t.priority, t.due ? t.due.slice(0, 10) : '9999', t.created_at].join('|');
+  ready.sort((a, b) => key(a).localeCompare(key(b)));
+  const unassigned = ready.filter((t) => !t.assignee).map((t) => ({ ...t, suggested: suggestRole(`${t.title} ${t.details}`) }));
+  const stuck = (await stuckTasks(db)).filter((t) => projectId == null || t.project_id === projectId);
+  return { ready, waiting, unassigned, stuck };
+}
+
 export async function projectReport(db: Db, projectId: number) {
   const tasks = await listTasks(db, { project_id: projectId });
   const counted = tasks.filter((t) => t.status !== 'cancelled');
@@ -296,9 +336,14 @@ export async function updateDocument(db: Db, id: number, content: string): Promi
 export const listDocumentVersions = (db: Db, id: number) =>
   db.all<{ version: number; created_at: string; content: string }>('SELECT version, created_at, content FROM document_versions WHERE document_id = ? ORDER BY version DESC', [id]);
 export const searchDocuments = (db: Db, q: string) =>
-  db.all<DocumentRow>("SELECT id, title, format, substr(content,1,200) AS content, created_at, project_id, version FROM documents WHERE title LIKE ? OR content LIKE ? ORDER BY id DESC LIMIT 50", [`%${q}%`, `%${q}%`]);
+  db.all<DocumentRow>("SELECT id, title, format, substr(content,1,200) AS content, created_at, project_id, version FROM documents WHERE title LIKE ? OR (format != 'image' AND content LIKE ?) ORDER BY id DESC LIMIT 50", [`%${q}%`, `%${q}%`]);
 export async function setDocumentProject(db: Db, id: number, project_id: number | null) { await db.run('UPDATE documents SET project_id = ? WHERE id = ?', [project_id, id]); }
 export const getDocument = (db: Db, id: number) => db.get<DocumentRow>('SELECT * FROM documents WHERE id = ?', [id]);
+/** The picture stored as document #id, or null when it isn't a picture. */
+export async function imageDataUrl(db: Db, id: number): Promise<string | null> {
+  const d = await db.get<{ format: string; content: string }>('SELECT format, content FROM documents WHERE id = ?', [id]);
+  return d && d.format === 'image' ? d.content : null;
+}
 export const listDocuments = (db: Db) => db.all<DocumentRow>('SELECT id, title, format, substr(content,1,200) AS content, created_at, project_id, version FROM documents ORDER BY id DESC');
 export async function deleteDocument(db: Db, id: number) { await db.run('DELETE FROM document_versions WHERE document_id = ?', [id]); return (await db.run('DELETE FROM documents WHERE id = ?', [id])).changes; }
 

@@ -63,6 +63,23 @@ jobs:
           sha256sum out/*.apk | tee out/SHA256.txt
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           "${BT}apksigner" verify --print-certs "out/SUPER-AGENT-${{ inputs.version }}.apk" | grep -i "SHA-256" | head -1 || true
+      - name: Check the APK holds phone control (no link for an APK that lacks it)
+        run: |
+          set -e
+          APK="out/SUPER-AGENT-${{ inputs.version }}.apk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "${BT}aapt2" dump xmltree --file AndroidManifest.xml "$APK" > manifest.txt
+          for k in PhoneControlService PhoneNotificationService PACKAGE_USAGE_STATS networkSecurityConfig; do
+            grep -q "$k" manifest.txt || { echo "::error::missing in manifest: $k"; exit 1; }
+          done
+          python3 - "$APK" <<'PY'
+          import sys, zipfile
+          z = zipfile.ZipFile(sys.argv[1])
+          dex = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
+          for k in [b"expo/modules/phonecontrol/PhoneControlModule", b"expo/modules/phonecontrol/PhoneNotificationService", b"expo/modules/backgroundtask"]:
+              if k not in dex: sys.exit("missing class: " + k.decode())
+          print("phone control, notifications and background task are in the APK")
+          PY
       - name: Direct download link (Supabase Storage, no sign-in needed)
         run: |
           set -e

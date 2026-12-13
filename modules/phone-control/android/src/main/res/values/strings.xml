@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="phone_control_label">SUPER AGENT: שליטה בטלפון</string>
+  <string name="phone_control_description">מאפשר ל־SUPER AGENT לקרוא את המסך, ללחוץ ולהקליד באפליקציות אחרות כשאת מבקשת ממנו. כל פעולה שמשנה משהו מחכה לאישור שלך באפליקציה. שדות סיסמה לא נקראים ולא ממולאים. אפשר לכבות את זה כאן בכל רגע.</string>
+  <string name="notification_access_label">SUPER AGENT: סיכום התראות</string>
+</resources>

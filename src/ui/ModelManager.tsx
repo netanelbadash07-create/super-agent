@@ -1,3 +1,4 @@
+import { IMAGE_HOST } from '../core/images';
 import React, { useEffect, useState } from 'react';
 import { View, Linking } from 'react-native';
 import { Card, P, Button, Field, Badge, Row, Chip, LoadState } from './kit';
@@ -57,7 +58,7 @@ export function ModelManager() {
 function ChainView({ s, reload }: { s: Awaited<ReturnType<typeof loadSettings>>; reload: () => void }) {
   const chain = orderProviders(s.providers, s.primary);
   const [help, setHelp] = useState(false);
-  const hosts = Array.from(new Set([...chain.map((c) => { try { return new URL(c.baseUrl || providerInfo(c.id)!.baseUrl).host; } catch { return ''; } }), (() => { try { return new URL(DEFAULT_CLOUD_URL).host; } catch { return ''; } })()].filter((h) => h && !/^(192\.168|10\.|127\.)/.test(h))));
+  const hosts = Array.from(new Set([...chain.map((c) => { try { return new URL(c.baseUrl || providerInfo(c.id)!.baseUrl).host; } catch { return ''; } }), (() => { try { return new URL(DEFAULT_CLOUD_URL).host; } catch { return ''; } })(), IMAGE_HOST].filter((h) => h && !/^(192\.168|10\.|127\.)/.test(h))));
   return (
     <View style={{ gap: 6, borderTopWidth: 1, borderColor: C.border, paddingTop: 8 }}>
       <P style={{ fontWeight: '700' }}>סדר הגיבוי ({chain.length} ספקים, {chain.reduce((n, c) => n + Math.max(1, c.models.filter(Boolean).length), 0)} מודלים)</P>
@@ -73,7 +74,7 @@ function ChainView({ s, reload }: { s: Awaited<ReturnType<typeof loadSettings>>;
         <P dim>סינון כמו רימון או נטפרי יכול לחסום את האפליקציה גם כש־Chrome עובד. שני דברים עוזרים:</P>
         <P dim>1. לפנות לשירות הלקוחות של רימון (או של ספק הסינון שלך) ולבקש לפתוח לאפליקציה את הכתובות שלמטה. אפשר להעתיק אותן ולשלוח כמו שהן.</P>
         <P dim>2. אם רימון ביקשו להתקין בטלפון תעודת אבטחה, לוודא שהיא מותקנת (הגדרות הטלפון › אבטחה › הצפנה ופרטי כניסה). האפליקציה סומכת על תעודה כזאת.</P>
-        <P dim>הכתובות:</P>
+        <P dim>הכתובות (האחרונה היא לתמונות, אפשר לוותר עליה):</P>
         <P selectable>{hosts.join('\n') || 'generativelanguage.googleapis.com'}</P>
       </View> : null}
     </View>

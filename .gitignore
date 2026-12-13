@@ -2,7 +2,7 @@ node_modules/
 .expo/
 dist-web/
 web-preview/
-android/
-ios/
+/android/
+/ios/
 *.keystore
 *.jks

@@ -1,4 +1,4 @@
-import type { Db } from '../db/types';
+import type { Db, Task } from '../db/types';
 import * as repo from '../db/repo';
 import type { AiEngine, FunctionDeclaration } from '../ai/gemini';
 import { AiError } from '../ai/gemini';
@@ -14,6 +14,8 @@ import { systemCheck, checkSummary } from '../core/systemCheck';
 import { currentTokenStore, githubRepos, githubIssues, githubCreateIssue, notionSearch, notionCreatePage } from '../core/connections';
 import { enqueueNight, listCloudJobs } from '../cloud/night';
 import { lastUsageSnapshot } from '../core/backgroundTick';
+import { generateImage } from '../core/images';
+import { isImageDoc, imageMime } from '../lib/b64';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
 export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | 'documents';
@@ -187,6 +189,41 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'task_manager_review', label: 'סקירת מנהל המשימות', risk: 'safe', category: 'internal',
+    description: 'The task manager: what to work on next (open tasks whose dependencies are done, by priority and due date), tasks waiting on other tasks, tasks with no specialist assigned (with a suggested role), and stuck or failed tasks. Optionally for one project.',
+    parameters: { type: 'object', properties: { project_id: { type: 'integer' } } },
+    async execute(a, ctx) {
+      const q = await repo.taskQueue(ctx.db, a.project_id != null ? num(a.project_id) : undefined);
+      const brief = (t: Task) => ({ id: t.id, title: t.title, status: t.status, priority: t.priority, due: t.due, assignee: t.assignee });
+      return ok(`${q.ready.length} מוכנות לעבודה, ${q.waiting.length} מחכות למשימות אחרות, ${q.unassigned.length} בלי אחראי, ${q.stuck.length} תקועות`, {
+        next: q.ready.slice(0, 10).map(brief),
+        waiting: q.waiting.map((t) => ({ ...brief(t), waits_for: t.blockers })),
+        unassigned: q.unassigned.map((t) => ({ id: t.id, title: t.title, suggested_role: t.suggested })),
+        stuck: q.stuck.map((t) => ({ id: t.id, title: t.title, reason: t.reason })),
+      }, true, 'חושב ממסד הנתונים');
+    },
+  },
+  {
+    name: 'hand_task_to_specialist', label: 'העברת משימה למומחה', risk: 'safe', category: 'internal',
+    description: 'Give a task to its specialist role (the assignee, or a suggested one) to work on. The task moves to "doing" (only if its dependencies are done), the specialist answers in the 7-part report format, and the answer is written to the task log. It does not mark the task done: check the result against the success criteria first, then update_task.',
+    parameters: { type: 'object', properties: { id: { type: 'integer' }, role: { type: 'string', enum: ROLES.map((r) => r.id) }, extra: { type: 'string', description: 'Context the specialist needs' } }, required: ['id'] },
+    async execute(a, ctx) {
+      const t = await repo.getTask(ctx.db, num(a.id));
+      if (!t) return fail('המשימה לא נמצאה');
+      const role = roleById(str(a.role) || t.assignee || repo.suggestRole(`${t.title} ${t.details}`));
+      if (!role) return fail('תפקיד לא מוכר');
+      try { await repo.updateTask(ctx.db, t.id, { status: 'doing', assignee: role.id }, `הועברה ל${role.name}`); } catch (e: any) { return fail(e.message); }
+      const brief = [`משימה #${t.id}: ${t.title}`, t.details && `פרטים: ${t.details}`, t.expected_result && `תוצאה צפויה: ${t.expected_result}`, t.success_criteria && `איך יודעים שהושלמה: ${t.success_criteria}`, a.extra && `הקשר: ${str(a.extra)}`,
+        'ענה בדיוק בשבעה חלקים, כל אחד בשורה שמתחילה בשם החלק: מה בדקתי · מה ביצעתי · קבצים ששיניתי · התוצאה · בדיקות שעברו · מה נכשל · מה עדיין חסר. אל תכתוב שמשהו בוצע אם לא בוצע.'].filter(Boolean).join('\n');
+      const res = await ctx.engine().generate({ system: role.system, contents: [{ role: 'user', parts: [{ text: brief }] }], temperature: 0.4, maxOutputTokens: 3000 });
+      const text = res.text.trim();
+      if (!text) return fail(`${role.name} לא החזיר תשובה`);
+      await repo.addTaskLog(ctx.db, t.id, `${role.name}: ${text}`);
+      const parts = ['מה בדקתי', 'מה ביצעתי', 'קבצים', 'התוצאה', 'בדיקות', 'מה נכשל', 'מה עדיין חסר'].filter((k) => text.includes(k)).length;
+      return ok(`${role.name} עבד על משימה #${t.id}`, { role: role.name, report: text, report_parts: parts }, parts >= 5, parts >= 5 ? 'הדוח כולל את רוב החלקים הנדרשים; התוצאה עוד לא נבדקה מול תנאי ההצלחה' : 'הדוח חסר חלקים');
+    },
+  },
+  {
     name: 'delete_task', label: 'מחיקת משימה', risk: 'always_approval', category: 'internal',
     description: 'Delete a task permanently. Needs the user\'s approval.',
     parameters: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] },
@@ -350,7 +387,7 @@ export const TOOLS: ToolDef[] = [
   // ---------- documents ----------
   {
     name: 'create_document', label: 'יצירת מסמך', risk: 'safe', category: 'documents',
-    description: 'Create a document saved in the app. format: md (Markdown, also used for PDF/Word export), csv (for Excel), html. For a presentation write Markdown with "---" between slides.',
+    description: 'Create a document saved in the app. format: md (Markdown, also used for PDF/Word export), csv (for Excel), html. For a presentation write Markdown with "---" between slides. To put a picture from the file center on a slide or in a PDF, add a line ![short description](doc:ID) with the picture\'s id (create one first with create_image if needed).',
     parameters: { type: 'object', properties: { title: { type: 'string' }, format: { type: 'string', enum: ['md', 'csv', 'html'] }, content: { type: 'string' } }, required: ['title', 'format', 'content'] },
     async execute(a, ctx) {
       const d = await repo.createDocument(ctx.db, str(a.title), str(a.format, 'md'), str(a.content));
@@ -361,13 +398,20 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'read_document', label: 'קריאת מסמך', risk: 'safe', category: 'documents',
     description: 'Read a saved document by id.', parameters: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] },
-    async execute(a, ctx) { const d = await repo.getDocument(ctx.db, num(a.id)); return d ? ok(d.title, d, true, 'נקרא') : fail('המסמך לא נמצא'); },
+    async execute(a, ctx) {
+      const d = await repo.getDocument(ctx.db, num(a.id));
+      if (!d) return fail('המסמך לא נמצא');
+      if (isImageDoc(d.format)) return ok(`${d.title} (תמונה)`, { id: d.id, title: d.title, format: 'image', mime: imageMime(d.content), size: Math.round(d.content.length * 0.75) }, true, 'זו תמונה; התוכן שלה לא נשלח למודל');
+      return ok(d.title, d, true, 'נקרא');
+    },
   },
   {
     name: 'update_document', label: 'עדכון מסמך', risk: 'safe', category: 'documents',
     description: 'Replace a document\'s content. The previous version is kept and can be restored.',
     parameters: { type: 'object', properties: { id: { type: 'integer' }, content: { type: 'string' } }, required: ['id', 'content'] },
     async execute(a, ctx) {
+      const cur = await repo.getDocument(ctx.db, num(a.id));
+      if (cur && isImageDoc(cur.format)) return fail('זו תמונה. כדי לשנות אותה יוצרים תמונה חדשה עם create_image.');
       const d = await repo.updateDocument(ctx.db, num(a.id), str(a.content));
       return d ? ok(`המסמך עודכן לגרסה ${d.version}`, { id: d.id, version: d.version }, d.content === str(a.content), 'התוכן נקרא בחזרה') : fail('המסמך לא נמצא');
     },
@@ -379,10 +423,27 @@ export const TOOLS: ToolDef[] = [
     async execute(a, ctx) {
       const d = await repo.getDocument(ctx.db, num(a.id));
       if (!d) return fail('המסמך לא נמצא');
+      if (isImageDoc(d.format)) return fail('זו תמונה, והיא כבר קובץ. אפשר לשתף אותה ממרכז הקבצים.');
       const as = (str(a.as) === 'doc' ? 'docx' : str(a.as)) as ExportKind;
       if (!(as in EXPORT_MIME)) return fail('סוג קובץ לא נתמך');
-      const r = await exportDocument(ctx.device, d, as);
+      const r = await exportDocument(ctx.device, d, as, (id) => repo.imageDataUrl(ctx.db, id));
       return ok(`הקובץ נוצר: ${r.name}`, { uri: r.uri }, r.verified, r.detail);
+    },
+  },
+  {
+    name: 'create_image', label: 'יצירת תמונה', risk: 'approval', category: 'documents', level: 1,
+    description: 'Create a picture from a description (free, through the Pollinations image service, no key) and save it in the file center. Write the description in English for best results; keep text out of the picture (image models write Hebrew badly).',
+    parameters: { type: 'object', properties: { title: { type: 'string', description: 'Hebrew title for the file center' }, prompt: { type: 'string', description: 'What the picture shows, in English' }, shape: { type: 'string', enum: ['square', 'wide', 'tall'] } }, required: ['title', 'prompt'] },
+    summarize: (a) => `יצירת תמונה: ${str(a.title).slice(0, 60)}`,
+    impact: (a) => `התיאור ("${str(a.prompt).slice(0, 80)}") נשלח לשירות התמונות החינמי Pollinations. בלי עלות ובלי חשבון. התמונה נשמרת במרכז הקבצים.`,
+    async execute(a, ctx) {
+      const [w, h] = a.shape === 'wide' ? [1280, 720] : a.shape === 'tall' ? [720, 1280] : [1024, 1024];
+      try {
+        const img = await generateImage(str(a.prompt), { width: w, height: h, fetchImpl: ctx.fetchImpl });
+        const d = await repo.createDocument(ctx.db, str(a.title, 'תמונה'), 'image', img.dataUrl);
+        const back = await repo.getDocument(ctx.db, d.id);
+        return ok(`התמונה "${d.title}" נשמרה במרכז הקבצים (#${d.id})`, { id: d.id, title: d.title, bytes: img.bytes }, !!back && back.content === img.dataUrl, 'התמונה התקבלה, נשמרה ונקראה בחזרה');
+      } catch (e: any) { return fail(String(e?.message ?? e)); }
     },
   },
   {

@@ -26,7 +26,7 @@ export function TasksPanel() {
   const [d, reload_d, err_d] = useData(async (db) => {
     const projects = await repo.listProjects(db);
     const reports = await Promise.all(projects.map(async (p) => ({ p, r: await repo.projectReport(db, p.id) })));
-    return { reports, tasks: await repo.listTasks(db, project != null ? { project_id: project } : {}), stuck: await repo.stuckTasks(db) };
+    return { reports, tasks: await repo.listTasks(db, project != null ? { project_id: project } : {}), stuck: await repo.stuckTasks(db), queue: await repo.taskQueue(db, project ?? undefined) };
   }, [project]);
   const inSpace = (pid: number | null) => space === 'all' || (pid != null && d?.reports.find((x) => x.p.id === pid)?.p.space === space) || (pid == null && space === 'personal');
   const run = async (f: (db: Awaited<ReturnType<typeof initServices>>) => Promise<unknown>) => {
@@ -36,7 +36,12 @@ export function TasksPanel() {
   };
   if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
   const tasks = (filter === 'open' ? d.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled') : d.tasks).filter((t) => inSpace(t.project_id));
+  const next = d.queue.ready.filter((t) => inSpace(t.project_id)).slice(0, 3);
   return <>
+    {next.length || d.queue.waiting.length ? <Card title="מה עכשיו (מנהל המשימות)">
+      {next.map((t, i) => <P key={t.id}>{i + 1}. #{t.id} {t.title}{t.status === 'doing' ? ' · בביצוע' : ''}{t.due ? ` · עד ${t.due.slice(0, 10)}` : ''}{t.assignee ? '' : ` · מתאים ל${roleById(repo.suggestRole(`${t.title} ${t.details}`))?.name ?? 'מנהל פרויקטים'}`}</P>)}
+      {d.queue.waiting.length ? <P dim>{d.queue.waiting.length} משימות מחכות שמשימות אחרות יסתיימו: {d.queue.waiting.slice(0, 3).map((t) => `#${t.id} (מחכה ל־${t.blockers.map((b) => `#${b}`).join(', ')})`).join(' · ')}</P> : null}
+    </Card> : null}
     <Card title="פרויקטים">
       <Row style={{ flexWrap: 'wrap' }}><Chip text="כל המרחבים" active={space === 'all'} onPress={() => setSpace('all')} />{SPACES.map((sp) => <Chip key={sp} text={SPACE_HE[sp]} active={space === sp} onPress={() => setSpace(sp)} />)}</Row>
       {d.reports.filter(({ p }) => space === 'all' || p.space === space).length === 0 ? <Empty text="עוד אין פרויקטים במרחב הזה." /> : d.reports.filter(({ p }) => space === 'all' || p.space === space).map(({ p, r }) => (
