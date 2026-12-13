@@ -1,5 +1,6 @@
 // What the agent can do on the phone. The real implementation lives in deviceNative.ts;
 // tests use a fake. Every method reports what actually happened.
+import type { PhoneController } from './phoneControl';
 export type PhoneMode = 'view' | 'approve' | 'auto';
 
 export type OpenTarget =
@@ -23,4 +24,6 @@ export interface Device {
   copyToClipboard(text: string): Promise<boolean>;
   /** Opens the phone's calendar with a prefilled event; the user saves it there. */
   addCalendarEvent(e: { title: string; start: Date; end: Date; location?: string; notes?: string }): Promise<boolean>;
+  /** Reading the screen and acting in other apps (Android accessibility). Absent on web. */
+  control?: PhoneController;
 }

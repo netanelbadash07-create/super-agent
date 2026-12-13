@@ -9,6 +9,7 @@ import { loadSettings, hasAi } from '../../src/core/services';
 import { CAPABILITIES } from '../../src/core/capabilities';
 import { MorningReportCard, NightQueue } from '../../src/ui/NightCards';
 import { StopCard } from '../../src/ui/StopCard';
+import { WhatsNewCard } from '../../src/ui/WhatsNewCard';
 import { providerInfo } from '../../src/ai/providers';
 
 export default function Home() {
@@ -32,6 +33,8 @@ export default function Home() {
     <Screen>
       <H1>{greet}, מיטל</H1>
       <P dim>SUPER AGENT · השותף האישי שמתכנן, בונה ומבצע</P>
+
+      <WhatsNewCard />
 
       <Card title="דורש תשומת לב" right={<Badge text={String(attention)} tone={attention ? 'warn' : 'good'} />}>
         {!hasAi(d.s) && <View style={{ gap: 8 }}><P>כדי שהסוכן יעבוד צריך לחבר מודל. Gemini חינמי, ובמנהל המודלים יש עוד ספקים.</P><Button small title="להגדרות" onPress={() => router.push('/settings')} /></View>}

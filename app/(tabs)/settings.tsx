@@ -14,6 +14,7 @@ import Constants from 'expo-constants';
 import { exportBackupFile, importBackupFile } from '../../src/core/backup';
 import { confirmAsk } from '../../src/ui/confirm';
 import { GlossaryCard } from '../../src/ui/Glossary';
+import { PhoneControlCard } from '../../src/ui/PhoneControlCard';
 
 export default function Settings() {
   const [mode, setMode] = useState<PhoneMode>('approve');
@@ -34,6 +35,8 @@ export default function Settings() {
       <H1>הגדרות</H1>
 
       <ModelManager />
+
+      <PhoneControlCard />
 
       <Card title="זמן המתנה לתשובה">
         <Field label="זמן המתנה מרבי לתשובה (שניות)" value={timeout} onChangeText={setTimeoutSec} keyboardType="numeric" onEndEditing={() => saveSettings({ timeoutSec: Math.max(15, Math.min(180, Number(timeout) || 60)) })} />

@@ -8,6 +8,8 @@ import * as MailComposer from 'expo-mail-composer';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Notifications from 'expo-notifications';
 import type { Device, OpenTarget } from './device';
+import { PhoneController } from './phoneControl';
+import { PhoneControl } from '../../modules/phone-control';
 
 const DOCS = () => `${FileSystem.documentDirectory}exports/`;
 
@@ -32,6 +34,7 @@ export async function ensureNotificationPermission(): Promise<boolean> {
 }
 
 export const device: Device = {
+  control: new PhoneController(PhoneControl as any),
   async share(text, title) {
     try {
       const r = await Share.share({ message: text, title });

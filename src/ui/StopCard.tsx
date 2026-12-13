@@ -4,7 +4,7 @@ import { Card, P, Button, Badge } from './kit';
 import { C } from './theme';
 import { useData } from './useData';
 import { confirmAsk } from './confirm';
-import { initServices, jobs } from '../core/services';
+import { initServices, jobs, device } from '../core/services';
 import { getCloud } from '../core/cloud';
 import { emitChange } from '../core/bus';
 import { stopEverything, resumeEverything, pausedSince } from '../core/stop';
@@ -15,12 +15,12 @@ export function StopCard() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const stop = async () => {
-    if (!(await confirmAsk('לעצור את כל העבודה?', 'כל משימות הסוכן שרצות יבוטלו, עבודות הרקע ועבודות הלילה שבתור יבוטלו, והאוטומציות יושהו עד שתלחצי "להמשיך". שום דבר לא נמחק.'))) return;
+    if (!(await confirmAsk('לעצור את כל העבודה?', 'כל משימות הסוכן שרצות יבוטלו, עבודות הרקע ועבודות הלילה שבתור יבוטלו, השליטה בטלפון תכובה, והאוטומציות יושהו עד שתלחצי "להמשיך". שום דבר לא נמחק.'))) return;
     setBusy(true); setMsg(null);
     try {
       const db = await initServices();
-      const r = await stopEverything(db, (id) => jobs().cancel(id), await getCloud().catch(() => null));
-      setMsg(`נעצרו ${r.runs} משימות סוכן, ${r.jobs} עבודות רקע ו־${r.cloudJobs} עבודות לילה.${r.cloudError ? ` לא הצלחתי להגיע לענן: ${r.cloudError}` : ''}`);
+      const r = await stopEverything(db, (id) => jobs().cancel(id), await getCloud().catch(() => null), () => !!device.control?.disable());
+      setMsg(`נעצרו ${r.runs} משימות סוכן, ${r.jobs} עבודות רקע ו־${r.cloudJobs} עבודות לילה.${r.phoneControlOff ? ' השליטה בטלפון כובתה.' : ''}${r.cloudError ? ` לא הצלחתי להגיע לענן: ${r.cloudError}` : ''}`);
     } catch (e: any) { setMsg(String(e?.message ?? e)); } finally { setBusy(false); reload(); emitChange(); }
   };
   const resume = async () => { setBusy(true); try { await resumeEverything(await initServices()); setMsg('העבודה חודשה.'); } finally { setBusy(false); reload(); emitChange(); } };

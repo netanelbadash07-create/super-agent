@@ -159,6 +159,21 @@ export async function earlierConversationDigest(db: Db, conversation_id: number,
   return `[סיכום החלק הקודם של השיחה, ${older.length} הודעות] בקשות קודמות: ${asks.slice(-15).map((a, i) => `${i + 1}) ${a}`).join(' ')}${answers.length ? ` · תשובות אחרונות שם: ${answers.join(' | ')}` : ''}`;
 }
 
+/** "What's new since your last visit": everything that changed after `since`, counted and named. */
+export async function whatsNew(db: Db, since: string) {
+  const done = await db.all<Task>("SELECT * FROM tasks WHERE status = 'done' AND updated_at > ? ORDER BY updated_at DESC LIMIT 10", [since]);
+  const failedTasks = await db.all<Task>("SELECT * FROM tasks WHERE status = 'failed' AND updated_at > ? ORDER BY updated_at DESC LIMIT 10", [since]);
+  const runs = await db.all<AgentRun>("SELECT * FROM agent_runs WHERE updated_at > ? AND status IN ('done','failed') ORDER BY id DESC LIMIT 10", [since]);
+  const pending = await db.all<Approval>("SELECT * FROM approvals WHERE status = 'pending' ORDER BY id DESC LIMIT 10");
+  const docs = await db.all<{ id: number; title: string }>('SELECT id, title FROM documents WHERE created_at > ? ORDER BY id DESC LIMIT 10', [since]);
+  const builds = await db.all<{ id: number; name: string; status: string }>('SELECT id, name, status FROM builder_projects WHERE updated_at > ? ORDER BY updated_at DESC LIMIT 5', [since]);
+  const activity = await db.all<ActivityRow>('SELECT * FROM activity WHERE created_at > ? ORDER BY id DESC LIMIT 8', [since]);
+  return {
+    done, failedTasks, pending, docs, builds, activity,
+    runsDone: runs.filter((r) => r.status === 'done'), runsFailed: runs.filter((r) => r.status === 'failed'),
+  };
+}
+
 // ---------- memory ----------
 export async function addMemory(db: Db, content: string, kind = 'fact', project_id: number | null = null): Promise<Memory> {
   const r = await db.run('INSERT INTO memories (kind, content, created_at, project_id) VALUES (?, ?, ?, ?)', [kind, content.slice(0, 2000), now(), project_id]);

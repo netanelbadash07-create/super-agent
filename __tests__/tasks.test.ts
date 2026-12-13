@@ -67,3 +67,20 @@ test('a long conversation keeps a summary of its earlier part', async () => {
   await repo.addMessage(db, short.id, 'user', 'שלום');
   expect(await repo.earlierConversationDigest(db, short.id, 30)).toBe('');
 });
+
+test("what's new lists only what changed since the last visit", async () => {
+  const db = await testDb();
+  const old = await repo.createTask(db, { title: 'ישנה' });
+  await repo.updateTask(db, old.id, { status: 'done' });
+  await new Promise((r) => setTimeout(r, 5));
+  const since = new Date().toISOString();
+  await new Promise((r) => setTimeout(r, 5));
+  const t = await repo.createTask(db, { title: 'להתקשר לספק' });
+  await repo.updateTask(db, t.id, { status: 'done' });
+  await repo.createDocument(db, 'הצעת מחיר', 'md', 'x');
+  await repo.createApproval(db, { run_id: null, tool: 'share_text', args: {}, summary: 'שיתוף סיכום', risk: 'always_approval' });
+  const n = await repo.whatsNew(db, since);
+  expect(n.done.map((x) => x.title)).toEqual(['להתקשר לספק']);
+  expect(n.docs.map((d) => d.title)).toEqual(['הצעת מחיר']);
+  expect(n.pending.map((a) => a.summary)).toEqual(['שיתוף סיכום']);
+});

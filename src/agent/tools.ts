@@ -2,6 +2,7 @@ import type { Db } from '../db/types';
 import * as repo from '../db/repo';
 import type { AiEngine, FunctionDeclaration } from '../ai/gemini';
 import { AiError } from '../ai/gemini';
+import { PhoneController, SYSTEM_BUTTONS, BUTTON_HE, isSensitiveApp, type ScreenRead } from './phoneControl';
 import type { Device, OpenTarget, PhoneMode } from './device';
 import { ROLES, roleById } from './roles';
 import { markdownToHtml, wrapHtmlDocument, csvFromRows } from '../lib/markdown';
@@ -478,6 +479,120 @@ export const TOOLS: ToolDef[] = [
       return opened ? ok('נפתח בטלפון', null, true, 'מערכת ההפעלה אישרה את הפתיחה') : fail('הטלפון לא הצליח לפתוח את היעד');
     },
   },
+  // ---------- phone control (Android accessibility) ----------
+  {
+    name: 'phone_control_status', label: 'מצב השליטה בטלפון', risk: 'safe', category: 'phone',
+    description: 'Check whether phone control (reading the screen, tapping and typing in other apps) is available and turned on.',
+    parameters: { type: 'object', properties: {} },
+    async execute(_a, ctx) {
+      const c = ctx.device.control;
+      if (!c?.available) return ok('שליטה בטלפון לא זמינה כאן (רק באפליקציית Android מגרסה 1.6.0).', { available: false }, true, 'נבדק במכשיר');
+      const on = c.enabled();
+      return ok(on ? 'שליטה בטלפון פעילה.' : 'שליטה בטלפון כבויה. המשתמשת צריכה להפעיל אותה בהגדרות › שליטה בטלפון.', { available: true, enabled: on }, true, 'נבדק במכשיר');
+    },
+  },
+  {
+    name: 'phone_read_screen', label: 'קריאת המסך', risk: 'approval', category: 'phone', level: 2,
+    description: 'Read what is on the phone screen right now (any app) as a numbered list of texts, buttons and fields. Needed before phone_tap or phone_type. Password fields are never read.',
+    parameters: { type: 'object', properties: {} },
+    summarize: () => 'קריאת מה שמופיע עכשיו על מסך הטלפון',
+    impact: () => 'הטקסט שעל המסך יישלח למודל ה־AI כדי שיבין מה לעשות. שדות סיסמה לא נקראים.',
+    async execute(_a, ctx) {
+      const c = ctx.device.control;
+      if (!c) return fail('שליטה בטלפון לא זמינה כאן.');
+      try {
+        const s = await c.read();
+        return ok(`נקרא המסך של ${s.package}: ${s.nodes.length} פריטים`, { screen: PhoneController.describe(s), sensitive: isSensitiveApp(s.package) }, s.nodes.length > 0, 'המסך נקרא משירות הנגישות');
+      } catch (e: any) { return fail(String(e?.message ?? e)); }
+    },
+  },
+  {
+    name: 'phone_tap', label: 'לחיצה על המסך', risk: 'always_approval', category: 'phone', level: 2,
+    description: 'Tap an item on the phone screen by its number from the last phone_read_screen. Also pass label: the item text as read, so the tap is checked against the current screen.',
+    parameters: { type: 'object', properties: { index: { type: 'integer' }, label: { type: 'string' } }, required: ['index', 'label'] },
+    summarize: (a) => `לחיצה על "${str(a.label).slice(0, 60)}" במסך הטלפון`,
+    impact: () => 'הלחיצה מתבצעת באפליקציה שפתוחה עכשיו, כאילו לחצת בעצמך. אם הכפתור שולח, מוחק או קונה משהו, זה יקרה.',
+    async execute(a, ctx) {
+      const c = ctx.device.control;
+      if (!c) return fail('שליטה בטלפון לא זמינה כאן.');
+      try {
+        const idx = await relocate(c, num(a.index), str(a.label));
+        const before = c.last!;
+        const r = await c.tap(idx);
+        await new Promise((res) => setTimeout(res, 700));
+        const after = await c.read().catch(() => null);
+        const changed = !!after && (after.package !== before.package || PhoneController.describe(after) !== PhoneController.describe(before));
+        return ok(`נלחץ "${str(a.label)}"`, { how: r.how, screen: after ? PhoneController.describe(after) : null }, changed, changed ? 'המסך השתנה אחרי הלחיצה' : 'הלחיצה נשלחה, אבל המסך לא השתנה');
+      } catch (e: any) { return fail(String(e?.message ?? e)); }
+    },
+  },
+  {
+    name: 'phone_type', label: 'הקלדה במסך', risk: 'always_approval', category: 'phone', level: 2,
+    description: 'Type text into a text field on the phone screen, by its number from the last phone_read_screen. Pass label (the field as read). Never for passwords or codes.',
+    parameters: { type: 'object', properties: { index: { type: 'integer' }, label: { type: 'string' }, text: { type: 'string' } }, required: ['index', 'label', 'text'] },
+    summarize: (a) => `הקלדת "${str(a.text).slice(0, 60)}" בשדה "${str(a.label).slice(0, 40)}"`,
+    impact: () => 'הטקסט נכתב בשדה באפליקציה שפתוחה עכשיו. שום דבר לא נשלח עד שלוחצים על כפתור שליחה.',
+    async execute(a, ctx) {
+      const c = ctx.device.control;
+      if (!c) return fail('שליטה בטלפון לא זמינה כאן.');
+      try {
+        const idx = await relocate(c, num(a.index), str(a.label));
+        const r = await c.type(idx, str(a.text));
+        return ok(`נכתב בשדה "${str(a.label)}"`, { value: r.value }, r.value.includes(str(a.text).slice(0, 20)), 'הטקסט נקרא בחזרה מהשדה');
+      } catch (e: any) { return fail(String(e?.message ?? e)); }
+    },
+  },
+  {
+    name: 'phone_scroll', label: 'גלילה במסך', risk: 'approval', category: 'phone', level: 2,
+    description: 'Scroll the list on the phone screen down (forward) or up.',
+    parameters: { type: 'object', properties: { direction: { type: 'string', enum: ['down', 'up'] } }, required: ['direction'] },
+    summarize: (a) => `גלילה ${a.direction === 'up' ? 'למעלה' : 'למטה'} במסך הטלפון`,
+    impact: () => 'רק גלילה; שום דבר לא נלחץ.',
+    async execute(a, ctx) {
+      const c = ctx.device.control;
+      if (!c) return fail('שליטה בטלפון לא זמינה כאן.');
+      try { const done = await c.scroll(a.direction !== 'up'); return done ? ok('נגלל', null, true, 'שירות הנגישות אישר') : fail('אין במסך רשימה שאפשר לגלול'); } catch (e: any) { return fail(String(e?.message ?? e)); }
+    },
+  },
+  {
+    name: 'phone_button', label: 'כפתור מערכת', risk: 'approval', category: 'phone', level: 2,
+    description: `Press a system button: ${SYSTEM_BUTTONS.join(', ')}.`,
+    parameters: { type: 'object', properties: { button: { type: 'string', enum: [...SYSTEM_BUTTONS] } }, required: ['button'] },
+    summarize: (a) => `לחיצה על "${BUTTON_HE[a.button as keyof typeof BUTTON_HE] ?? a.button}"`,
+    impact: (a) => (a.button === 'lock' ? 'המסך יינעל.' : 'כמו לחיצה על הכפתור בטלפון.'),
+    async execute(a, ctx) {
+      const c = ctx.device.control;
+      if (!c) return fail('שליטה בטלפון לא זמינה כאן.');
+      if (!SYSTEM_BUTTONS.includes(a.button)) return fail('כפתור לא מוכר');
+      try { return (await c.button(a.button)) ? ok(`נלחץ ${BUTTON_HE[a.button as keyof typeof BUTTON_HE]}`, null, true, 'מערכת ההפעלה אישרה') : fail('הטלפון לא ביצע'); } catch (e: any) { return fail(String(e?.message ?? e)); }
+    },
+  },
+  {
+    name: 'phone_list_apps', label: 'רשימת אפליקציות', risk: 'safe', category: 'phone',
+    description: 'List the apps on the phone home screen (name and package).',
+    parameters: { type: 'object', properties: {} },
+    async execute(_a, ctx) {
+      const c = ctx.device.control;
+      const apps = c?.apps() ?? [];
+      return apps.length ? ok(`${apps.length} אפליקציות`, apps.slice(0, 200), true, 'נקרא מהטלפון') : fail('לא הצלחתי לקרוא את רשימת האפליקציות כאן.');
+    },
+  },
+  {
+    name: 'phone_open_app', label: 'פתיחת אפליקציה', risk: 'approval', category: 'phone', level: 2,
+    description: 'Open an app on the phone by its name as on the home screen, or its package name.',
+    parameters: { type: 'object', properties: { app: { type: 'string' } }, required: ['app'] },
+    summarize: (a) => `פתיחת האפליקציה ${str(a.app)}`,
+    impact: () => 'האפליקציה תיפתח. שום דבר לא נלחץ בה בלי אישור נוסף.',
+    async execute(a, ctx) {
+      const c = ctx.device.control;
+      if (!c) return fail('פתיחת אפליקציות לא זמינה כאן.');
+      try {
+        const r = c.open(str(a.app));
+        if (r.ok) return ok(`נפתחה ${r.label}`, { package: r.pkg }, true, 'מערכת ההפעלה פתחה את האפליקציה');
+        return fail(r.matches?.length ? `יש כמה אפליקציות מתאימות: ${r.matches.join(', ')}. איזו מהן?` : `לא מצאתי אפליקציה בשם "${str(a.app)}".`);
+      } catch (e: any) { return fail(String(e?.message ?? e)); }
+    },
+  },
   {
     name: 'open_url', label: 'פתיחת קישור', risk: 'approval', category: 'phone',
     description: 'Open a web link in the browser.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
@@ -578,6 +693,18 @@ export type ApprovalDecision = 'run' | 'ask' | 'blocked';
 
 /** Phone modes: view = never act on the phone; approve = ask every time; auto = run the tools the user allowed. Sends and deletes always ask. */
 export const levelOf = (t: ToolDef): 1 | 2 | 3 => t.level ?? (t.risk === 'safe' ? 1 : 2);
+
+/** The screen may have changed since it was read: find the item again by its label before acting. */
+async function relocate(c: PhoneController, index: number, label: string): Promise<number> {
+  const norm = (x: string) => x.replace(/\s+/g, ' ').trim();
+  const want = norm(label);
+  const s: ScreenRead = await c.read();
+  const at = s.nodes.find((n) => n.i === index);
+  if (at && (!want || norm(at.text || at.desc) === want)) return index;
+  const same = s.nodes.filter((n) => want && (norm(n.text) === want || norm(n.desc) === want));
+  if (same.length === 1) return same[0].i;
+  throw new Error(same.length > 1 ? `יש במסך כמה פריטים בשם "${label}". כדאי לקרוא את המסך שוב ולבחור לפי מספר.` : `המסך השתנה ו"${label}" כבר לא מופיע בו. כדאי לקרוא את המסך שוב.`);
+}
 
 export function decide(tool: ToolDef, mode: PhoneMode, autoAllowed: string[]): ApprovalDecision {
   if (levelOf(tool) === 3) return tool.category === 'phone' && mode === 'view' ? 'blocked' : 'ask';
