@@ -76,7 +76,8 @@ jobs:
           import sys, zipfile
           z = zipfile.ZipFile(sys.argv[1])
           dex = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
-          for k in [b"expo/modules/phonecontrol/PhoneControlModule", b"expo/modules/phonecontrol/PhoneNotificationService", b"expo/modules/backgroundtask"]:
+          # Module classes may be renamed by R8, so look for the services (kept by the manifest) and the function names JS calls.
+          for k in [b"expo/modules/phonecontrol/PhoneControlService", b"expo/modules/phonecontrol/PhoneNotificationService", b"openUsageAccessSettings", b"recentNotifications", b"readScreen", b"expo/modules/backgroundtask"]:
               if k not in dex: sys.exit("missing class: " + k.decode())
           print("phone control, notifications and background task are in the APK")
           PY
