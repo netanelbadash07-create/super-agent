@@ -26,11 +26,11 @@ test('background round runs due automations, syncs, saves screen time and record
   const db = await testDb();
   const notes: string[] = [];
   const done = await backgroundTick({ db, runDueAutomations: async () => 2, syncCloud: async () => ({ ok: true }), control: new PhoneController(native()), notifyNow: async (_t, b) => { notes.push(b); }, now: () => new Date('2026-12-14T08:00:00Z') });
-  expect(done).toEqual(['רצו 2 אוטומציות', 'סונכרן עם הענן', 'זמן המסך עודכן']);
+  expect(done).toEqual(['רצו 2 אוטומציות', 'סונכרן עם הענן', 'זמן המסך עודכן', 'אין עדיין אפליקציות בסטודיו לבדיקה']);
   expect(notes[0]).toContain('2 אוטומציות רצו ברקע');
   const snap = await lastUsageSnapshot(db);
   expect(snap).toMatchObject({ at: '2026-12-14T08:00:00.000Z', total: 125 });
-  expect((await lastBackgroundRun(db))!.done).toHaveLength(3);
+  expect((await lastBackgroundRun(db))!.done).toHaveLength(4);
 });
 
 test('background round does nothing while "stop everything" is on, and survives failures', async () => {
@@ -41,7 +41,7 @@ test('background round does nothing while "stop everything" is on, and survives 
   expect(ran).toBe(false);
   await repo.setSetting(db, 'paused_all', '');
   const done = await backgroundTick({ db, runDueAutomations: async () => { throw new Error('אין רשת'); }, syncCloud: async () => { throw new Error('x'); }, control: new PhoneController(native({ hasUsageAccess: () => false })) });
-  expect(done).toEqual(['אוטומציות נכשלו: אין רשת', 'הענן לא זמין עכשיו']);
+  expect(done).toEqual(['אוטומציות נכשלו: אין רשת', 'הענן לא זמין עכשיו', 'אין עדיין אפליקציות בסטודיו לבדיקה']);
   expect(await lastUsageSnapshot(db)).toBeNull();
 });
 
@@ -99,4 +99,37 @@ test('release notes list every version after the installed one', () => {
   expect(fromOld[0]).toContain('שליטה בטלפון');
   expect(fromOld.some((l: string) => l.includes('15 דקות'))).toBe(true);
   expect(notesBetween('1.6.0', '1.6.1').some((l: string) => l.includes('שליטה בטלפון: קריאת'))).toBe(false);
+});
+
+
+test('daily studio check makes one fix task per broken app, once a day, and never duplicates it', async () => {
+  const { checkStudioApps } = require('../src/core/backgroundTick');
+  const db = await testDb();
+  const good = await repo.createBuilderProject(db, 'טובה', '');
+  await repo.saveBuilderFiles(db, good.id, 1, [{ path: 'index.html', content: '<!doctype html><html dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>שלום</body></html>' }]);
+  await repo.updateBuilderProject(db, good.id, { current_version: 1 });
+  const bad = await repo.createBuilderProject(db, 'שבורה', '');
+  await repo.saveBuilderFiles(db, bad.id, 1, [{ path: 'index.html', content: '<html dir="rtl"><body><script src="app.js"></script></body></html>' }, { path: 'app.js', content: 'const k = "AIzaSyA1234567890abcdefghijklmnopqrstu"; eval("1")' }]);
+  await repo.updateBuilderProject(db, bad.id, { current_version: 1 });
+  const r = await checkStudioApps(db);
+  expect(r).toMatchObject({ apps: 2, newTasks: 1 });
+  const tasks = await repo.listTasks(db, { status: 'open' });
+  expect(tasks).toHaveLength(1);
+  expect(tasks[0]).toMatchObject({ title: 'לתקן באפליקציה "שבורה"', priority: 1, assignee: 'security' });
+  expect(tasks[0].details).toContain('מפתח סודי');
+  expect((await checkStudioApps(db)).newTasks).toBe(0);
+  const first = await backgroundTick({ db, runDueAutomations: async () => 0, syncCloud: async () => null, now: () => new Date('2026-12-14T01:00:00Z') });
+  expect(first.some((l: string) => l.startsWith('נבדקו 2 אפליקציות'))).toBe(true);
+  const again = await backgroundTick({ db, runDueAutomations: async () => 0, syncCloud: async () => null, now: () => new Date('2026-12-14T01:15:00Z') });
+  expect(again.some((l: string) => l.includes('אפליקציות'))).toBe(false);
+});
+
+test('a studio app gets a home-screen icon that opens it straight on its preview', () => {
+  const calls: string[][] = [];
+  const c = new PhoneController(native({ canPinShortcut: () => true, pinShortcut: (id: string, label: string, url: string) => (calls.push([id, label, url]), true) }));
+  expect(c.canPinShortcut()).toBe(true);
+  expect(c.pinStudioApp(7, 'ניהול לקוחות')).toBe(true);
+  expect(calls).toEqual([['studio-7', 'ניהול לקוחות', 'superagent://studio/7?run=1']]);
+  expect(new PhoneController(native()).canPinShortcut()).toBe(false);
+  expect(() => new PhoneController(null).pinStudioApp(1, 'x')).toThrow('Android');
 });

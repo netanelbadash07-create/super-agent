@@ -29,7 +29,7 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy, small
   const bg = kind === 'primary' ? C.accent : kind === 'danger' ? C.danger : kind === 'quiet' ? C.surface2 : 'transparent';
   const fg = kind === 'primary' || kind === 'danger' ? C.accentText : C.text;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} disabled={disabled || busy}
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }} onPress={onPress} disabled={disabled || busy} hitSlop={4}
       style={({ pressed }) => [st.btn, small && st.btnSmall, { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }, kind === 'ghost' && { borderWidth: 1, borderColor: C.border }]}>
       {busy ? <ActivityIndicator color={fg} /> : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>{icon}<Text style={[st.btnText, { color: fg }, small && { fontSize: 14 }]}>{title}</Text></View>}
     </Pressable>
@@ -57,7 +57,7 @@ export function Row({ children, style }: { children: React.ReactNode; style?: Vi
 
 export function Chip({ text, active, onPress }: { text: string; active?: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={text} accessibilityState={{ selected: !!active }} style={[st.chip, active && { backgroundColor: C.accent, borderColor: C.accent }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={text} accessibilityState={{ selected: !!active }} hitSlop={4} style={[st.chip, active && { backgroundColor: C.accent, borderColor: C.accent }]}>
       <Text style={[st.chipText, active && { color: C.accentText }]}>{text}</Text>
     </Pressable>
   );
@@ -101,12 +101,12 @@ export const st = StyleSheet.create({
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardTitle: { color: C.text, fontSize: 17, fontWeight: '700' },
   btn: { minHeight: 48, borderRadius: R.md, paddingHorizontal: S.lg, alignItems: 'center', justifyContent: 'center' },
-  btnSmall: { minHeight: 36, paddingHorizontal: S.md },
+  btnSmall: { minHeight: 44, paddingHorizontal: S.md },
   btnText: { fontSize: 16, fontWeight: '700' },
   badge: { borderWidth: 1, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 2, alignSelf: 'flex-start' },
   badgeText: { fontSize: 12, fontWeight: '700' },
   label: { color: C.textDim, fontSize: 14 },
   input: { backgroundColor: C.surface2, color: C.text, borderRadius: R.md, borderWidth: 1, borderColor: C.border, padding: S.md, fontSize: 16, writingDirection: 'rtl' },
-  chip: { borderWidth: 1, borderColor: C.border, borderRadius: 99, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.surface },
+  chip: { borderWidth: 1, borderColor: C.border, borderRadius: 99, paddingHorizontal: 14, paddingVertical: 10, minHeight: 44, justifyContent: 'center', backgroundColor: C.surface },
   chipText: { color: C.text, fontSize: 14 },
 });

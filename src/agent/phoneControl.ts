@@ -29,6 +29,8 @@ export interface PhoneControlNative {
   recentNotifications?(max: number): RawNotification[];
   openAppInfo?(pkg: string): boolean;
   openStorePage?(pkg: string): boolean;
+  canPinShortcut?(): boolean;
+  pinShortcut?(id: string, label: string, url: string): boolean;
 }
 
 export interface AppUsage { package: string; label: string; minutes: number }
@@ -128,6 +130,13 @@ export class PhoneController {
     if (!this.notificationsAllowed()) throw new Error('אין עדיין גישה להתראות. מפעילים אותה בהגדרות › שליטה בטלפון › "גישה להתראות", ובוחרים שם "SUPER AGENT: סיכום התראות".');
     return this.native.recentNotifications(max).slice(0, max).map(safeNotification);
   }
+  /** A home-screen icon that opens a studio app (Android asks her to confirm). The closest free thing to an APK. */
+  canPinShortcut(): boolean { try { return !!this.native?.canPinShortcut?.(); } catch { return false; } }
+  pinStudioApp(projectId: number, name: string): boolean {
+    if (!this.native?.pinShortcut) throw new Error('אייקון במסך הבית זמין רק באפליקציית Android, מגרסה 1.6.4.');
+    return this.native.pinShortcut(`studio-${projectId}`, name, `superagent://studio/${projectId}?run=1`);
+  }
+
   /** Opens the app's page in Android settings (permissions, uninstall), or its store page (install). She presses there. */
   openAppPage(pkg: string, where: 'settings' | 'store'): boolean {
     if (!this.native) throw new Error('זמין רק באפליקציית Android.');

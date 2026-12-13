@@ -4,6 +4,7 @@
 import * as repo from '../db/repo';
 import type { Db } from '../db/types';
 import type { PhoneController, AppUsage } from '../agent/phoneControl';
+import { staticCheck, securityCheck } from '../builder/files';
 
 export interface TickDeps {
   db: Db;
@@ -43,8 +44,38 @@ export async function backgroundTick(d: TickDeps): Promise<string[]> {
       done.push('זמן המסך עודכן');
     } catch { /* access was turned off meanwhile */ }
   }
+  // 4. Once a day: check every studio app's code (structure and security rules) and prepare a task for each problem.
+  const day = at.slice(0, 10);
+  if ((await repo.getSetting(d.db, 'apps_checked_day')) !== day) {
+    try {
+      const r = await checkStudioApps(d.db);
+      await repo.setSetting(d.db, 'apps_checked_day', day);
+      done.push(r.apps ? `נבדקו ${r.apps} אפליקציות מהסטודיו${r.newTasks ? `, ${r.newTasks} משימות תיקון חדשות` : ', בלי בעיות חדשות'}` : 'אין עדיין אפליקציות בסטודיו לבדיקה');
+    } catch (e: any) { done.push(`בדיקת אפליקציות נכשלה: ${String(e?.message ?? e).slice(0, 100)}`); }
+  }
   await repo.setSetting(d.db, 'bg_last', JSON.stringify({ at, done }));
   return done;
+}
+
+/** Runs the studio's code checks on the current version of every app. A critical or major problem becomes one task
+ *  ("לתקן באפליקציה …"), only if an open task for that app doesn't already exist. Nothing in the app is changed. */
+export async function checkStudioApps(db: Db): Promise<{ apps: number; problems: number; newTasks: number }> {
+  const apps = await repo.listBuilderProjects(db);
+  let problems = 0, newTasks = 0;
+  const open = await repo.listTasks(db, { status: 'open' });
+  for (const a of apps) {
+    if (!a.current_version) continue;
+    const files = await repo.listBuilderFiles(db, a.id, a.current_version);
+    if (!files.length) continue;
+    const issues = [...staticCheck(files), ...securityCheck(files)].filter((i) => i.severity !== 'minor');
+    problems += issues.length;
+    const title = `לתקן באפליקציה "${a.name}"`;
+    if (!issues.length || open.some((t) => t.title === title)) continue;
+    await repo.createTask(db, { title, details: `נמצא בבדיקה הלילית של גרסה ${a.current_version}:\n${issues.slice(0, 8).map((i) => `• ${i.file}: ${i.message}`).join('\n')}`, priority: issues.some((i) => i.severity === 'critical') ? 1 : 2, assignee: issues.some((i) => i.message.startsWith('אבטחה')) ? 'security' : 'developer', expected_result: 'הבדיקה עוברת בלי בעיות חמורות', success_criteria: 'בבנייה הבאה אין בעיות קריטיות או חמורות' });
+    newTasks++;
+  }
+  await repo.logActivity(db, 'night', `בדיקת קוד לאפליקציות הסטודיו: ${apps.length} אפליקציות, ${problems} בעיות, ${newTasks} משימות חדשות`);
+  return { apps: apps.length, problems, newTasks };
 }
 
 export async function lastUsageSnapshot(db: Db): Promise<UsageSnapshot | null> {

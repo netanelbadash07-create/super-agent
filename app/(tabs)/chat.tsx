@@ -43,6 +43,18 @@ export default function Chat() {
 
   useEffect(() => { setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100); }, [msgs?.length]);
 
+  // Voice mode: a finished dictation is sent by itself, and the agent's answer is read aloud.
+  const [voice, setVoice] = useState(false);
+  const awaitingSpeech = useRef<number | null>(null);
+  useEffect(() => { initServices().then((db) => repo.getSetting(db, 'voice_mode')).then((v) => setVoice(v === '1')).catch(() => {}); }, []);
+  const toggleVoice = async () => { const v = !voice; setVoice(v); await repo.setSetting(await initServices(), 'voice_mode', v ? '1' : ''); };
+  useEffect(() => {
+    const after = awaitingSpeech.current;
+    if (after == null || !msgs?.length) return;
+    const reply = msgs.find((m) => m.id > after && m.role === 'assistant');
+    if (reply) { awaitingSpeech.current = null; device.speak(reply.text).catch(() => {}); }
+  }, [msgs]);
+
   const send = async (t = text) => {
     const body = t.trim();
     if (!body || !convId || sending) return;
@@ -51,6 +63,7 @@ export default function Chat() {
     if (!hasAi(s)) { setErr('צריך קודם לחבר מודל במנהל המודלים בהגדרות.'); return; }
     setText(''); setSending(true);
     const a = att; setAtt(null);
+    if (voice) awaitingSpeech.current = msgs?.length ? msgs[msgs.length - 1].id : 0;
     try { await sendToAgent(convId, body, a ? [a.part] : [], a ? [a.name] : []); }
     catch (e: any) { setErr(String(e?.message ?? e)); }
     finally { setSending(false); }
@@ -105,10 +118,13 @@ export default function Chat() {
           ListFooterComponent={activeRun ? <View style={{ gap: 6 }}><P dim>הסוכן עובד…</P><RunCard runId={activeRun.id} /></View> : sending ? <ActivityIndicator color={C.accent} /> : undefined}
         />
         {err ? <P style={{ color: C.danger, paddingHorizontal: S.lg }}>{err}</P> : null}
+        <View style={{ flexDirection: 'row', paddingHorizontal: S.md, paddingTop: 4 }}>
+          <Chip text={voice ? '🎙 מצב קולי פעיל: מדברים, והתשובה מוקראת' : '🎙 מצב קולי'} active={voice} onPress={toggleVoice} />
+        </View>
         {att ? <P dim style={{ paddingHorizontal: S.lg }}>📎 {att.name} <Text onPress={() => setAtt(null)} style={{ color: C.danger }}> הסרה</Text></P> : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: S.md, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.surface }}>
           <Pressable onPress={attach} accessibilityLabel="צירוף קובץ" style={{ padding: 10 }}><Ionicons name="attach" size={26} color={C.textDim} /></Pressable>
-          <MicButton onText={(t) => setText(t)} onError={setErr} />
+          <MicButton onText={(t, final) => { setText(t); if (voice && final && t.trim()) send(t); }} onError={setErr} />
           <View style={{ flex: 1 }}><Field value={text} onChangeText={setText} placeholder="מה לעשות?" multiline style={{ minHeight: 48, maxHeight: 140 }} /></View>
           <Pressable onPress={() => send()} disabled={sending || !text.trim()} accessibilityLabel="שליחה" style={{ backgroundColor: C.accent, borderRadius: 24, width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: sending || !text.trim() ? 0.5 : 1 }}>
             {sending ? <ActivityIndicator color={C.accentText} /> : <Ionicons name="send" size={22} color={C.accentText} style={{ transform: [{ scaleX: -1 }] }} />}

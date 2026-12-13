@@ -28,6 +28,8 @@ interface Native {
   recentNotifications(max: number): { key: string; package: string; app: string; title: string; text: string; time: number }[];
   openAppInfo(pkg: string): boolean;
   openStorePage(pkg: string): boolean;
+  canPinShortcut(): boolean;
+  pinShortcut(id: string, label: string, url: string): boolean;
 }
 
 /** The native phone-control module, or null where it does not exist (web, tests, an older build). */

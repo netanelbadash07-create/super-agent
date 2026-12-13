@@ -14,9 +14,9 @@ import { AppPreview } from '../../src/ui/AppPreview';
 type Tab = 'status' | 'preview' | 'files' | 'versions' | 'change';
 
 export default function StudioProject() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, run } = useLocalSearchParams<{ id: string; run?: string }>();
   const pid = Number(id);
-  const [tab, setTab] = useState<Tab>('status');
+  const [tab, setTab] = useState<Tab>(run === '1' ? 'preview' : 'status');
   const [viewVersion, setViewVersion] = useState<number | null>(null);
   const [openFile, setOpenFile] = useState<string | null>(null);
   const [request, setRequest] = useState('');
@@ -94,7 +94,8 @@ export default function StudioProject() {
                 {!busy && p.status !== 'ready' ? <Button small kind="ghost" title="לבנות מחדש" onPress={rebuild} /> : null}
               </Row>
               {msg ? <P>{msg}</P> : null}
-              <P dim>APK לאפליקציה הזו: עדיין לא אפשרי בחינם מתוך הטלפון. ה־ZIP הוא אפליקציית ווב מלאה שנפתחת בכל דפדפן.</P>
+              {device.control?.canPinShortcut() && d.files.length ? <Button small kind="ghost" title="אייקון במסך הבית" onPress={() => { try { device.control!.pinStudioApp(p.id, p.name); setMsg('Android יבקש ממך לאשר את הוספת האייקון. לחיצה עליו פותחת את האפליקציה ישר.'); } catch (e: any) { setMsg(String(e?.message ?? e)); } }} /> : null}
+              <P dim>APK נפרד לאפליקציה הזו: עדיין לא אפשרי בחינם מתוך הטלפון. במקום זה: אייקון במסך הבית שפותח אותה ישר, וקובץ ZIP שהוא אפליקציית ווב מלאה שנפתחת בכל דפדפן.</P>
             </Card>
             {report ? (
               <Card title="תוצאות הבדיקות" right={<Badge text={report.passed ? 'עברו' : 'נכשלו'} tone={report.passed ? 'good' : 'bad'} />}>

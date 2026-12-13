@@ -6,6 +6,9 @@ import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
 import android.graphics.Path
 import android.graphics.Rect
 import android.net.Uri
@@ -215,6 +218,26 @@ class PhoneControlModule : Module() {
       val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       ctx.startActivity(i)
       true
+    }
+
+    // A home-screen icon for an app built in the studio. Android asks her to confirm before adding it.
+    Function("canPinShortcut") {
+      Build.VERSION.SDK_INT >= 26 && (ctx.getSystemService(ShortcutManager::class.java)?.isRequestPinShortcutSupported == true)
+    }
+
+    Function("pinShortcut") { id: String, label: String, url: String ->
+      if (Build.VERSION.SDK_INT < 26) return@Function false
+      if (!url.startsWith("superagent://")) throw IllegalArgumentException("BAD_URL")
+      val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return@Function false
+      if (!sm.isRequestPinShortcutSupported) return@Function false
+      val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(ctx.packageName)
+      val info = ShortcutInfo.Builder(ctx, id)
+        .setShortLabel(label.take(25))
+        .setLongLabel(label.take(60))
+        .setIcon(Icon.createWithResource(ctx, ctx.applicationInfo.icon))
+        .setIntent(intent)
+        .build()
+      sm.requestPinShortcut(info, null)
     }
 
     Function("openStorePage") { pkg: String ->

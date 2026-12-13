@@ -45,3 +45,16 @@ test('a Word file made by the app can be imported back as text', async () => {
   expect(formatOf('a.docx')).toBe('md');
   expect(formatOf('a.htm')).toBe('html');
 });
+
+test('an Excel file comes in as an editable table and goes out again as Excel', async () => {
+  const { xlsxToRows, rowsToCsv } = require('../src/core/importDoc');
+  const rows = [['לקוח', 'סכום', 'הערה'], ['דנה', 1200, 'שולם, "מלא"'], ['יוסי', 350.5, '']];
+  const b64 = await makeXlsx('גיליון', rows);
+  const back = await xlsxToRows(b64);
+  expect(back).toEqual([['לקוח', 'סכום', 'הערה'], ['דנה', '1200', 'שולם, "מלא"'], ['יוסי', '350.5', '']]);
+  const csv = rowsToCsv(back);
+  expect(csv.split('\n')[1]).toBe('דנה,1200,"שולם, ""מלא"""');
+  expect(rowsFromText(csv)[1]).toEqual(['דנה', '1200', 'שולם, "מלא"']);
+  const again = await makeXlsx('גיליון', rowsFromText(csv));
+  expect((await checkOfficeFile(again, 'xlsx')).ok).toBe(true);
+});

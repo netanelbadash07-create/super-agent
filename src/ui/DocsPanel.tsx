@@ -86,7 +86,7 @@ export function DocsPanel() {
   if (!docs) return <LoadState error={err_docs} onRetry={reload_docs} />;
   return <>
     <P dim>כל המסמכים, הצעות המחיר, הדוחות, המצגות והתמונות. כל שינוי נשמר כגרסה חדשה, ואפשר לחזור לגרסה קודמת.</P>
-    <Button small kind="quiet" title="ייבוא קובץ מהטלפון (Word, טקסט, CSV, תמונה)" busy={busy === 'import'} onPress={importFile} />
+    <Button small kind="quiet" title="ייבוא קובץ מהטלפון (Word, Excel, טקסט, CSV, תמונה)" busy={busy === 'import'} onPress={importFile} />
     <Field label="חיפוש במסמכים" value={q} onChangeText={setQ} placeholder="מילה מהכותרת או מהתוכן" />
     {projects?.length ? <Row>
       <Chip text="כל התיקיות" active={folder === 'all'} onPress={() => setFolder('all')} />
