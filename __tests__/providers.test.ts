@@ -157,3 +157,17 @@ test('a filter block page is named as the filter, with the host to open', async 
   const fine = (async () => ({ status: 404, headers: { get: () => 'application/json' }, text: async () => '{}' })) as any;
   expect((await probeHost('https://buvsncngflediiunrkoa.supabase.co', fine)).ok).toBe(true);
 });
+
+test('when every provider fails, the chat says why for each one and names the blocked host', async () => {
+  const net = (async (url: string) => {
+    if (url.includes('generate_204') || url.includes('cdn-cgi')) return resp(204, {});
+    if (url.includes('googleapis.com') && !url.includes(':generateContent')) return { status: 418, headers: { get: () => 'text/html' }, text: async () => 'האתר חסום', json: async () => ({}) } as any;
+    if (url.includes('googleapis.com')) throw new TypeError('Network request failed');
+    return resp(401, { error: { message: 'invalid api key' } });
+  }) as any;
+  const chain = [{ id: 'gemini', enabled: true, models: ['g'], key: GOOD }, { id: 'groq', enabled: true, models: ['l'], key: 'gsk_abcdefghijklmnopqrstuvwxyz' }];
+  const err: any = await new ChainEngine(chain, { fetchImpl: net, sleep: async () => {} } as any).generate({ contents: [{ role: 'user', parts: [{ text: 'x' }] }] }).catch((e) => e);
+  expect(err.hebrew).toContain('ניסיתי 2 ספקים');
+  expect(err.hebrew).toContain('generativelanguage.googleapis.com נחסם על ידי סינון');
+  expect(err.hebrew).toContain('Groq');
+});

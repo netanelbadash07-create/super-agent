@@ -38,7 +38,9 @@ export class AiError extends Error {
     super(HEBREW[kind].replace(/\{p\}/g, provider));
     this.name = 'AiError';
   }
-  get hebrew() { return HEBREW[this.kind].replace(/\{p\}/g, this.provider); }
+  /** A fuller explanation set by whoever knows more (for example, every provider the chain tried). */
+  explain = '';
+  get hebrew() { return this.explain || HEBREW[this.kind].replace(/\{p\}/g, this.provider); }
   /** Hebrew message plus the technical reason, for test screens. */
   get full() { return this.detail ? `${this.hebrew} (פרטים: ${this.detail.slice(0, 200)})` : this.hebrew; }
 }

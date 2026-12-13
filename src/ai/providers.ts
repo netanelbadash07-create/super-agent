@@ -263,15 +263,39 @@ export class ChainEngine implements AiEngine {
     let last: AiError | null = null;
     // Web search is built into Gemini only: send it there when Gemini is on.
     const list = req.builtinTools?.length && !req.tools?.length ? [...this.chain.filter((c) => c.id === 'gemini'), ...this.chain.filter((c) => c.id !== 'gemini')] : this.chain;
+    const failures: { c: ProviderConfig; err: AiError }[] = [];
     for (const c of list) {
       try { return await makeEngine(c, this.o).generate(req); } catch (e: any) {
         const err = e instanceof AiError ? e : new AiError('unknown', String(e?.message ?? e), 0, 0, c.id);
         last = err;
         if (err.kind === 'cancelled' || !FALLBACK_KINDS.includes(err.kind)) throw err;
+        failures.push({ c, err });
       }
     }
+    if (last && failures.length) last.explain = await explainChainFailure(failures, this.o.fetchImpl);
     throw last ?? new AiError('unknown');
   }
+}
+
+/** When every provider failed: one line per provider saying why, with the blocked host named when the network is the cause. */
+export async function explainChainFailure(failures: { c: ProviderConfig; err: AiError }[], fetchImpl?: typeof fetch): Promise<string> {
+  const lines = await Promise.all(failures.map(async ({ c, err }) => {
+    const p = providerInfo(c.id);
+    const name = p?.name ?? c.id;
+    if (err.kind === 'network' || err.kind === 'timeout') {
+      const probe = await probeHost(c.baseUrl || p?.baseUrl || '', fetchImpl, 6000).catch(() => null);
+      if (probe && !probe.ok) return `- ${name}: ${explainProbe(probe)}`;
+    }
+    return `- ${name}: ${err.hebrew}`;
+  }));
+  const allNetwork = failures.every((f) => f.err.kind === 'network' || f.err.kind === 'timeout');
+  return [
+    failures.length === 1 ? 'לא הצלחתי לקבל תשובה מהמודל.' : `ניסיתי ${failures.length} ספקים, ואף אחד לא ענה:`,
+    ...lines,
+    allNetwork
+      ? 'מה אפשר לעשות: לבקש מספק הסינון לפתוח את הכתובות האלה, או לחבר במנהל המודלים ספק נוסף שהרשת שלך כן מאפשרת. האפליקציה תעבור אליו לבד.'
+      : 'מה אפשר לעשות: לבדוק את הספק במנהל המודלים (כפתור "בדיקה"), או לחבר ספק נוסף. האפליקציה תעבור אליו לבד.',
+  ].join('\n');
 }
 
 /** Lists the models a key can use. */
