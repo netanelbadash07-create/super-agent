@@ -32,26 +32,28 @@ jobs:
         run: npx expo prebuild --platform android --no-install --clean
         env:
           EXPO_NO_TELEMETRY: 1
-      - name: Signing key (own key if the secrets exist, otherwise the project's default key)
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      - name: Signing key (the app's permanent key, kept in Supabase Vault)
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > android/app/release.keystore
-            node scripts/ci-sign.js android/app/build.gradle
-          else
-            echo "No signing secrets: the APK is signed with the default key from the Expo template."
-          fi
+          set -e
+          OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=super-agent-signing-key" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          curl -sS -f -X POST -H "Authorization: Bearer $OIDC" "https://buvsncngflediiunrkoa.supabase.co/functions/v1/signing-key" -o key.json
+          PASS=$(python3 -c "import json;print(json.load(open('key.json'))['password'])")
+          echo "::add-mask::$PASS"
+          python3 -c "import json,base64;open('android/app/release.keystore','wb').write(base64.b64decode(json.load(open('key.json'))['keystore_b64']))"
+          rm -f key.json
+          echo "KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          node scripts/ci-sign.js android/app/build.gradle
+          keytool -list -keystore android/app/release.keystore -storepass "$PASS" | grep -i "SHA-256" || keytool -list -v -keystore android/app/release.keystore -storepass "$PASS" | grep -i "SHA256"
       - name: Build APK
         working-directory: android
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
       - name: Name the APK
         run: |
           mkdir -p out
           cp android/app/build/outputs/apk/release/app-release.apk "out/SUPER-AGENT-${{ inputs.version }}.apk"
           sha256sum out/*.apk | tee out/SHA256.txt
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "${BT}apksigner" verify --print-certs "out/SUPER-AGENT-${{ inputs.version }}.apk" | grep -i "SHA-256" | head -1 || true
       - name: Direct download link (Supabase Storage, no sign-in needed)
         run: |
           set -e
