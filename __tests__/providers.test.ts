@@ -134,7 +134,7 @@ test('test button gives a real result and a network diagnosis', async () => {
   const blocked = (async (url: string) => { if (url.includes('google.com/generate_204')) return resp(204, {}); throw new TypeError('Network request failed'); }) as any;
   const b = await testProvider({ id: 'gemini', enabled: true, models: ['g'], key: GOOD }, blocked);
   expect(b.ok).toBe(false);
-  expect(b.text).toContain('חסום מהטלפון הזה');
+  expect(b.text).toContain('לפתוח את generativelanguage.googleapis.com');
   expect(b.text).toContain('Network request failed');
   const offline = (async () => { throw new TypeError('Network request failed'); }) as any;
   expect(await diagnoseNetwork('https://api.groq.com/openai/v1', offline)).toContain('לא מגיעה לאף אתר');
@@ -146,4 +146,14 @@ test('each model of a provider is tried before moving on', async () => {
   const r = await new ChainEngine([{ id: 'groq', enabled: true, models: ['a', 'b'], key: 'gsk_abcdefghijklmnopqrstuvwxyz' }], { fetchImpl: f }).generate({ contents: [{ role: 'user', parts: [{ text: 'x' }] }] });
   expect(seen).toEqual(['a', 'b']);
   expect(r.model).toBe('b');
+});
+
+test('a filter block page is named as the filter, with the host to open', async () => {
+  const { probeHost, explainProbe } = require('../src/ai/providers');
+  const page = (async () => ({ status: 418, headers: { get: () => 'text/html' }, text: async () => '<html>האתר חסום על ידי נטפרי</html>' })) as any;
+  const p = await probeHost('https://buvsncngflediiunrkoa.supabase.co', page);
+  expect(p).toMatchObject({ ok: false, reason: 'filter_page', host: 'buvsncngflediiunrkoa.supabase.co' });
+  expect(explainProbe(p)).toContain('נחסם על ידי סינון');
+  const fine = (async () => ({ status: 404, headers: { get: () => 'application/json' }, text: async () => '{}' })) as any;
+  expect((await probeHost('https://buvsncngflediiunrkoa.supabase.co', fine)).ok).toBe(true);
 });

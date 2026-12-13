@@ -315,18 +315,47 @@ export async function testProvider(c: ProviderConfig, fetchImpl?: typeof fetch):
 }
 
 /** Tells apart "no internet" from "this service is blocked on this network". */
+export type ProbeResult = { host: string; ok: boolean; reason: 'ok' | 'filter_page' | 'unreachable' | 'timeout'; status?: number; detail?: string };
+
+/** One request to a host, telling apart a filter's block page, no answer and a slow answer. */
+export async function probeHost(url: string, fetchImpl: typeof fetch = (i: any, o?: any) => fetch(i, o), ms = 8000): Promise<ProbeResult> {
+  let host = url;
+  try { host = new URL(url).host; } catch { /* keep */ }
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const t = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
+  try {
+    const res: any = await fetchImpl(url, { method: 'GET', signal: ctrl.signal });
+    const type = String(res.headers?.get?.('content-type') ?? '');
+    let body = '';
+    try { body = String(await res.text()).slice(0, 2000); } catch { /* ignore */ }
+    // Filters answer for blocked sites with their own page: NetFree uses 418, others a 403 or a redirect page.
+    const filterWords = /netfree|נטפרי|rimon|רימון|אתר חסום|האתר חסום|blocked by|site blocked|etrog|אתרוג|yeshivanet|kosher/i;
+    if (res.status === 418 || filterWords.test(body) || (/text\/html/.test(type) && /supabase\.co|googleapis\.com|groq|openrouter|mistral/.test(host) && res.status >= 300 && res.status !== 404)) {
+      return { host, ok: false, reason: 'filter_page', status: res.status, detail: body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) };
+    }
+    return { host, ok: true, reason: 'ok', status: res.status };
+  } catch (e: any) {
+    return { host, ok: false, reason: timedOut ? 'timeout' : 'unreachable', detail: String(e?.message ?? e).slice(0, 160) };
+  } finally { clearTimeout(t); }
+}
+
+/** Plain Hebrew for one probe that failed. */
+export function explainProbe(p: ProbeResult): string {
+  if (p.reason === 'filter_page') return `${p.host} נחסם על ידי סינון האינטרנט (התקבל דף חסימה${p.status ? `, קוד ${p.status}` : ''}). צריך לבקש מספק הסינון לפתוח את הכתובת ${p.host}.`;
+  if (p.reason === 'timeout') return `${p.host} לא ענה בזמן. ייתכן שהרשת איטית, או שהסינון מעכב את הכתובת. כדאי לנסות שוב, ואם זה חוזר, לבקש מספק הסינון לפתוח את ${p.host}.`;
+  return `האפליקציה לא מצליחה להתחבר ל־${p.host}. עם סינון אינטרנט זה בדרך כלל אומר שהכתובת חסומה או שתעודת הסינון לא מותקנת בטלפון. צריך לבקש מספק הסינון לפתוח את ${p.host}.`;
+}
+
+/** Tells apart "no internet" from "this service is blocked on this network", and names the blocked host. */
 export async function diagnoseNetwork(serviceUrl: string, fetchImpl: typeof fetch = (i: any, o?: any) => fetch(i, o)): Promise<string> {
-  const reach = async (url: string) => {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 8000);
-    try { await fetchImpl(url, { method: 'GET', signal: ctrl.signal }); return true; } catch { return false; } finally { clearTimeout(t); }
-  };
-  const internet = await reach('https://www.google.com/generate_204') || await reach('https://www.cloudflare.com/cdn-cgi/trace');
+  const g = await probeHost('https://www.google.com/generate_204', fetchImpl);
+  const internet = g.ok || (await probeHost('https://www.cloudflare.com/cdn-cgi/trace', fetchImpl)).ok;
   if (!internet) return 'בדיקת רשת: האפליקציה לא מגיעה לאף אתר. אם Chrome כן עובד בטלפון, כנראה יש סינון אינטרנט (כמו נטפרי או רימון) או VPN שחוסם אפליקציות: צריך לבקש מספק הסינון לאשר את האפליקציה, או לוודא שתעודת הסינון מותקנת בטלפון. אם גם Chrome לא עובד, כדאי לבדוק Wi-Fi או נתונים.';
-  let host = serviceUrl;
-  try { host = new URL(serviceUrl).origin; } catch { /* keep */ }
-  const service = await reach(host);
-  return service
+  let origin = serviceUrl;
+  try { origin = new URL(serviceUrl).origin; } catch { /* keep */ }
+  const p = await probeHost(origin, fetchImpl);
+  return p.ok
     ? 'בדיקת רשת: יש אינטרנט והשרת זמין, אז הבעיה כנראה בבקשה עצמה. כדאי להעתיק את המפתח שוב ולנסות.'
-    : `בדיקת רשת: יש אינטרנט, אבל ${host} חסום מהטלפון הזה. זה קורה עם סינון אינטרנט (כמו נטפרי או רימון), VPN או רשת של עבודה. אפשר לבקש מספק הסינון לפתוח את הכתובת, או לנסות ספק אחר במנהל המודלים.`;
+    : `בדיקת רשת: יש אינטרנט, אבל ${explainProbe(p)}`;
 }
