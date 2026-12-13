@@ -7,6 +7,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as MailComposer from 'expo-mail-composer';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Notifications from 'expo-notifications';
+import * as Calendar from 'expo-calendar/legacy';
 import type { Device, OpenTarget } from './device';
 import { PhoneController } from './phoneControl';
 import { PhoneControl } from '../../modules/phone-control';
@@ -117,6 +118,19 @@ export const device: Device = {
     data: 'content://com.android.calendar/events',
     extra: { title: e.title, beginTime: e.start.getTime(), endTime: e.end.getTime(), eventLocation: e.location ?? '', description: e.notes ?? '' },
   }),
+  async readCalendar(from, to) {
+    try {
+      const perm = await Calendar.getCalendarPermissionsAsync();
+      const ok = perm.granted || (await Calendar.requestCalendarPermissionsAsync()).granted;
+      if (!ok) return null;
+      const cals = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+      if (!cals.length) return [];
+      const names = new Map(cals.map((c) => [c.id, c.title]));
+      const evs = await Calendar.getEventsAsync(cals.map((c) => c.id), from, to);
+      return evs.map((e) => ({ title: e.title ?? '', start: new Date(e.startDate).toISOString(), end: new Date(e.endDate).toISOString(), location: e.location ?? '', calendar: names.get(e.calendarId) ?? '', allDay: !!e.allDay }))
+        .sort((a, b) => a.start.localeCompare(b.start));
+    } catch { return null; }
+  },
   async copyToClipboard(text) {
     try { await Clipboard.setStringAsync(text); return true; } catch { return false; }
   },

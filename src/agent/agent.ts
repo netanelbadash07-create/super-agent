@@ -26,7 +26,7 @@ async function systemPrompt(db: Db, goal: string, conversationId: number | null 
   const today = new Date();
   return [
     MAIN_AGENT_SYSTEM,
-    project ? `\nהשיחה הזו שייכת לפרויקט #${project.id} "${project.name}"${project.goal ? ` (מטרה: ${project.goal})` : ''}. התמקד בו; זיכרון ששייך רק לפרויקט הזה שומרים עם project_id=${project.id}.` : '',
+    project ? `\nהשיחה הזו שייכת לפרויקט #${project.id} "${project.name}" (מרחב: ${({ personal: 'אישי', work: 'עבודה', business: 'עסק' } as Record<string, string>)[project.space] ?? 'אישי'})${project.goal ? ` (מטרה: ${project.goal})` : ''}. אל תערבב מידע ממרחב אחר. התמקד בו; זיכרון ששייך רק לפרויקט הזה שומרים עם project_id=${project.id}.` : '',
     `\nהיום: ${today.toLocaleDateString('he-IL', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} ${today.toTimeString().slice(0, 5)}.`,
     all.length ? `\nזיכרון רלוונטי:\n${all.map((m) => `- (${m.kind}) ${m.content}`).join('\n')}` : '',
     projects.length ? `\nפרויקטים: ${projects.map((p) => `#${p.id} ${p.name}`).join(', ')}` : '',

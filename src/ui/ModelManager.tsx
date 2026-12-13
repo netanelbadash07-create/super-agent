@@ -68,11 +68,12 @@ function ChainView({ s, reload }: { s: Awaited<ReturnType<typeof loadSettings>>;
           <Button small kind="ghost" title="▼" disabled={i === chain.length - 1} onPress={async () => { if (i === 0) await saveSettings({ primary: chain[1].id }); else await moveProvider(c.id, 1); reload(); }} />
         </Row>
       ))}
-      <Button small kind="quiet" title={help ? 'סגירת ההסבר על סינון' : 'יש סינון אינטרנט (נטפרי, רימון)?'} onPress={() => setHelp(!help)} />
+      <Button small kind="quiet" title={help ? 'סגירת ההסבר על סינון' : 'יש סינון אינטרנט (רימון, נטפרי)?'} onPress={() => setHelp(!help)} />
       {help ? <View style={{ gap: 4 }}>
-        <P dim>סינון אינטרנט יכול לחסום את האפליקציה גם כש־Chrome עובד. שני דברים עוזרים:</P>
-        <P dim>1. אם ספק הסינון נתן תעודת אבטחה להתקנה בטלפון, לוודא שהיא מותקנת (הגדרות הטלפון › אבטחה › הצפנה ופרטי כניסה). האפליקציה סומכת על תעודה כזאת.</P>
-        <P dim>2. לבקש מספק הסינון לפתוח את הכתובות האלה (אפשר להעתיק):</P>
+        <P dim>סינון כמו רימון או נטפרי יכול לחסום את האפליקציה גם כש־Chrome עובד. שני דברים עוזרים:</P>
+        <P dim>1. לפנות לשירות הלקוחות של רימון (או של ספק הסינון שלך) ולבקש לפתוח לאפליקציה את הכתובות שלמטה. אפשר להעתיק אותן ולשלוח כמו שהן.</P>
+        <P dim>2. אם רימון ביקשו להתקין בטלפון תעודת אבטחה, לוודא שהיא מותקנת (הגדרות הטלפון › אבטחה › הצפנה ופרטי כניסה). האפליקציה סומכת על תעודה כזאת.</P>
+        <P dim>הכתובות:</P>
         <P selectable>{hosts.join('\n') || 'generativelanguage.googleapis.com'}</P>
       </View> : null}
     </View>

@@ -84,3 +84,15 @@ test('phone tools are blocked in view-only mode and always need approval for tap
   expect(decide(TOOL_MAP.phone_type, 'approve', [])).toBe('ask');
   expect(decide(TOOL_MAP.phone_control_status, 'view', [])).toBe('run');
 });
+
+test('calendar_read returns the phone calendar events, or explains a missing permission', async () => {
+  const db = await testDb();
+  const device: any = fakeDevice();
+  device.readCalendar = async () => [{ title: 'רופא שיניים', start: '2026-12-14T08:00:00.000Z', end: '2026-12-14T09:00:00.000Z', location: '', calendar: 'Google', allDay: false }];
+  const r = await TOOL_MAP.calendar_read.execute({ days: 3 }, { db, device, engine: () => null as any, runId: null } as any);
+  expect(r.ok).toBe(true);
+  expect(JSON.stringify(r.data)).toContain('רופא שיניים');
+  device.readCalendar = async () => null;
+  const denied = await TOOL_MAP.calendar_read.execute({}, { db, device, engine: () => null as any, runId: null } as any);
+  expect(denied.message).toMatch(/אין הרשאה ליומן/);
+});

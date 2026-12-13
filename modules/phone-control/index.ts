@@ -20,6 +20,14 @@ interface Native {
   globalAction(name: string): Promise<boolean>;
   listApps(): { package: string; label: string }[];
   launchApp(pkg: string): boolean;
+  hasUsageAccess(): boolean;
+  openUsageAccessSettings(): boolean;
+  usageToday(): Promise<{ package: string; label: string; minutes: number }[]>;
+  hasNotificationAccess(): boolean;
+  openNotificationAccessSettings(): boolean;
+  recentNotifications(max: number): { key: string; package: string; app: string; title: string; text: string; time: number }[];
+  openAppInfo(pkg: string): boolean;
+  openStorePage(pkg: string): boolean;
 }
 
 /** The native phone-control module, or null where it does not exist (web, tests, an older build). */

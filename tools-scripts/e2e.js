@@ -130,7 +130,7 @@ async function waitText(page, t, ms = 20000) {
   });
   await step('מנהל מודלים: סדר גיבוי והסבר על סינון', async () => {
     await waitText(page, 'סדר הגיבוי');
-    await clickText(page, 'יש סינון אינטרנט (נטפרי, רימון)?');
+    await clickText(page, 'יש סינון אינטרנט (רימון, נטפרי)?');
     await waitText(page, 'generativelanguage.googleapis.com');
     await clickText(page, 'סגירת ההסבר על סינון');
   });
@@ -312,6 +312,21 @@ async function waitText(page, t, ms = 20000) {
     await clickText(page, 'להמשיך את העבודה');
     await waitText(page, 'לעצור הכול');
     await page.screenshot({ path: `${shots}/12-stop.png` });
+  });
+  await step('שליטה בטלפון: כרטיס, מצב והסבר מה Android לא מאפשר', async () => {
+    await clickText(page, 'הגדרות');
+    await sleep(600);
+    await scrollToText(page, 'מה Android לא מאפשר, ומה עושים במקום'); await sleep(300);
+    await waitText(page, 'שליטה בטלפון');
+    await clickText(page, 'מה Android לא מאפשר, ומה עושים במקום');
+    await waitText(page, 'אין עקיפה של מסך הנעילה');
+    await waitText(page, 'סבב רקע בערך כל 15 דקות');
+    await waitText(page, 'קודים חד־פעמיים מוסתרים');
+  });
+  await step('מה חדש: מופיע בפתיחה הבאה', async () => {
+    await page.goto(URL0, { waitUntil: 'networkidle0' }); await sleep(2500);
+    await waitText(page, 'מה חדש מאז הביקור הקודם');
+    await clickText(page, 'הבנתי');
   });
   await step('מילון ומצבי עבודה בהגדרות', async () => {
     await clickText(page, 'הגדרות');

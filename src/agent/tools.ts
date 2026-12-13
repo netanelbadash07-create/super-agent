@@ -13,6 +13,7 @@ import { quoteMarkdown, nextQuoteNumber } from '../core/quote';
 import { systemCheck, checkSummary } from '../core/systemCheck';
 import { currentTokenStore, githubRepos, githubIssues, githubCreateIssue, notionSearch, notionCreatePage } from '../core/connections';
 import { enqueueNight, listCloudJobs } from '../cloud/night';
+import { lastUsageSnapshot } from '../core/backgroundTick';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
 export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | 'documents';
@@ -128,10 +129,10 @@ export const TOOLS: ToolDef[] = [
   // ---------- projects & tasks ----------
   {
     name: 'create_project', label: 'יצירת פרויקט', risk: 'safe', category: 'internal',
-    description: 'Create a project to group tasks.',
-    parameters: { type: 'object', properties: { name: { type: 'string' }, goal: { type: 'string' } }, required: ['name'] },
+    description: 'Create a project to group tasks. space: personal, work or business (keeps them apart).',
+    parameters: { type: 'object', properties: { name: { type: 'string' }, goal: { type: 'string' }, space: { type: 'string', enum: ['personal', 'work', 'business'] } }, required: ['name'] },
     async execute(a, ctx) {
-      const p = await repo.createProject(ctx.db, str(a.name), str(a.goal));
+      const p = await repo.createProject(ctx.db, str(a.name), str(a.goal), ['personal', 'work', 'business'].includes(a.space) ? a.space : 'personal');
       const back = await repo.getProject(ctx.db, p.id);
       return ok(`נוצר הפרויקט "${p.name}"`, p, !!back && back.name === p.name, 'הפרויקט נמצא במסד הנתונים');
     },
@@ -479,6 +480,21 @@ export const TOOLS: ToolDef[] = [
       return opened ? ok('נפתח בטלפון', null, true, 'מערכת ההפעלה אישרה את הפתיחה') : fail('הטלפון לא הצליח לפתוח את היעד');
     },
   },
+  {
+    name: 'calendar_read', label: 'קריאת היומן', risk: 'safe', category: 'phone',
+    description: "Read events from the phone's calendars (including the Google account on the phone) between two dates. Read-only.",
+    parameters: { type: 'object', properties: { from: { type: 'string', description: 'ISO date or datetime; default now' }, days: { type: 'integer', description: 'How many days ahead, default 7, max 60' } } },
+    async execute(a, ctx) {
+      if (!ctx.device.readCalendar) return fail('קריאת היומן זמינה רק באפליקציית Android.');
+      const from = a.from ? new Date(str(a.from)) : new Date();
+      if (isNaN(from.getTime())) return fail('תאריך לא תקין');
+      const days = Math.min(60, Math.max(1, a.days ? num(a.days) : 7));
+      const to = new Date(from.getTime() + days * 86400_000);
+      const evs = await ctx.device.readCalendar(from, to);
+      if (evs === null) return fail('אין הרשאה ליומן. אפשר לאשר אותה בהודעה של Android, או בהגדרות הטלפון › אפליקציות › SUPER AGENT › הרשאות › יומן.');
+      return ok(`${evs.length} אירועים ב־${days} הימים הקרובים`, evs.slice(0, 100), true, 'נקרא מהיומן של הטלפון');
+    },
+  },
   // ---------- phone control (Android accessibility) ----------
   {
     name: 'phone_control_status', label: 'מצב השליטה בטלפון', risk: 'safe', category: 'phone',
@@ -488,7 +504,9 @@ export const TOOLS: ToolDef[] = [
       const c = ctx.device.control;
       if (!c?.available) return ok('שליטה בטלפון לא זמינה כאן (רק באפליקציית Android מגרסה 1.6.0).', { available: false }, true, 'נבדק במכשיר');
       const on = c.enabled();
-      return ok(on ? 'שליטה בטלפון פעילה.' : 'שליטה בטלפון כבויה. המשתמשת צריכה להפעיל אותה בהגדרות › שליטה בטלפון.', { available: true, enabled: on }, true, 'נבדק במכשיר');
+      const usage = c.usageAllowed(), notifications = c.notificationsAllowed();
+      const parts = [on ? 'שליטה בטלפון פעילה.' : 'שליטה בטלפון כבויה (מפעילים בהגדרות › שליטה בטלפון).', `זמן מסך: ${usage ? 'יש גישה' : 'אין גישה'}.`, `התראות: ${notifications ? 'יש גישה' : 'אין גישה'}.`];
+      return ok(parts.join(' '), { available: true, enabled: on, usage, notifications }, true, 'נבדק במכשיר');
     },
   },
   {
@@ -575,6 +593,55 @@ export const TOOLS: ToolDef[] = [
       const c = ctx.device.control;
       const apps = c?.apps() ?? [];
       return apps.length ? ok(`${apps.length} אפליקציות`, apps.slice(0, 200), true, 'נקרא מהטלפון') : fail('לא הצלחתי לקרוא את רשימת האפליקציות כאן.');
+    },
+  },
+  {
+    name: 'phone_usage_today', label: 'זמן מסך היום', risk: 'safe', category: 'phone',
+    description: "How long each app was used today (minutes in the foreground since midnight). Live when usage access is on; otherwise the last background snapshot (refreshed about every 15 minutes). Stays on the phone.",
+    parameters: { type: 'object', properties: {} },
+    async execute(_a, ctx) {
+      const c = ctx.device.control;
+      if (!c?.available) return fail('זמן מסך זמין רק באפליקציית Android.');
+      try {
+        const apps = await c.usageToday();
+        const total = apps.reduce((t, x) => t + x.minutes, 0);
+        return ok(`היום: ${Math.floor(total / 60)} שעות ו־${total % 60} דקות במסך`, apps, true, 'נקרא עכשיו מ־Android');
+      } catch (e: any) {
+        const snap = await lastUsageSnapshot(ctx.db);
+        if (snap && snap.at.slice(0, 10) === new Date().toISOString().slice(0, 10)) return ok(`לפי העדכון האחרון (${snap.at.slice(11, 16)} UTC): ${snap.total} דקות במסך`, snap.apps, true, 'מהעדכון האחרון ברקע');
+        return fail(String(e?.message ?? e));
+      }
+    },
+  },
+  {
+    name: 'phone_notifications', label: 'קריאת התראות', risk: 'approval', category: 'phone', level: 2,
+    description: 'Read the notifications that arrived on the phone recently (app, title, text), newest first, to summarise them. Money and password apps are hidden and one-time codes are masked. Needs notification access.',
+    parameters: { type: 'object', properties: { max: { type: 'integer', description: 'default 30, max 60' } } },
+    summarize: () => 'קריאת ההתראות האחרונות בטלפון',
+    impact: () => 'הטקסט של ההתראות יישלח למודל ה־AI כדי לסכם אותן. התראות מאפליקציות כסף וסיסמאות מוסתרות, וקודים חד־פעמיים מוסתרים.',
+    async execute(a, ctx) {
+      const c = ctx.device.control;
+      if (!c?.available) return fail('קריאת התראות זמינה רק באפליקציית Android.');
+      try {
+        const list = c.notifications(Math.min(60, Math.max(1, a.max ? num(a.max) : 30)));
+        return ok(list.length ? `${list.length} התראות אחרונות` : 'אין התראות חדשות מאז שהגישה הופעלה', list, true, 'נקרא משירות ההתראות של Android');
+      } catch (e: any) { return fail(String(e?.message ?? e)); }
+    },
+  },
+  {
+    name: 'phone_app_page', label: 'דף אפליקציה', risk: 'approval', category: 'phone', level: 2,
+    description: "Android doesn't let an app install, uninstall or change permissions of another app. This opens the place where she does it: 'settings' opens the app's page in Android settings (permissions, storage, uninstall), 'store' opens its Play Store page (install, update). Pass the package name (from phone_list_apps) or the app name.",
+    parameters: { type: 'object', properties: { app: { type: 'string' }, where: { type: 'string', enum: ['settings', 'store'] } }, required: ['app', 'where'] },
+    summarize: (a) => (a.where === 'store' ? `פתיחת ${str(a.app)} בחנות Play` : `פתיחת דף ההגדרות של ${str(a.app)}`),
+    impact: () => 'רק פותח את הדף. התקנה, הסרה או שינוי הרשאות קורים רק כשאת לוחצת שם.',
+    async execute(a, ctx) {
+      const c = ctx.device.control;
+      if (!c?.available) return fail('זמין רק באפליקציית Android.');
+      const q = str(a.app).trim();
+      const hit = c.apps().find((x) => x.package.toLowerCase() === q.toLowerCase() || x.label.toLowerCase() === q.toLowerCase());
+      const pkg = hit?.package ?? (/^[a-z][\w]*(\.[\w]+)+$/i.test(q) ? q : '');
+      if (!pkg) return fail(`לא מצאתי את "${q}". צריך את שם החבילה, למשל com.whatsapp.`);
+      try { return c.openAppPage(pkg, a.where === 'store' ? 'store' : 'settings') ? ok('הדף נפתח. הלחיצה שם היא שלך.', { package: pkg }, true, 'מערכת ההפעלה פתחה את הדף') : fail('הדף לא נפתח'); } catch (e: any) { return fail(String(e?.message ?? e)); }
     },
   },
   {

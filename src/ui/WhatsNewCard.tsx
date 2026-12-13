@@ -1,3 +1,4 @@
+import { notesBetween } from '../core/releaseNotes';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import Constants from 'expo-constants';
@@ -5,7 +6,7 @@ import { Card, P, Button, Badge } from './kit';
 import { initServices } from '../core/services';
 import * as repo from '../db/repo';
 
-type News = Awaited<ReturnType<typeof repo.whatsNew>> & { since: string; newVersion: string | null };
+type News = Awaited<ReturnType<typeof repo.whatsNew>> & { since: string; newVersion: string | null; fromVersion?: string };
 
 /** Shown by itself each time the app opens: what changed since the last visit, with nothing to type. */
 export function WhatsNewCard() {
@@ -22,13 +23,13 @@ export function WhatsNewCard() {
       await repo.setSetting(db, 'last_visit_version', version);
       if (!since) return; // first open: nothing to compare with
       const news = await repo.whatsNew(db, since);
-      if (alive) setN({ ...news, since, newVersion: lastVersion && lastVersion !== version ? version : null });
+      if (alive) setN({ ...news, since, newVersion: lastVersion && lastVersion !== version ? version : null, fromVersion: lastVersion });
     })().catch(() => {});
     return () => { alive = false; };
   }, []);
   if (!n || hidden) return null;
   const lines: string[] = [];
-  if (n.newVersion) lines.push(`הותקנה גרסה חדשה: ${n.newVersion}.`);
+  if (n.newVersion) { lines.push(`הותקנה גרסה חדשה: ${n.newVersion}.`); lines.push(...notesBetween(n.fromVersion ?? '0', n.newVersion)); }
   if (n.pending.length) lines.push(`${n.pending.length} פעולות מחכות לאישור שלך: ${n.pending.slice(0, 3).map((a) => a.summary).join('; ')}.`);
   if (n.runsDone.length) lines.push(`הסוכן סיים ${n.runsDone.length} משימות: ${n.runsDone.slice(0, 3).map((r) => r.goal.slice(0, 50)).join('; ')}.`);
   if (n.runsFailed.length) lines.push(`${n.runsFailed.length} משימות של הסוכן נכשלו: ${n.runsFailed.slice(0, 2).map((r) => r.goal.slice(0, 50)).join('; ')}.`);

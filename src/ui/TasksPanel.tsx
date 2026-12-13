@@ -8,7 +8,7 @@ import * as repo from '../db/repo';
 import { initServices } from '../core/services';
 import { emitChange } from '../core/bus';
 import { ROLES, roleById } from '../agent/roles';
-import { PROJECT_STATUSES, type Task, type TaskStatus } from '../db/types';
+import { PROJECT_STATUSES, SPACES, SPACE_HE, type Task, type TaskStatus, type Space } from '../db/types';
 
 const PRI = ['', 'דחוף', 'רגיל', 'נמוך'];
 
@@ -20,22 +20,26 @@ export function TasksPanel() {
   const [pname, setPname] = useState('');
   const [pgoal, setPgoal] = useState('');
   const [open, setOpen] = useState<number | null>(null);
+  const [space, setSpace] = useState<Space | 'all'>('all');
+  const [newSpace, setNewSpace] = useState<Space>('personal');
   const [err, setErr] = useState<string | null>(null);
   const [d, reload_d, err_d] = useData(async (db) => {
     const projects = await repo.listProjects(db);
     const reports = await Promise.all(projects.map(async (p) => ({ p, r: await repo.projectReport(db, p.id) })));
     return { reports, tasks: await repo.listTasks(db, project != null ? { project_id: project } : {}), stuck: await repo.stuckTasks(db) };
   }, [project]);
+  const inSpace = (pid: number | null) => space === 'all' || (pid != null && d?.reports.find((x) => x.p.id === pid)?.p.space === space) || (pid == null && space === 'personal');
   const run = async (f: (db: Awaited<ReturnType<typeof initServices>>) => Promise<unknown>) => {
     setErr(null);
     try { await f(await initServices()); } catch (e: any) { setErr(String(e?.message ?? e)); }
     emitChange();
   };
   if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
-  const tasks = filter === 'open' ? d.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled') : d.tasks;
+  const tasks = (filter === 'open' ? d.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled') : d.tasks).filter((t) => inSpace(t.project_id));
   return <>
     <Card title="פרויקטים">
-      {d.reports.length === 0 ? <Empty text="עוד אין פרויקטים." /> : d.reports.map(({ p, r }) => (
+      <Row style={{ flexWrap: 'wrap' }}><Chip text="כל המרחבים" active={space === 'all'} onPress={() => setSpace('all')} />{SPACES.map((sp) => <Chip key={sp} text={SPACE_HE[sp]} active={space === sp} onPress={() => setSpace(sp)} />)}</Row>
+      {d.reports.filter(({ p }) => space === 'all' || p.space === space).length === 0 ? <Empty text="עוד אין פרויקטים במרחב הזה." /> : d.reports.filter(({ p }) => space === 'all' || p.space === space).map(({ p, r }) => (
         <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`פרויקט ${p.name}, ${r.percent} אחוז הושלם`} onPress={() => setProject(project === p.id ? null : p.id)}
           style={{ gap: 4, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8 }}>
           <Row style={{ justifyContent: 'space-between' }}><P style={{ fontWeight: '700', flex: 1 }}>{p.name}</P><Badge text={`${r.percent}%`} tone={r.percent === 100 ? 'good' : 'info'} /></Row>
@@ -45,12 +49,15 @@ export function TasksPanel() {
           {project === p.id ? <View style={{ gap: 4 }}>
             <P dim>מצב הפרויקט:</P>
             <Row style={{ flexWrap: 'wrap' }}>{PROJECT_STATUSES.map((ps) => <Chip key={ps} text={he(ps)} active={p.status === ps} onPress={() => run((db) => repo.updateProject(db, p.id, { status: ps }))} />)}</Row>
+            <P dim>מרחב:</P>
+            <Row>{SPACES.map((sp) => <Chip key={sp} text={SPACE_HE[sp]} active={p.space === sp} onPress={() => run((db) => repo.updateProject(db, p.id, { space: sp }))} />)}</Row>
           </View> : null}
         </Pressable>
       ))}
       <Field label="פרויקט חדש" value={pname} onChangeText={setPname} placeholder="שם הפרויקט" />
       <Field value={pgoal} onChangeText={setPgoal} placeholder="מטרה (לא חובה)" accessibilityLabel="מטרת הפרויקט" />
-      <Button small title="יצירת פרויקט" disabled={!pname.trim()} onPress={() => run(async (db) => { await repo.createProject(db, pname.trim(), pgoal.trim()); setPname(''); setPgoal(''); })} />
+      <Row><P dim>מרחב:</P>{SPACES.map((sp) => <Chip key={sp} text={SPACE_HE[sp]} active={newSpace === sp} onPress={() => setNewSpace(sp)} />)}</Row>
+      <Button small title="יצירת פרויקט" disabled={!pname.trim()} onPress={() => run(async (db) => { await repo.createProject(db, pname.trim(), pgoal.trim(), newSpace); setPname(''); setPgoal(''); })} />
     </Card>
 
     {d.stuck.length ? <Card title="משימות תקועות" right={<Badge text={String(d.stuck.length)} tone="warn" />}>

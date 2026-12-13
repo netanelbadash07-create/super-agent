@@ -23,18 +23,18 @@ export const listActivity = (db: Db, limit = 50) =>
   db.all<ActivityRow>('SELECT * FROM activity ORDER BY id DESC LIMIT ?', [limit]);
 
 // ---------- projects & tasks ----------
-export async function createProject(db: Db, name: string, goal = ''): Promise<Project> {
+export async function createProject(db: Db, name: string, goal = '', space = 'personal'): Promise<Project> {
   const t = now();
-  const r = await db.run('INSERT INTO projects (name, goal, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [name, goal, 'new', t, t]);
+  const r = await db.run('INSERT INTO projects (name, goal, status, created_at, updated_at, space) VALUES (?, ?, ?, ?, ?, ?)', [name, goal, 'new', t, t, space]);
   return (await getProject(db, r.lastId))!;
 }
 export const getProject = (db: Db, id: number) => db.get<Project>('SELECT * FROM projects WHERE id = ?', [id]);
 export const listProjects = (db: Db) => db.all<Project>('SELECT * FROM projects ORDER BY updated_at DESC');
-export async function updateProject(db: Db, id: number, patch: Partial<Pick<Project, 'name' | 'goal' | 'status'>>) {
+export async function updateProject(db: Db, id: number, patch: Partial<Pick<Project, 'name' | 'goal' | 'status' | 'space'>>) {
   const p = await getProject(db, id);
   if (!p) return null;
-  await db.run('UPDATE projects SET name = ?, goal = ?, status = ?, updated_at = ? WHERE id = ?',
-    [patch.name ?? p.name, patch.goal ?? p.goal, patch.status ?? p.status, now(), id]);
+  await db.run('UPDATE projects SET name = ?, goal = ?, status = ?, space = ?, updated_at = ? WHERE id = ?',
+    [patch.name ?? p.name, patch.goal ?? p.goal, patch.status ?? p.status, patch.space ?? p.space, now(), id]);
   return getProject(db, id);
 }
 

@@ -7,6 +7,7 @@ import { initServices, loadSettings, kickJobs } from '../src/core/services';
 import { runDueAutomations } from '../src/core/automations';
 import { startCloudLoop, syncCloud } from '../src/core/cloud';
 import { QaHost } from '../src/ui/QaHost';
+import { registerBackground } from '../src/core/background';
 import { C } from '../src/ui/theme';
 
 if (Platform.OS !== 'web' && !I18nManager.isRTL) {
@@ -29,6 +30,7 @@ export default function RootLayout() {
         setReady(true);
         runDueAutomations().catch(() => {});
         startCloudLoop();
+        registerBackground().catch(() => {});
       } catch (e: any) { setError(String(e?.message ?? e)); }
     })();
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') { kickJobs(); runDueAutomations().catch(() => {}); syncCloud().catch(() => {}); } else if (s === 'background') { syncCloud().catch(() => {}); } });

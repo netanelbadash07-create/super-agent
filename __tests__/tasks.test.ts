@@ -84,3 +84,12 @@ test("what's new lists only what changed since the last visit", async () => {
   expect(n.docs.map((d) => d.title)).toEqual(['הצעת מחיר']);
   expect(n.pending.map((a) => a.summary)).toEqual(['שיתוף סיכום']);
 });
+
+test('projects belong to a space: personal, work or business', async () => {
+  const db = await testDb();
+  const a = await repo.createProject(db, 'בית');
+  const b = await repo.createProject(db, 'לקוח', '', 'work');
+  expect(a.space).toBe('personal');
+  expect(b.space).toBe('work');
+  expect((await repo.updateProject(db, a.id, { space: 'business' }))!.space).toBe('business');
+});

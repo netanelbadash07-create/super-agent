@@ -16,7 +16,10 @@ export type RunStatus = 'running' | 'waiting_approval' | 'done' | 'failed' | 'ca
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'executed' | 'failed';
 
-export interface Project { id: number; name: string; goal: string; status: string; created_at: string; updated_at: string }
+export const SPACES = ['personal', 'work', 'business'] as const;
+export type Space = typeof SPACES[number];
+export const SPACE_HE: Record<Space, string> = { personal: 'אישי', work: 'עבודה', business: 'עסק' };
+export interface Project { id: number; name: string; goal: string; status: string; created_at: string; updated_at: string; space: Space }
 export interface Task {
   id: number; project_id: number | null; title: string; details: string; status: TaskStatus;
   priority: number; depends_on: string; due: string | null; created_at: string; updated_at: string;

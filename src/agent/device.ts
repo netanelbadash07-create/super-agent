@@ -24,6 +24,8 @@ export interface Device {
   copyToClipboard(text: string): Promise<boolean>;
   /** Opens the phone's calendar with a prefilled event; the user saves it there. */
   addCalendarEvent(e: { title: string; start: Date; end: Date; location?: string; notes?: string }): Promise<boolean>;
+  /** Events from the phone's own calendars (Google account included), read-only. Null when not allowed or not available. */
+  readCalendar?(from: Date, to: Date): Promise<{ title: string; start: string; end: string; location: string; calendar: string; allDay: boolean }[] | null>;
   /** Reading the screen and acting in other apps (Android accessibility). Absent on web. */
   control?: PhoneController;
 }

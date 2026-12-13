@@ -2,7 +2,7 @@
   "expo": {
     "name": "SUPER AGENT",
     "slug": "super-agent",
-    "version": "1.6.0",
+    "version": "1.6.1",
     "orientation": "portrait",
     "scheme": "superagent",
     "userInterfaceStyle": "dark",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.meital.superagent",
-      "versionCode": 8,
+      "versionCode": 9,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#06150f"
@@ -39,6 +39,12 @@
         }
       ],
       "expo-sqlite",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "SUPER AGENT קורא את היומן רק כשאת מבקשת, כדי לתכנן ולתזכר."
+        }
+      ],
       "expo-secure-store",
       [
         "expo-localization",

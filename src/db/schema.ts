@@ -154,6 +154,9 @@ export const MIGRATIONS: string[] = [
   UPDATE projects SET status = 'in_progress' WHERE status = 'active';
   ALTER TABLE ai_calls ADD COLUMN provider TEXT NOT NULL DEFAULT 'gemini';
   `,
+  `
+  ALTER TABLE projects ADD COLUMN space TEXT NOT NULL DEFAULT 'personal';
+  `,
 ];
 
 // Tables that are copied to the cloud (see src/cloud/sync.ts).
