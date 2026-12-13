@@ -60,7 +60,7 @@ test('a picture from the file center lands on its slide and in the PDF, and Word
   let html = '';
   const device: any = { writeFile: async (n: string, c: string) => { files[n] = c; return n; }, fileExists: async () => true, htmlToPdf: async (h: string) => { html = h; return 'x.pdf'; } };
   const d = await repo.createDocument(db, 'מצגת', 'md', md);
-  const r = await exportDocument(device, d, 'pptx', (id: number) => repo.imageDataUrl(db, id));
+  const r = await exportDocument(device, d, 'pptx', (id: number) => repo.getDocument(db, id));
   expect(r.verified).toBe(true);
   const zip = await JSZip.loadAsync(files['מצגת.pptx'], { base64: true });
   expect(Object.keys(zip.files)).toContain('ppt/media/image3.png');
@@ -68,9 +68,9 @@ test('a picture from the file center lands on its slide and in the PDF, and Word
   expect(await zip.file('ppt/slides/_rels/slide3.xml.rels').async('string')).toContain('../media/image3.png');
   expect(await zip.file('ppt/slides/slide2.xml').async('string')).not.toContain('<p:pic>');
   expect((await checkOfficeFile(files['מצגת.pptx'], 'pptx')).ok).toBe(true);
-  await exportDocument(device, d, 'pdf', (id: number) => repo.imageDataUrl(db, id));
+  await exportDocument(device, d, 'pdf', (id: number) => repo.getDocument(db, id));
   expect(html).toContain('<img alt="המוצר שלנו" src="data:image/png;base64,');
-  await exportDocument(device, d, 'docx', (id: number) => repo.imageDataUrl(db, id));
+  await exportDocument(device, d, 'docx', (id: number) => repo.getDocument(db, id));
   const docx = await JSZip.loadAsync(files['מצגת.docx'], { base64: true });
   expect(await docx.file('word/document.xml').async('string')).toContain('תמונה: המוצר שלנו');
   expect(markdownToHtml('![x](javascript:alert(1))')).not.toContain('<img');

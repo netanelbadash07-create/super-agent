@@ -230,6 +230,7 @@ async function waitText(page, t, ms = 20000) {
   await step('משימות: פרויקט, התחלה והשהיה, אחראי', async () => {
     await clickText(page, 'בקרה');
     await clickText(page, 'פרויקטים ומשימות');
+    await waitText(page, 'מה עכשיו (מנהל המשימות)');
     await page.type('input[aria-label="פרויקט חדש"],textarea[aria-label="פרויקט חדש"]', 'פרויקט בדיקה');
     await clickText(page, 'יצירת פרויקט');
     await waitText(page, '0 מתוך 0 הושלמו');

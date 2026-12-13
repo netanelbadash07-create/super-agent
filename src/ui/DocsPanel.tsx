@@ -10,6 +10,16 @@ import { exportDocument, EXPORT_MIME, type ExportKind } from '../core/exportDoc'
 import { confirmAsk } from './confirm';
 import { pickFileForImport } from '../core/importDoc';
 import { isImageDoc, imageMime } from '../lib/b64';
+import { chartSvg, parseChart } from '../lib/chart';
+import { SvgView } from './SvgView';
+
+/** A chart from the file center, drawn from its numbers. */
+function DocChart({ id }: { id: number }) {
+  const [d] = useData((db) => repo.getDocument(db, id), [id]);
+  const c = d ? parseChart(d.content) : null;
+  if (!d) return null;
+  return c ? <SvgView svg={chartSvg(c)} /> : <P dim>נתוני התרשים פגומים.</P>;
+}
 
 /** A picture from the file center, loaded only when its card is shown. */
 function DocImage({ id }: { id: number }) {
@@ -37,7 +47,7 @@ export function DocsPanel() {
     try {
       const d = await repo.getDocument(await initServices(), id);
       if (!d) throw new Error('המסמך לא נמצא');
-      const r = await exportDocument(device, d, as, async (id) => repo.imageDataUrl(await initServices(), id));
+      const r = await exportDocument(device, d, as, async (id) => repo.getDocument(await initServices(), id));
       if (!r.verified) throw new Error(r.detail);
       const shared = await device.shareFile(r.uri, EXPORT_MIME[as]);
       setMsg({ ok: true, text: shared === 'shared' ? `הקובץ ${r.name} נוצר ונפתח חלון שיתוף.` : `הקובץ ${r.name} נשמר בטלפון.` });
@@ -89,6 +99,9 @@ export function DocsPanel() {
         {isImageDoc(d.format) ? <>
           <DocImage id={d.id} />
           <Row><Button small kind="quiet" title="שיתוף או שמירה" busy={busy === `${d.id}share`} onPress={() => shareImage(d.id)} /></Row>
+        </> : d.format === 'chart' ? <>
+          <DocChart id={d.id} />
+          <Row>{KINDS.map(([k, label]) => <Button key={k} small kind="quiet" title={label} busy={busy === `${d.id}${k}`} onPress={() => exp(d.id, k)} />)}</Row>
         </> : <>
           <P dim>{d.content.slice(0, 140)}</P>
           <Row>{KINDS.map(([k, label]) => <Button key={k} small kind="quiet" title={label} busy={busy === `${d.id}${k}`} onPress={() => exp(d.id, k)} />)}</Row>
@@ -98,7 +111,7 @@ export function DocsPanel() {
           <Button small kind="danger" title="מחיקה" onPress={async () => { if (await confirmAsk('מחיקת מסמך', `למחוק את "${d.title}" וכל הגרסאות שלו?`)) { await repo.deleteDocument(await initServices(), d.id); if (openId === d.id) setOpenId(null); emitChange(); } }} />
         </Row>
         {openId === d.id && open?.d ? <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8 }}>
-          {isImageDoc(open.d.format) ? null : <P selectable>{open.d.content.slice(0, 4000)}{open.d.content.length > 4000 ? '…' : ''}</P>}
+          {isImageDoc(open.d.format) || open.d.format === 'chart' ? null : <P selectable>{open.d.content.slice(0, 4000)}{open.d.content.length > 4000 ? '…' : ''}</P>}
           {projects?.length ? <Row><P dim>תיקייה:</P><Chip text="בלי פרויקט" active={open.d.project_id == null} onPress={async () => { await repo.setDocumentProject(await initServices(), d.id, null); emitChange(); }} />{projects.map((p) => <Chip key={p.id} text={p.name} active={open.d!.project_id === p.id} onPress={async () => { await repo.setDocumentProject(await initServices(), d.id, p.id); emitChange(); }} />)}</Row> : null}
           <P style={{ fontWeight: '700' }}>גרסאות ({open.versions.length})</P>
           {open.versions.map((v) => (

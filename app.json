@@ -2,7 +2,7 @@
   "expo": {
     "name": "SUPER AGENT",
     "slug": "super-agent",
-    "version": "1.6.2",
+    "version": "1.6.3",
     "orientation": "portrait",
     "scheme": "superagent",
     "userInterfaceStyle": "dark",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.meital.superagent",
-      "versionCode": 10,
+      "versionCode": 11,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#06150f"

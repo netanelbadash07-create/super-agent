@@ -16,6 +16,7 @@ import { enqueueNight, listCloudJobs } from '../cloud/night';
 import { lastUsageSnapshot } from '../core/backgroundTick';
 import { generateImage } from '../core/images';
 import { isImageDoc, imageMime } from '../lib/b64';
+import { chartProblem, chartSvg, parseChart, type ChartSpec, type ChartType } from '../lib/chart';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
 export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | 'documents';
@@ -412,6 +413,7 @@ export const TOOLS: ToolDef[] = [
     async execute(a, ctx) {
       const cur = await repo.getDocument(ctx.db, num(a.id));
       if (cur && isImageDoc(cur.format)) return fail('זו תמונה. כדי לשנות אותה יוצרים תמונה חדשה עם create_image.');
+      if (cur?.format === 'chart') { const c = parseChart(str(a.content)); const p = c ? chartProblem(c) : 'התוכן צריך להיות JSON של תרשים: type, title, labels, values'; if (p) return fail(p); }
       const d = await repo.updateDocument(ctx.db, num(a.id), str(a.content));
       return d ? ok(`המסמך עודכן לגרסה ${d.version}`, { id: d.id, version: d.version }, d.content === str(a.content), 'התוכן נקרא בחזרה') : fail('המסמך לא נמצא');
     },
@@ -426,7 +428,7 @@ export const TOOLS: ToolDef[] = [
       if (isImageDoc(d.format)) return fail('זו תמונה, והיא כבר קובץ. אפשר לשתף אותה ממרכז הקבצים.');
       const as = (str(a.as) === 'doc' ? 'docx' : str(a.as)) as ExportKind;
       if (!(as in EXPORT_MIME)) return fail('סוג קובץ לא נתמך');
-      const r = await exportDocument(ctx.device, d, as, (id) => repo.imageDataUrl(ctx.db, id));
+      const r = await exportDocument(ctx.device, d, as, (id) => repo.getDocument(ctx.db, id));
       return ok(`הקובץ נוצר: ${r.name}`, { uri: r.uri }, r.verified, r.detail);
     },
   },
@@ -444,6 +446,20 @@ export const TOOLS: ToolDef[] = [
         const back = await repo.getDocument(ctx.db, d.id);
         return ok(`התמונה "${d.title}" נשמרה במרכז הקבצים (#${d.id})`, { id: d.id, title: d.title, bytes: img.bytes }, !!back && back.content === img.dataUrl, 'התמונה התקבלה, נשמרה ונקראה בחזרה');
       } catch (e: any) { return fail(String(e?.message ?? e)); }
+    },
+  },
+  {
+    name: 'create_chart', label: 'יצירת תרשים', risk: 'safe', category: 'documents',
+    description: 'Create a chart (bar, line or pie) from numbers and save it in the file center. It shows in the app, exports to PDF as a picture and to Excel as a table. Put it in a document or on a slide with a line ![title](doc:ID).',
+    parameters: { type: 'object', properties: { title: { type: 'string' }, type: { type: 'string', enum: ['bar', 'line', 'pie'] }, labels: { type: 'array', items: { type: 'string' } }, values: { type: 'array', items: { type: 'number' } }, unit: { type: 'string', description: 'e.g. ₪ or שעות' } }, required: ['title', 'type', 'labels', 'values'] },
+    async execute(a, ctx) {
+      const spec: ChartSpec = { type: str(a.type) as ChartType, title: str(a.title), labels: (Array.isArray(a.labels) ? a.labels : []).map((x: unknown) => str(x)), values: (Array.isArray(a.values) ? a.values : []).map((x: unknown) => Number(x)), ...(a.unit ? { unit: str(a.unit) } : {}) };
+      const problem = chartProblem(spec);
+      if (problem) return fail(problem);
+      const d = await repo.createDocument(ctx.db, spec.title, 'chart', JSON.stringify(spec));
+      const back = parseChart((await repo.getDocument(ctx.db, d.id))?.content ?? '');
+      const svg = back ? chartSvg(back) : '';
+      return ok(`התרשים "${spec.title}" נשמר במרכז הקבצים (#${d.id})`, { id: d.id, title: spec.title }, !!back && svg.includes('<svg') && svg.length > 500, 'התרשים נשמר, נקרא בחזרה וצויר');
     },
   },
   {
