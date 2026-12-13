@@ -2,7 +2,8 @@ import { Platform } from 'react-native';
 import type { Db } from '../db/types';
 import { getDb } from '../db/expoDb';
 import * as repo from '../db/repo';
-import { GeminiEngine, DEFAULT_MODELS } from '../ai/gemini';
+import { DEFAULT_MODELS, sanitizeKey, type AiEngine } from '../ai/gemini';
+import { ChainEngine, orderProviders, providerInfo, PROVIDERS, type ProviderConfig } from '../ai/providers';
 import { device } from '../agent/deviceImpl';
 import type { PhoneMode } from '../agent/device';
 import type { AgentDeps } from '../agent/agent';
@@ -23,7 +24,15 @@ export interface AppSettings {
   phoneMode: PhoneMode;
   autoAllowed: string[];
   timeoutSec: number;
+  /** AI providers in the model manager (keys come from secure storage). */
+  providers: ProviderConfig[];
+  /** The provider the chat uses first. */
+  primary: string;
+  /** Provider for the app studio; '' = same as the chat. */
+  studioProvider: string;
 }
+
+const keyName = (id: string) => (id === 'gemini' ? 'gemini_key' : `ai_key_${id}`);
 
 let db: Db | null = null;
 let runner: JobRunner | null = null;
@@ -68,39 +77,78 @@ export function kickJobs() { runner?.drain().catch(() => {}); }
 export async function loadSettings(): Promise<AppSettings> {
   const d = await initServices();
   const models = (await repo.getSetting(d, 'models', '')).split(',').map((s) => s.trim()).filter(Boolean);
+  const gemKey = sanitizeKey((await getSecret('gemini_key')) ?? '');
+  let stored: Omit<ProviderConfig, 'key'>[] = [];
+  try { stored = JSON.parse(await repo.getSetting(d, 'ai_providers', '[]')); } catch { stored = []; }
+  if (!stored.some((x) => x.id === 'gemini')) stored.unshift({ id: 'gemini', enabled: !!gemKey || !stored.length, models: models.length ? models : DEFAULT_MODELS });
+  const providers: ProviderConfig[] = [];
+  for (const x of stored) {
+    if (!providerInfo(x.id)) continue;
+    const key = x.id === 'gemini' ? gemKey : sanitizeKey((await getSecret(keyName(x.id))) ?? '');
+    providers.push({ id: x.id, enabled: !!x.enabled, models: x.id === 'gemini' && models.length ? models : (x.models ?? []), baseUrl: x.baseUrl, key });
+  }
   settingsCache = {
-    apiKey: (await getSecret('gemini_key')) ?? '',
+    apiKey: gemKey,
     models: models.length ? models : DEFAULT_MODELS,
     studioModels: (await repo.getSetting(d, 'studio_models', '')).split(',').map((s) => s.trim()).filter(Boolean),
     phoneMode: ((await repo.getSetting(d, 'phone_mode', 'approve')) as PhoneMode),
     autoAllowed: (await repo.getSetting(d, 'auto_allowed', '')).split(',').filter(Boolean),
     timeoutSec: Number(await repo.getSetting(d, 'timeout_sec', '60')) || 60,
+    providers,
+    primary: await repo.getSetting(d, 'ai_primary', 'gemini'),
+    studioProvider: await repo.getSetting(d, 'ai_studio_provider', ''),
   };
   return settingsCache;
 }
 
 export async function saveSettings(patch: Partial<AppSettings>) {
   const d = await initServices();
-  if (patch.apiKey !== undefined) await setSecret('gemini_key', patch.apiKey.trim());
+  if (patch.apiKey !== undefined) await setSecret('gemini_key', sanitizeKey(patch.apiKey));
   if (patch.models) await repo.setSetting(d, 'models', patch.models.join(','));
   if (patch.studioModels) await repo.setSetting(d, 'studio_models', patch.studioModels.join(','));
   if (patch.phoneMode) await repo.setSetting(d, 'phone_mode', patch.phoneMode);
   if (patch.autoAllowed) await repo.setSetting(d, 'auto_allowed', patch.autoAllowed.join(','));
   if (patch.timeoutSec) await repo.setSetting(d, 'timeout_sec', String(patch.timeoutSec));
+  if (patch.primary !== undefined) await repo.setSetting(d, 'ai_primary', patch.primary);
+  if (patch.studioProvider !== undefined) await repo.setSetting(d, 'ai_studio_provider', patch.studioProvider);
   await loadSettings();
   emitChange();
 }
 
-export function engine(signal?: AbortSignal, purpose: 'chat' | 'studio' = 'chat'): GeminiEngine {
+/** Saves one provider of the model manager. The key goes to secure storage, never to the database. */
+export async function saveProvider(id: string, patch: { key?: string; enabled?: boolean; models?: string[]; baseUrl?: string }) {
+  const d = await initServices();
+  if (!providerInfo(id)) throw new Error('ספק לא מוכר');
+  const s = settingsCache ?? (await loadSettings());
+  const list = s.providers.map(({ key: _k, ...rest }) => rest);
+  let cur = list.find((x) => x.id === id);
+  if (!cur) { cur = { id, enabled: false, models: [] }; list.push(cur); }
+  if (patch.enabled !== undefined) cur.enabled = patch.enabled;
+  if (patch.models) { cur.models = patch.models.map((m) => m.trim()).filter(Boolean); if (id === 'gemini') await repo.setSetting(d, 'models', cur.models.join(',')); }
+  if (patch.baseUrl !== undefined) cur.baseUrl = patch.baseUrl.trim();
+  if (patch.key !== undefined) await setSecret(keyName(id), sanitizeKey(patch.key));
+  await repo.setSetting(d, 'ai_providers', JSON.stringify(list));
+  await loadSettings();
+  emitChange();
+}
+
+/** The chat engine: the primary provider, then free or local backups only. */
+export function engine(signal?: AbortSignal, purpose: 'chat' | 'studio' = 'chat'): AiEngine {
   const s = settingsCache;
-  return new GeminiEngine({
-    apiKey: s?.apiKey ?? '',
-    models: purpose === 'studio' && s?.studioModels?.length ? s.studioModels : s?.models,
+  const list = (s?.providers ?? []).map((c) => (c.id === 'gemini' && purpose === 'studio' && s?.studioModels?.length ? { ...c, models: s.studioModels } : c));
+  const primary = purpose === 'studio' && s?.studioProvider ? s.studioProvider : s?.primary ?? 'gemini';
+  return new ChainEngine(orderProviders(list, primary), {
     timeoutMs: (s?.timeoutSec ?? 60) * 1000,
     signal,
     onCall: (m) => { if (db) repo.recordAiCall(db, m.model, m.ok, m.latencyMs, m.errorKind).catch(() => {}); },
   });
 }
+
+/** True when at least one provider is on and has what it needs. */
+export function hasAi(s: AppSettings): boolean {
+  return s.providers.some((c) => c.enabled && (!providerInfo(c.id)?.needsKey || !!c.key));
+}
+export { PROVIDERS };
 
 /** Engine for the app studio: its own models when chosen in settings. */
 export const studioEngine = (signal?: AbortSignal) => engine(signal, 'studio');

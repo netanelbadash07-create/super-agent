@@ -1,12 +1,12 @@
 import type { Db } from '../db/types';
 import * as repo from '../db/repo';
-import type { GeminiEngine } from '../ai/gemini';
+import type { AiEngine } from '../ai/gemini';
 import { roleById } from '../agent/roles';
 import { parseFileBlocks, staticCheck, securityCheck, runtimeIssues, bundle, TEST_HARNESS, type GenFile, type RuntimeReport, type StaticIssue } from './files';
 
 export interface BuilderDeps {
   db: Db;
-  engine: () => GeminiEngine;
+  engine: () => AiEngine;
   /** Runs the bundled HTML in an isolated browser and returns the harness report (null on timeout). */
   runtimeTest: (html: string, projectId: number) => Promise<RuntimeReport | null>;
   log: (line: string) => Promise<void>;

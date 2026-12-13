@@ -15,13 +15,13 @@ export async function systemCheck(db: Db, opts: { hasAiKey: boolean; pingAi?: ()
     out.push({ name: 'מסד הנתונים בטלפון', ok: integrity?.integrity_check === 'ok', detail: `גרסת מבנה ${ver?.v}, ${rows} רשומות, בדיקת שלמות: ${integrity?.integrity_check}` });
   } catch (e: any) { out.push({ name: 'מסד הנתונים בטלפון', ok: false, detail: String(e?.message ?? e) }); }
 
-  if (!opts.hasAiKey) out.push({ name: 'מנוע ה־AI (Gemini)', ok: null, detail: 'אין מפתח. מזינים בהגדרות.' });
-  else if (opts.pingAi) { try { out.push({ name: 'מנוע ה־AI (Gemini)', ok: true, detail: await opts.pingAi() }); } catch (e: any) { out.push({ name: 'מנוע ה־AI (Gemini)', ok: false, detail: e?.hebrew ?? String(e?.message ?? e) }); } }
+  if (!opts.hasAiKey) out.push({ name: 'מנוע ה־AI', ok: null, detail: 'אין מודל מחובר. מחברים בהגדרות › מנהל מודלים.' });
+  else if (opts.pingAi) { try { out.push({ name: 'מנוע ה־AI', ok: true, detail: await opts.pingAi() }); } catch (e: any) { out.push({ name: 'מנוע ה־AI', ok: false, detail: [e?.full ?? e?.hebrew ?? String(e?.message ?? e), e?.network].filter(Boolean).join(' ') }); } }
 
   const stats = await repo.aiStatsToday(db);
   out.push({ name: 'בקשות AI היום', ok: stats.total === 0 ? null : stats.ok / stats.total >= 0.8, detail: `${stats.total} בקשות, ${stats.ok} הצליחו` });
 
-  if (opts.cloud) { try { const c = await opts.cloud(); out.push({ name: 'ענן Supabase', ok: c === null ? null : true, detail: c ?? 'הענן לא מחובר' }); } catch (e: any) { out.push({ name: 'ענן Supabase', ok: false, detail: e?.hebrew ?? String(e?.message ?? e) }); } }
+  if (opts.cloud) { try { const c = await opts.cloud(); out.push({ name: 'ענן Supabase', ok: c === null ? null : true, detail: c ?? 'הענן לא מחובר. אפשר לחבר בלחיצה אחת למטה.' }); } catch (e: any) { out.push({ name: 'ענן Supabase', ok: false, detail: e?.hebrew ?? String(e?.message ?? e) }); } }
 
   for (const c of await repo.listConnections(db)) out.push({ name: `חיבור ${c.service}`, ok: c.status === 'connected' ? true : c.status === 'error' ? false : null, detail: c.status === 'connected' ? `מחובר (${c.account})` : c.last_error ?? 'לא מחובר' });
 

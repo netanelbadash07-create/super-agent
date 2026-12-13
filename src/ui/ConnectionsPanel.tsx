@@ -4,7 +4,8 @@ import { Card, P, Button, Field, Badge, Row, Empty, LoadState } from './kit';
 import { C } from './theme';
 import { useData } from './useData';
 import * as repo from '../db/repo';
-import { initServices, loadSettings } from '../core/services';
+import { initServices, loadSettings, hasAi } from '../core/services';
+import { providerInfo } from '../ai/providers';
 import { SERVICES, testConnection, disconnect, type ServiceId } from '../core/connections';
 import { tokenStore } from '../core/tokenStore';
 import { cloudSetup } from '../core/cloud';
@@ -16,9 +17,9 @@ export function ConnectionsPanel() {
   const [d, reload_d, err_d] = useData(async (db) => ({ s: await loadSettings(), conns: await repo.listConnections(db), cloud: await cloudSetup() }));
   if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
   return <>
-    <Card title="Gemini (מנוע ה־AI)" right={<Badge text={d.s.apiKey ? 'מחובר' : 'לא מחובר'} tone={d.s.apiKey ? 'good' : 'bad'} />}>
-      <P dim>מפתח חינמי מ־Google AI Studio, שמור מוצפן בטלפון. בלי חיוב בפרויקט של המפתח אין שום עלות.</P>
-      <Button small kind="quiet" title="להגדרות" onPress={() => router.push('/settings')} />
+    <Card title="מנוע ה־AI" right={<Badge text={hasAi(d.s) ? `מחובר: ${providerInfo(d.s.primary)?.name ?? ''}` : 'לא מחובר'} tone={hasAi(d.s) ? 'good' : 'bad'} />}>
+      <P dim>Gemini, Groq, OpenRouter, Mistral, Ollama, OpenAI או Anthropic. מחברים ובודקים במנהל המודלים בהגדרות. המפתחות שמורים מוצפנים בטלפון.</P>
+      <Button small kind="quiet" title="למנהל המודלים" onPress={() => router.push('/settings')} />
     </Card>
     <Card title="ענן Supabase" right={<Badge text={d.cloud.enabled && d.cloud.connected ? 'מחובר' : 'כבוי'} tone={d.cloud.enabled ? 'good' : 'neutral'} />}>
       <P dim>גיבוי, סנכרון, עבודת לילה ודוח בוקר. מנהלים בהגדרות.</P>

@@ -5,7 +5,7 @@ import { Screen, H2, P, Card, Button, Field, Badge, Row, Chip, Empty, he, status
 import { C } from '../../src/ui/theme';
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
-import { initServices, kickJobs, jobs, device, loadSettings } from '../../src/core/services';
+import { initServices, kickJobs, jobs, device, loadSettings, hasAi } from '../../src/core/services';
 import { emitChange } from '../../src/core/bus';
 import { bundle } from '../../src/builder/files';
 import { zipProject, safeName } from '../../src/builder/zip';
@@ -52,7 +52,7 @@ export default function StudioProject() {
   };
   const requestChange = async () => {
     if (request.trim().length < 3) return;
-    if (!(await loadSettings()).apiKey) { setMsg('צריך מפתח Gemini בהגדרות.'); return; }
+    if (!hasAi(await loadSettings())) { setMsg('צריך לחבר מודל במנהל המודלים בהגדרות.'); return; }
     const db = await initServices();
     await repo.enqueueJob(db, 'builder_modify', { projectId: pid, request: request.trim() }, pid);
     setRequest(''); setTab('status'); emitChange(); kickJobs();

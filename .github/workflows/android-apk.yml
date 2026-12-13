@@ -9,6 +9,7 @@ on:
         default: "1.0.0"
 permissions:
   contents: write
+  id-token: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -45,12 +46,25 @@ jobs:
         working-directory: android
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
       - name: Name the APK
         run: |
           mkdir -p out
           cp android/app/build/outputs/apk/release/app-release.apk "out/SUPER-AGENT-${{ inputs.version }}.apk"
           sha256sum out/*.apk | tee out/SHA256.txt
+      - name: Direct download link (Supabase Storage, no sign-in needed)
+        run: |
+          set -e
+          V="${{ inputs.version }}"
+          OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=super-agent-apk-upload" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          curl -sS -f -X POST -H "Authorization: Bearer $OIDC" "https://buvsncngflediiunrkoa.supabase.co/functions/v1/apk-upload?version=$V" -o urls.json
+          for NAME in "SUPER-AGENT-$V.apk" "SUPER-AGENT.apk"; do
+            URL=$(python3 -c "import json,sys;print(json.load(open('urls.json'))['urls'][sys.argv[1]])" "$NAME")
+            curl -sS -f -X PUT -H "Content-Type: application/vnd.android.package-archive" -H "x-upsert: true" --data-binary @"out/SUPER-AGENT-$V.apk" "$URL" > /dev/null
+          done
+          rm -f urls.json
+          echo "Direct link: https://buvsncngflediiunrkoa.supabase.co/storage/v1/object/public/downloads/SUPER-AGENT.apk"
+          curl -sS -I "https://buvsncngflediiunrkoa.supabase.co/storage/v1/object/public/downloads/SUPER-AGENT-$V.apk" | head -5
       - uses: actions/upload-artifact@v4
         with:
           name: super-agent-apk

@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { View, Linking } from 'react-native';
 import { Screen, H1, P, Card, Button, Field, Badge, Row, Chip } from '../../src/ui/kit';
 import { C } from '../../src/ui/theme';
-import { loadSettings, saveSettings, engine, initServices, isWeb } from '../../src/core/services';
-import { listModels, pickDefaultModels, AiError, DEFAULT_MODELS } from '../../src/ai/gemini';
+import { loadSettings, saveSettings, initServices, isWeb } from '../../src/core/services';
+import { ModelManager } from '../../src/ui/ModelManager';
 import { TOOLS } from '../../src/agent/tools';
 import type { PhoneMode } from '../../src/agent/device';
 import * as repo from '../../src/db/repo';
@@ -15,54 +15,14 @@ import { exportBackupFile, importBackupFile } from '../../src/core/backup';
 import { confirmAsk } from '../../src/ui/confirm';
 
 export default function Settings() {
-  const [key, setKey] = useState('');
-  const [hasKey, setHasKey] = useState(false);
-  const [models, setModels] = useState<string[]>(DEFAULT_MODELS);
-  const [studioModels, setStudioModels] = useState<string[]>([]);
-  const [available, setAvailable] = useState<string[]>([]);
   const [mode, setMode] = useState<PhoneMode>('approve');
   const [auto, setAuto] = useState<string[]>([]);
   const [timeout, setTimeoutSec] = useState('60');
-  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
-  const [testing, setTesting] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState<'in' | 'out' | null>(null);
 
-  useEffect(() => { loadSettings().then((s) => { setHasKey(!!s.apiKey); setModels(s.models); setStudioModels(s.studioModels); setMode(s.phoneMode); setAuto(s.autoAllowed); setTimeoutSec(String(s.timeoutSec)); }); }, []);
+  useEffect(() => { loadSettings().then((s) => { setMode(s.phoneMode); setAuto(s.autoAllowed); setTimeoutSec(String(s.timeoutSec)); }); }, []);
 
-  const saveKey = async () => {
-    await saveSettings({ apiKey: key });
-    setHasKey(!!key.trim()); setKey(''); setSaved('המפתח נשמר בצורה מוצפנת בטלפון.');
-    if (key.trim()) runTest();
-  };
-  const runTest = async () => {
-    setTesting(true); setTest(null);
-    try {
-      const s = await loadSettings();
-      const av = await listModels(s.apiKey);
-      setAvailable(av);
-      let use = s.models;
-      if (!s.models.every((m) => av.includes(m))) {
-        use = pickDefaultModels(av);
-        await saveSettings({ models: use });
-        setModels(use);
-      }
-      const t0 = Date.now();
-      const r = await engine().generate({ contents: [{ role: 'user', parts: [{ text: 'ענה במילה אחת: תקין' }] }], maxOutputTokens: 50 });
-      setTest({ ok: true, text: `החיבור תקין. המודל ${r.model} ענה תוך ${((Date.now() - t0) / 1000).toFixed(1)} שניות. ${av.length} מודלים זמינים למפתח.` });
-    } catch (e) {
-      setTest({ ok: false, text: e instanceof AiError ? e.hebrew : String(e) });
-    } finally { setTesting(false); }
-  };
-  const toggleModel = async (m: string) => {
-    const next = models.includes(m) ? models.filter((x) => x !== m) : [...models, m];
-    if (!next.length) return;
-    setModels(next); await saveSettings({ models: next });
-  };
-  const toggleStudioModel = async (m: string) => {
-    const next = studioModels.includes(m) ? studioModels.filter((x) => x !== m) : [...studioModels, m];
-    setStudioModels(next); await saveSettings({ studioModels: next });
-  };
   const setPhoneMode = async (m: PhoneMode) => { setMode(m); await saveSettings({ phoneMode: m }); };
   const toggleAuto = async (name: string) => { const n = auto.includes(name) ? auto.filter((x) => x !== name) : [...auto, name]; setAuto(n); await saveSettings({ autoAllowed: n }); };
 
@@ -72,26 +32,9 @@ export default function Settings() {
     <Screen>
       <H1>הגדרות</H1>
 
-      <Card title="מנוע ה־AI: Gemini" right={<Badge text={hasKey ? 'מפתח שמור' : 'אין מפתח'} tone={hasKey ? 'good' : 'bad'} />}>
-        <P dim>יוצרים מפתח חינמי ב־Google AI Studio ומדביקים כאן. כדי שיישאר חינמי לגמרי, לא מפעילים חיוב (Billing) בפרויקט של המפתח בגוגל. בלי חיוב, הגבלת השימוש היא רק מספר בקשות לדקה וליום.</P>
-        <Button small kind="ghost" title="לפתוח את Google AI Studio" onPress={() => Linking.openURL('https://aistudio.google.com/apikey')} />
-        <Field label="מפתח API" value={key} onChangeText={setKey} placeholder={hasKey ? '•••••••• (שמור)' : 'AIza…'} secureTextEntry autoCapitalize="none" autoCorrect={false} />
-        <Row>
-          <Button small title="שמירה" disabled={!key.trim()} onPress={saveKey} />
-          <Button small kind="quiet" title="בדיקת חיבור" busy={testing} disabled={!hasKey} onPress={runTest} />
-          {hasKey ? <Button small kind="ghost" title="מחיקת המפתח" onPress={async () => { await saveSettings({ apiKey: '' }); setHasKey(false); }} /> : null}
-        </Row>
-        {saved ? <P dim>{saved}</P> : null}
-        {test ? <P style={{ color: test.ok ? C.success : C.danger }}>{test.text}</P> : null}
-        {isWeb ? <P style={{ color: C.warning }}>בגרסת האינטרנט המפתח נשמר בדפדפן הזה בלבד. באפליקציה בטלפון הוא נשמר מוצפן.</P> : null}
-      </Card>
+      <ModelManager />
 
-      <Card title="מודלים (לפי סדר ניסיון)">
-        <P dim>אם המודל הראשון עמוס או לא עונה, המנוע עובר לבא אחריו. אין מעבר לשום ספק אחר או שירות בתשלום.</P>
-        <Row>{(available.length ? available : models).map((m) => <Chip key={m} text={m} active={models.includes(m)} onPress={() => toggleModel(m)} />)}</Row>
-        <P dim>מודלים לסטודיו (בניית אפליקציות). בלי בחירה: אותם מודלים כמו בצ׳אט.</P>
-        <Row>{(available.length ? available : Array.from(new Set([...models, ...studioModels]))).map((m) => <Chip key={`s-${m}`} text={m} active={studioModels.includes(m)} onPress={() => toggleStudioModel(m)} />)}</Row>
-        {studioModels.length ? <Button small kind="ghost" title="הסטודיו כמו הצ׳אט" onPress={async () => { setStudioModels([]); await saveSettings({ studioModels: [] }); }} /> : null}
+      <Card title="זמן המתנה לתשובה">
         <Field label="זמן המתנה מרבי לתשובה (שניות)" value={timeout} onChangeText={setTimeoutSec} keyboardType="numeric" onEndEditing={() => saveSettings({ timeoutSec: Math.max(15, Math.min(180, Number(timeout) || 60)) })} />
       </Card>
 
@@ -118,10 +61,11 @@ export default function Settings() {
             setBackupBusy('in'); try { const m = await importBackupFile(); if (m) setSaved(m); } catch (e: any) { setSaved(`השחזור נכשל: ${e?.message ?? e}`); } finally { setBackupBusy(null); }
           }} />
         </Row>
+        {saved ? <P dim>{saved}</P> : null}
       </Card>
 
       <Card title="פרטיות ונתונים">
-        <P dim>הנתונים נשמרים בטלפון, ואם חיברת את הענן, גם בפרויקט Supabase הפרטי שלך. רק הטקסט שאת שולחת לסוכן, והקבצים שאת מצרפת, נשלחים ל־Gemini כדי לקבל תשובה.</P>
+        <P dim>הנתונים נשמרים בטלפון, ואם חיברת את הענן, גם בפרויקט Supabase הפרטי שלך. רק הטקסט שאת שולחת לסוכן, והקבצים שאת מצרפת, נשלחים לספק ה־AI שבחרת במנהל המודלים כדי לקבל תשובה.</P>
         <Button small kind="danger" title="מחיקת כל השיחות וההיסטוריה" onPress={async () => {
           const db = await initServices();
           for (const t of ['messages', 'conversations', 'agent_runs', 'agent_steps', 'approvals', 'activity', 'ai_calls']) await db.run(`DELETE FROM ${t}`);

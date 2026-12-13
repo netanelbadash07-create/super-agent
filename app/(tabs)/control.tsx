@@ -4,7 +4,7 @@ import { Screen, H1, P, Card, Button, Field, Badge, Row, Chip, Empty, LoadState,
 import { C } from '../../src/ui/theme';
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
-import { initServices, jobs, device, loadSettings } from '../../src/core/services';
+import { initServices, jobs, device, loadSettings, hasAi } from '../../src/core/services';
 import { ApprovalCard } from '../../src/ui/ApprovalCard';
 import { emitChange } from '../../src/core/bus';
 import { ROLES } from '../../src/agent/roles';
@@ -302,8 +302,8 @@ function Connections() {
   const [s, reload_s, err_s] = useData(() => loadSettings());
   if (!s) return <LoadState error={err_s} onRetry={reload_s} />;
   return <>
-    <Card title="Gemini (מנוע ה־AI)" right={<Badge text={s.apiKey ? 'מחובר' : 'לא מחובר'} tone={s.apiKey ? 'good' : 'bad'} />}>
-      <P dim>מפתח חינמי מ־Google AI Studio, שמור מוצפן בטלפון. אם בפרויקט של המפתח בגוגל לא מוגדר חיוב, אין שום עלות.</P>
+    <Card title="מנוע ה־AI" right={<Badge text={hasAi(s) ? 'מחובר' : 'לא מחובר'} tone={hasAi(s) ? 'good' : 'bad'} />}>
+      <P dim>מחברים ובודקים ספקים במנהל המודלים בהגדרות.</P>
     </Card>
     {CAPABILITIES.filter((c) => c.tone === 'bad').map((c) => (
       <Card key={c.name} title={c.name} right={<Badge text={c.status} tone="bad" />}><P dim>{c.note}</P></Card>

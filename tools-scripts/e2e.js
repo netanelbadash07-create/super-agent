@@ -87,12 +87,22 @@ async function waitText(page, t, ms = 20000) {
     if (u.startsWith('https://generativelanguage.googleapis.com/')) {
       const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
       if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers: cors, body: '' });
-      if (req.headers()['x-goog-api-key'] !== 'TEST-KEY') return req.respond({ status: 400, headers: cors, contentType: 'application/json', body: JSON.stringify({ error: { message: 'API key not valid' } }) });
+      if (req.headers()['x-goog-api-key'] !== 'AIzaTESTKEY000000000000000000000000000') return req.respond({ status: 400, headers: cors, contentType: 'application/json', body: JSON.stringify({ error: { message: 'API key not valid' } }) });
       const body = req.postData() ? JSON.parse(req.postData()) : {};
       return req.respond({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(fakeGemini(u, body)) });
     }
+    if (u.startsWith('https://api.groq.com/')) {
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
+      if (req.method() === 'OPTIONS') return req.respond({ status: 204, headers: cors, body: '' });
+      groqCalls++;
+      if (req.headers()['authorization'] !== 'Bearer gsk_TESTKEY00000000000000000000') return req.respond({ status: 401, headers: cors, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Invalid API Key' } }) });
+      if (u.endsWith('/models')) return req.respond({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ data: [{ id: 'llama-3.3-70b-versatile' }] }) });
+      return req.respond({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ model: 'llama-3.3-70b-versatile', choices: [{ message: { content: 'תקין' } }] }) });
+    }
+    if (u.includes('.supabase.co/')) return req.respond({ status: 503, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, contentType: 'application/json', body: '{"message":"offline in test"}' });
     req.continue();
   });
+  let groqCalls = 0;
   const results = [];
   const step = async (name, fn) => {
     try { await fn(); results.push(`✓ ${name}`); } catch (e) { results.push(`✗ ${name}: ${e.message}`); await page.screenshot({ path: `${shots}/fail-${results.length}.png` }); }
@@ -101,12 +111,30 @@ async function waitText(page, t, ms = 20000) {
   await sleep(1500);
 
   await step('מסך הבית נטען', async () => { await waitText(page, 'דורש תשומת לב'); await page.screenshot({ path: `${shots}/1-home.png` }); });
-  await step('שמירת מפתח ובדיקת חיבור', async () => {
+  await step('מנהל מודלים: מפתח עם סימני כיוון נסתרים, שמירה ובדיקה', async () => {
     await clickText(page, 'הגדרות');
-    await page.type('input[placeholder="AIza…"]', 'TEST-KEY');
+    await waitText(page, 'מנהל מודלים');
+    await clickReal(page, 'Google Gemini');
+    { const pt = await page.evaluate(() => { const el = Array.from(document.querySelectorAll('[aria-label="חיבור"]')).find((e) => e.getBoundingClientRect().width > 0); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }); if (!pt) throw new Error('כפתור חיבור לא נמצא'); await page.mouse.click(pt.x, pt.y); await sleep(700); }
+    await page.type('input[placeholder="AIza…"]', '\u200fAIzaTESTKEY000000000000000000000000000\u200e ');
+    await waitText(page, 'הוסרו מהמפתח רווחים או סימני כיוון');
     await clickText(page, 'שמירה');
-    await waitText(page, 'החיבור תקין');
+    await waitText(page, 'נשמר והופעל');
+    await clickText(page, 'בדיקה');
+    await waitText(page, 'מחובר. המודל');
+    await waitText(page, 'ראשי: Google Gemini');
     await page.screenshot({ path: `${shots}/2-settings.png` });
+  });
+  await step('מנהל מודלים: חיבור Groq ובדיקה אמיתית מול השרת', async () => {
+    await clickText(page, 'סגירה');
+    const before = groqCalls;
+    { const pt = await page.evaluate(() => { const rows = Array.from(document.querySelectorAll('div')).filter((d) => d.textContent.startsWith('Groq') && d.getBoundingClientRect().width > 0); const row = rows[rows.length - 1]; if (!row) return null; const box = row.parentElement; const btn = Array.from(box.querySelectorAll('[aria-label="חיבור"]'))[0]; if (!btn) return null; btn.scrollIntoView({ block: 'center' }); const r = btn.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }); if (!pt) throw new Error('שורת Groq לא נמצאה'); await page.mouse.click(pt.x, pt.y); await sleep(700); }
+    await page.type('input[placeholder="gsk_…"]', 'gsk_TESTKEY00000000000000000000');
+    await clickText(page, 'בדיקה');
+    await waitText(page, 'מחובר. המודל llama-3.3-70b-versatile');
+    if (groqCalls <= before) throw new Error('לא נשלחה בקשה ל־Groq');
+    await clickText(page, 'סגירה');
+    await page.screenshot({ path: `${shots}/2b-groq.png` });
   });
   await step('צ׳אט: תוכנית, כלים מאומתים ובקשת אישור', async () => {
     await clickText(page, 'צ׳אט');

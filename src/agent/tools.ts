@@ -1,6 +1,6 @@
 import type { Db } from '../db/types';
 import * as repo from '../db/repo';
-import type { GeminiEngine, FunctionDeclaration } from '../ai/gemini';
+import type { AiEngine, FunctionDeclaration } from '../ai/gemini';
 import { AiError } from '../ai/gemini';
 import type { Device, OpenTarget, PhoneMode } from './device';
 import { ROLES, roleById } from './roles';
@@ -18,7 +18,7 @@ export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | '
 
 export interface ToolContext {
   db: Db;
-  engine: () => GeminiEngine;
+  engine: () => AiEngine;
   device: Device;
   runId: number | null;
   fetchImpl?: typeof fetch;

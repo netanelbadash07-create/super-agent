@@ -1,0 +1,102 @@
+import React, { useEffect, useState } from 'react';
+import { View, Linking } from 'react-native';
+import { Card, P, Button, Field, Badge, Row, Chip, LoadState } from './kit';
+import { C } from './theme';
+import { useData } from './useData';
+import { loadSettings, saveProvider, saveSettings } from '../core/services';
+import { PROVIDERS, COST_LABEL, providerInfo, testProvider, keyProblem, type ProviderConfig } from '../ai/providers';
+import { sanitizeKey } from '../ai/gemini';
+import { confirmAsk } from './confirm';
+
+const tone = (c: string) => (c === 'paid' ? 'warn' : c === 'local' ? 'info' : 'good');
+
+/** Model manager: pick a provider, paste a key, press Test, see a real result. */
+export function ModelManager() {
+  const [s, reload, err] = useData(() => loadSettings());
+  const [open, setOpen] = useState<string | null>(null);
+  if (!s) return <Card title="מנהל מודלים"><LoadState error={err} onRetry={reload} /></Card>;
+  const primary = s.providers.find((p) => p.id === s.primary && p.enabled) ?? s.providers.find((p) => p.enabled);
+  const usable = (c: ProviderConfig) => c.enabled && (!providerInfo(c.id)?.needsKey || !!c.key);
+  return (
+    <Card title="מנהל מודלים" right={<Badge text={primary && usable(primary) ? `ראשי: ${providerInfo(primary.id)?.name}` : 'אין מודל פעיל'} tone={primary && usable(primary) ? 'good' : 'bad'} />}>
+      <P dim>בוחרים ספק, מדביקים מפתח ולוחצים "בדיקה". ספקים חינמיים קודם. ספק בתשלום פועל רק אם הפעלת אותו בעצמך, ואם ספק חינמי נכשל לא עוברים לספק בתשלום.</P>
+      {PROVIDERS.map((p) => {
+        const c = s.providers.find((x) => x.id === p.id);
+        const on = !!c && usable(c);
+        return (
+          <View key={p.id} style={{ borderTopWidth: 1, borderColor: C.border, paddingTop: 8, gap: 6 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <P style={{ flex: 1 }}>{on ? '✓ ' : ''}{p.name}{s.primary === p.id && on ? ' · ראשי' : ''}</P>
+              <Badge text={COST_LABEL[p.cost]} tone={tone(p.cost) as any} />
+              <Button small kind="quiet" title={open === p.id ? 'סגירה' : on ? 'הגדרות' : 'חיבור'} onPress={() => setOpen(open === p.id ? null : p.id)} />
+            </Row>
+            {open === p.id ? <ProviderEditor id={p.id} cfg={c} isPrimary={s.primary === p.id} onSaved={reload} /> : null}
+          </View>
+        );
+      })}
+      <View style={{ borderTopWidth: 1, borderColor: C.border, paddingTop: 8, gap: 6 }}>
+        <P>הסטודיו (בניית אפליקציות) משתמש ב:</P>
+        <Row>
+          <Chip text="כמו הצ׳אט" active={!s.studioProvider} onPress={async () => { await saveSettings({ studioProvider: '' }); reload(); }} />
+          {s.providers.filter(usable).map((c) => <Chip key={c.id} text={providerInfo(c.id)!.name} active={s.studioProvider === c.id} onPress={async () => { await saveSettings({ studioProvider: c.id }); reload(); }} />)}
+        </Row>
+      </View>
+    </Card>
+  );
+}
+
+function ProviderEditor({ id, cfg, isPrimary, onSaved }: { id: string; cfg?: ProviderConfig; isPrimary: boolean; onSaved: () => void }) {
+  const p = providerInfo(id)!;
+  const [key, setKey] = useState('');
+  const [model, setModel] = useState((cfg?.models ?? []).join(', ') || p.defaultModel);
+  const [base, setBase] = useState(cfg?.baseUrl || p.baseUrl);
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
+  const [models, setModels] = useState<string[]>([]);
+  useEffect(() => { setRes(null); }, [id]);
+  const hasKey = !!cfg?.key;
+  const current = (): ProviderConfig => ({ id, enabled: true, models: model.split(',').map((m) => m.trim()).filter(Boolean), baseUrl: p.id === 'ollama' || p.id === 'custom' ? base : undefined, key: key ? key : cfg?.key ?? '' });
+  const test = async () => {
+    setBusy(true); setRes(null);
+    try {
+      const r = await testProvider(current());
+      setRes({ ok: r.ok, text: r.text });
+      if (r.models?.length) setModels(r.models);
+    } finally { setBusy(false); }
+  };
+  const save = async (enable: boolean) => {
+    setRes(null);
+    if (key) { const prob = keyProblem(p, key); if (prob) { setRes({ ok: false, text: prob }); return; } }
+    if (enable && p.cost === 'paid' && !(await confirmAsk(`להפעיל את ${p.name}?`, `${p.costNote}. SUPER AGENT ישתמש בו רק כי הפעלת אותו, ולא יעבור אליו לבד מספק חינמי.`, 'להפעיל'))) return;
+    setBusy(true);
+    try {
+      await saveProvider(id, { key: key ? key : undefined, enabled: enable, models: model.split(','), baseUrl: base });
+      setKey('');
+      setRes({ ok: true, text: enable ? `${p.name} נשמר והופעל. כדאי ללחוץ "בדיקה".` : `${p.name} כובה.` });
+      onSaved();
+    } catch (e: any) { setRes({ ok: false, text: e?.message ?? String(e) }); } finally { setBusy(false); }
+  };
+  const cleaned = key ? sanitizeKey(key) : '';
+  return (
+    <View style={{ gap: 6 }}>
+      <P dim>{p.costNote}</P>
+      {p.keyUrl ? <Button small kind="ghost" title="ליצירת מפתח אצל הספק" onPress={() => Linking.openURL(p.keyUrl!)} /> : null}
+      {p.needsKey || p.id === 'custom' ? <Field label="מפתח API" value={key} onChangeText={setKey} placeholder={hasKey ? '•••••••• (שמור)' : p.keyHint ?? ''} secureTextEntry autoCapitalize="none" autoCorrect={false} /> : null}
+      {cleaned && cleaned.length !== key.length ? <P dim>הוסרו מהמפתח רווחים או סימני כיוון נסתרים שנוספו בהדבקה.</P> : null}
+      {p.id === 'ollama' || p.id === 'custom' ? <Field label="כתובת השרת" value={base} onChangeText={setBase} autoCapitalize="none" autoCorrect={false} placeholder="http://192.168.1.10:11434/v1" /> : null}
+      <Field label="מודל (אפשר כמה, מופרדים בפסיק, לפי סדר ניסיון)" value={model} onChangeText={setModel} autoCapitalize="none" autoCorrect={false} />
+      {models.length ? <Row>{models.slice(0, 12).map((m) => <Chip key={m} text={m} active={model.split(',').map((x) => x.trim()).includes(m)} onPress={() => setModel(m)} />)}</Row> : null}
+      <Row>
+        <Button small title="בדיקה" busy={busy} disabled={p.needsKey && !key && !hasKey} onPress={test} />
+        <Button small kind="quiet" title={cfg?.enabled ? 'שמירה' : 'שמירה והפעלה'} disabled={busy || (p.needsKey && !key && !hasKey)} onPress={() => save(true)} />
+        {cfg?.enabled ? <Button small kind="ghost" title="כיבוי" disabled={busy} onPress={() => save(false)} /> : null}
+        {cfg?.enabled && !isPrimary ? <Button small kind="quiet" title="להפוך לראשי" disabled={busy} onPress={async () => {
+          if (p.cost === 'paid' && !(await confirmAsk(`להפוך את ${p.name} לראשי?`, `${p.costNote}.`, 'להפוך לראשי'))) return;
+          await saveSettings({ primary: id }); setRes({ ok: true, text: `${p.name} הוא עכשיו הספק הראשי.` }); onSaved();
+        }} /> : null}
+        {hasKey ? <Button small kind="ghost" title="מחיקת המפתח" disabled={busy} onPress={async () => { await saveProvider(id, { key: '', enabled: false }); setRes({ ok: true, text: 'המפתח נמחק מהטלפון.' }); onSaved(); }} /> : null}
+      </Row>
+      {res ? <P selectable style={{ color: res.ok ? C.success : C.danger }}>{res.text}</P> : null}
+    </View>
+  );
+}

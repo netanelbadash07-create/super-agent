@@ -7,7 +7,7 @@ import { C, S } from '../../src/ui/theme';
 import { useData } from '../../src/ui/useData';
 import { RunCard } from '../../src/ui/RunCard';
 import * as repo from '../../src/db/repo';
-import { initServices, device, loadSettings } from '../../src/core/services';
+import { initServices, device, loadSettings, hasAi } from '../../src/core/services';
 import { sendToAgent } from '../../src/core/actions';
 import { pickAttachment, type Picked } from '../../src/core/pick';
 import { emitChange } from '../../src/core/bus';
@@ -48,7 +48,7 @@ export default function Chat() {
     if (!body || !convId || sending) return;
     setErr(null);
     const s = await loadSettings();
-    if (!s.apiKey) { setErr('צריך קודם להזין מפתח Gemini במסך ההגדרות.'); return; }
+    if (!hasAi(s)) { setErr('צריך קודם לחבר מודל במנהל המודלים בהגדרות.'); return; }
     setText(''); setSending(true);
     const a = att; setAtt(null);
     try { await sendToAgent(convId, body, a ? [a.part] : [], a ? [a.name] : []); }

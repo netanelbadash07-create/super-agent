@@ -5,7 +5,7 @@ import { Screen, H1, H2, P, Card, Button, Badge, Row, Empty, he, statusTone, Loa
 import { C } from '../../src/ui/theme';
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
-import { loadSettings } from '../../src/core/services';
+import { loadSettings, hasAi } from '../../src/core/services';
 import { CAPABILITIES } from '../../src/core/capabilities';
 import { MorningReportCard, NightQueue } from '../../src/ui/NightCards';
 
@@ -22,7 +22,7 @@ export default function Home() {
   const running = d.jobs.filter((j) => j.status === 'running' || j.status === 'queued');
   const failed = d.jobs.filter((j) => j.status === 'failed').slice(0, 3);
   const activeRuns = d.runs.filter((r) => r.status === 'running');
-  const attention = (d.s.apiKey ? 0 : 1) + d.approvals.length + failed.length;
+  const attention = (hasAi(d.s) ? 0 : 1) + d.approvals.length + failed.length;
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'בוקר טוב' : hour < 18 ? 'צהריים טובים' : 'ערב טוב';
 
@@ -32,7 +32,7 @@ export default function Home() {
       <P dim>SUPER AGENT · השותף האישי שמתכנן, בונה ומבצע</P>
 
       <Card title="דורש תשומת לב" right={<Badge text={String(attention)} tone={attention ? 'warn' : 'good'} />}>
-        {!d.s.apiKey && <View style={{ gap: 8 }}><P>כדי שהסוכן יעבוד צריך להזין מפתח Gemini חינמי.</P><Button small title="להגדרות" onPress={() => router.push('/settings')} /></View>}
+        {!hasAi(d.s) && <View style={{ gap: 8 }}><P>כדי שהסוכן יעבוד צריך לחבר מודל. Gemini חינמי, ובמנהל המודלים יש עוד ספקים.</P><Button small title="להגדרות" onPress={() => router.push('/settings')} /></View>}
         {d.approvals.map((a) => (
           <Row key={a.id} style={{ justifyContent: 'space-between' }}>
             <P style={{ flex: 1 }}>ממתין לאישורך: {a.summary}</P>

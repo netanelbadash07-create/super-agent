@@ -1,0 +1,301 @@
+// AI providers for SUPER AGENT. Every engine speaks the same Gemini-style request and result,
+// so the agent, the studio and the tools work the same whichever provider is chosen.
+// Free providers come first. A paid provider is used only when the user turned it on themselves,
+// and a failing free provider never falls back to a paid one.
+import { AiError, GeminiEngine, sanitizeKey, type AiEngine, type AiErrorKind, type Content, type GenerateRequest, type GenerateResult, type Part } from './gemini';
+
+export type ProviderKind = 'gemini' | 'openai' | 'anthropic';
+export type Cost = 'free' | 'free_limited' | 'paid' | 'local';
+export interface ProviderInfo {
+  id: string; name: string; kind: ProviderKind; baseUrl: string; cost: Cost; costNote: string;
+  needsKey: boolean; keyUrl?: string; keyHint?: string; keyPattern?: RegExp; defaultModel: string; jsonMode?: boolean;
+}
+
+export const PROVIDERS: ProviderInfo[] = [
+  { id: 'gemini', name: 'Google Gemini', kind: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', cost: 'free', costNote: 'חינמי בלי חיוב, כל עוד לא מפעילים Billing בפרויקט של המפתח', needsKey: true, keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'AIza…', keyPattern: /^AIza[0-9A-Za-z_-]{30,}$/, defaultModel: 'gemini-flash-latest' },
+  { id: 'groq', name: 'Groq', kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', cost: 'free_limited', costNote: 'מסלול חינמי עם מגבלת בקשות לדקה וליום', needsKey: true, keyUrl: 'https://console.groq.com/keys', keyHint: 'gsk_…', keyPattern: /^gsk_[0-9A-Za-z]{20,}$/, defaultModel: 'llama-3.3-70b-versatile', jsonMode: true },
+  { id: 'openrouter', name: 'OpenRouter', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', cost: 'free_limited', costNote: 'חינמי רק במודלים שהשם שלהם נגמר ב־:free', needsKey: true, keyUrl: 'https://openrouter.ai/keys', keyHint: 'sk-or-…', keyPattern: /^sk-or-[0-9A-Za-z-]{20,}$/, defaultModel: 'meta-llama/llama-3.3-70b-instruct:free' },
+  { id: 'mistral', name: 'Mistral', kind: 'openai', baseUrl: 'https://api.mistral.ai/v1', cost: 'free_limited', costNote: 'מסלול ניסיון חינמי עם מגבלת בקשות', needsKey: true, keyUrl: 'https://console.mistral.ai/api-keys', keyHint: 'מפתח מ־Mistral', defaultModel: 'mistral-small-latest', jsonMode: true },
+  { id: 'ollama', name: 'Ollama (מחשב בבית)', kind: 'openai', baseUrl: 'http://192.168.1.10:11434/v1', cost: 'local', costNote: 'חינמי, רץ על מחשב שלך באותה רשת Wi-Fi', needsKey: false, defaultModel: 'llama3.2' },
+  { id: 'openai', name: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', cost: 'paid', costNote: 'בתשלום: כל בקשה מחויבת בחשבון שלך ב־OpenAI', needsKey: true, keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'sk-…', keyPattern: /^sk-[0-9A-Za-z_-]{20,}$/, defaultModel: 'gpt-4o-mini', jsonMode: true },
+  { id: 'anthropic', name: 'Anthropic Claude', kind: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', cost: 'paid', costNote: 'בתשלום: כל בקשה מחויבת בחשבון שלך ב־Anthropic', needsKey: true, keyUrl: 'https://console.anthropic.com/settings/keys', keyHint: 'sk-ant-…', keyPattern: /^sk-ant-[0-9A-Za-z_-]{20,}$/, defaultModel: 'claude-haiku-5-5' },
+  { id: 'custom', name: 'שרת תואם OpenAI', kind: 'openai', baseUrl: 'https://', cost: 'paid', costNote: 'ספק אחר בתאימות OpenAI (LM Studio, Together, DeepSeek ועוד). העלות לפי הספק', needsKey: false, defaultModel: '' },
+];
+export const providerInfo = (id: string) => PROVIDERS.find((p) => p.id === id);
+export const COST_LABEL: Record<Cost, string> = { free: 'חינמי', free_limited: 'חינמי עם מגבלה', paid: 'בתשלום', local: 'מקומי וחינמי' };
+
+export interface ProviderConfig { id: string; enabled: boolean; models: string[]; baseUrl?: string; key: string }
+
+/** Checks a pasted key. Returns a Hebrew problem, or null when it looks right. */
+export function keyProblem(p: ProviderInfo, rawKey: string): string | null {
+  const key = sanitizeKey(rawKey);
+  if (!p.needsKey) return null;
+  if (!key) return 'צריך להדביק מפתח.';
+  if (rawKey.length !== key.length && /[​-‏‪-‮⁠-⁩﻿]/.test(rawKey)) {
+    // fixed silently; not an error
+  }
+  if (/[^\x21-\x7E]/.test(key)) return 'במפתח יש תווים שאינם אותיות באנגלית, ספרות או סימנים. כדאי להעתיק אותו שוב.';
+  if (p.keyPattern && !p.keyPattern.test(key)) return `המפתח לא נראה כמו מפתח של ${p.name}${p.keyHint ? ` (הוא אמור להתחיל ב־${p.keyHint.replace('…', '')})` : ''}. כדאי לבדוק שהועתק במלואו.`;
+  return null;
+}
+
+function classify(status: number, body: any, provider: string): AiError {
+  const msg: string = body?.error?.message ?? body?.message ?? (typeof body?.error === 'string' ? body.error : '') ?? '';
+  const code: string = String(body?.error?.code ?? body?.error?.type ?? body?.type ?? '');
+  const all = `${msg} ${code}`;
+  if (status === 401 || status === 403 || /invalid.?api.?key|authentication/i.test(all)) return new AiError('auth', msg, status, 0, provider);
+  if (status === 402 || /insufficient_quota|billing|credit|payment/i.test(all)) return new AiError('payment', msg, status, 0, provider);
+  if (status === 404 || /model.*(not.?found|does not exist)|model_not_found/i.test(all)) return new AiError('model_not_found', msg, status, 0, provider);
+  if (status === 429) return new AiError('quota', msg, status, 0, provider);
+  if (status === 408) return new AiError('timeout', msg, status, 0, provider);
+  if (status >= 500) return new AiError('overloaded', msg, status, 0, provider);
+  if (status === 400) return new AiError('bad_request', msg, status, 0, provider);
+  return new AiError('unknown', msg || `HTTP ${status}`, status, 0, provider);
+}
+
+interface HttpCfg { apiKey: string; models: string[]; baseUrl: string; timeoutMs?: number; fetchImpl?: typeof fetch; signal?: AbortSignal; provider: ProviderInfo;
+  onCall?: (m: { model: string; ok: boolean; latencyMs: number; errorKind: AiErrorKind | null }) => void }
+
+async function post(cfg: HttpCfg, url: string, headers: Record<string, string>, body: unknown, model: string): Promise<any> {
+  const f = cfg.fetchImpl ?? ((i: any, o?: any) => fetch(i, o));
+  const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort();
+  cfg.signal?.addEventListener?.('abort', onAbort);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, cfg.timeoutMs ?? 60000);
+  const t0 = Date.now();
+  const report = (ok: boolean, kind: AiErrorKind | null) => cfg.onCall?.({ model: `${cfg.provider.id}:${model}`, ok, latencyMs: Date.now() - t0, errorKind: kind });
+  try {
+    let res: Response;
+    try {
+      res = await f(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: ctrl.signal });
+    } catch (e: any) {
+      const kind: AiErrorKind = timedOut ? 'timeout' : cfg.signal?.aborted ? 'cancelled' : 'network';
+      report(false, kind);
+      throw new AiError(kind, String(e?.message ?? e), 0, 0, cfg.provider.name);
+    }
+    let json: any = null;
+    try { json = await res.json(); } catch { json = null; }
+    if (!res.ok) { const err = classify(res.status, json, cfg.provider.name); report(false, err.kind); throw err; }
+    report(true, null);
+    return json;
+  } finally { clearTimeout(timer); cfg.signal?.removeEventListener?.('abort', onAbort); }
+}
+
+/** Gives every function call an id and matches each function response to its call, in order. */
+function pairIds(contents: Content[]): Content[] {
+  let n = 0;
+  const pending: { name: string; id: string }[] = [];
+  return contents.map((c) => ({
+    role: c.role,
+    parts: c.parts.map((p) => {
+      if (p.functionCall) {
+        const id = p.functionCall.id || `call_${++n}`;
+        pending.push({ name: p.functionCall.name, id });
+        return { ...p, functionCall: { ...p.functionCall, id } };
+      }
+      if (p.functionResponse) {
+        let id = p.functionResponse.id;
+        const i = id ? pending.findIndex((x) => x.id === id) : pending.findIndex((x) => x.name === p.functionResponse!.name);
+        if (i >= 0) { id = id || pending[i].id; pending.splice(i, 1); }
+        return { ...p, functionResponse: { ...p.functionResponse, id: id || `call_${++n}` } };
+      }
+      return p;
+    }),
+  }));
+}
+
+function resultFrom(model: string, text: string, calls: { name: string; args: Record<string, unknown>; id?: string }[], t0: number): GenerateResult {
+  const parts: Part[] = [...(text ? [{ text }] : []), ...calls.map((c) => ({ functionCall: { name: c.name, args: c.args, id: c.id } }))];
+  return { model, parts, text, functionCalls: calls, latencyMs: Date.now() - t0, content: { role: 'model', parts }, sources: [] };
+}
+
+const parseArgs = (s: unknown): Record<string, unknown> => {
+  if (s && typeof s === 'object') return s as Record<string, unknown>;
+  try { const v = JSON.parse(String(s || '{}')); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+};
+
+/** OpenAI-compatible chat completions: OpenAI, Groq, OpenRouter, Mistral, Ollama, LM Studio and others. */
+export class OpenAICompatEngine implements AiEngine {
+  constructor(private cfg: HttpCfg) {}
+  get models() { return this.cfg.models; }
+  toMessages(req: GenerateRequest): any[] {
+    const msgs: any[] = [];
+    const sys = [req.system, req.json ? 'Answer with valid JSON only.' : ''].filter(Boolean).join('\n\n');
+    if (sys) msgs.push({ role: 'system', content: sys });
+    for (const c of pairIds(req.contents)) {
+      if (c.role === 'model') {
+        const text = c.parts.filter((p) => p.text && !p.thought).map((p) => p.text).join('');
+        const calls = c.parts.filter((p) => p.functionCall).map((p) => ({ id: p.functionCall!.id, type: 'function', function: { name: p.functionCall!.name, arguments: JSON.stringify(p.functionCall!.args ?? {}) } }));
+        msgs.push({ role: 'assistant', content: text || (calls.length ? null : ''), ...(calls.length ? { tool_calls: calls } : {}) });
+      } else {
+        for (const p of c.parts.filter((x) => x.functionResponse)) msgs.push({ role: 'tool', tool_call_id: p.functionResponse!.id, content: JSON.stringify(p.functionResponse!.response ?? {}) });
+        const items = c.parts.filter((p) => p.text !== undefined || p.inlineData);
+        if (items.length) {
+          const hasImage = items.some((p) => p.inlineData);
+          msgs.push({ role: 'user', content: hasImage ? items.map((p) => p.inlineData ? { type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` } } : { type: 'text', text: p.text }) : items.map((p) => p.text).join('\n') });
+        }
+      }
+    }
+    return msgs;
+  }
+  async generate(req: GenerateRequest): Promise<GenerateResult> {
+    const p = this.cfg.provider;
+    if (p.needsKey && !this.cfg.apiKey) throw new AiError('no_key', '', 0, 0, p.name);
+    if (req.builtinTools?.length && !req.tools?.length) throw new AiError('unsupported', 'built-in web search', 0, 0, p.name);
+    const model = this.cfg.models[0] || p.defaultModel;
+    const t0 = Date.now();
+    const body: any = { model, messages: this.toMessages(req), temperature: req.temperature ?? 0.4, max_tokens: req.maxOutputTokens ?? 4096 };
+    if (req.tools?.length) body.tools = req.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters ?? { type: 'object', properties: {} } } }));
+    if (req.json && p.jsonMode && !req.tools?.length) body.response_format = { type: 'json_object' };
+    const headers: Record<string, string> = this.cfg.apiKey ? { Authorization: `Bearer ${this.cfg.apiKey}` } : {};
+    if (p.id === 'openrouter') { headers['HTTP-Referer'] = 'https://superagent.app'; headers['X-Title'] = 'SUPER AGENT'; }
+    const json = await post(this.cfg, `${this.cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`, headers, body, model);
+    const msg = json?.choices?.[0]?.message ?? {};
+    const text = typeof msg.content === 'string' ? msg.content.trim() : Array.isArray(msg.content) ? msg.content.map((x: any) => x?.text ?? '').join('').trim() : '';
+    const calls = (msg.tool_calls ?? []).map((t: any) => ({ id: String(t.id ?? ''), name: String(t.function?.name ?? ''), args: parseArgs(t.function?.arguments) })).filter((c: any) => c.name);
+    if (!text && !calls.length) throw new AiError('empty', String(json?.choices?.[0]?.finish_reason ?? ''), 0, 0, p.name);
+    return resultFrom(String(json?.model ?? model), text, calls, t0);
+  }
+}
+
+/** Anthropic Messages API. */
+export class AnthropicEngine implements AiEngine {
+  constructor(private cfg: HttpCfg) {}
+  get models() { return this.cfg.models; }
+  toMessages(req: GenerateRequest): any[] {
+    const out: any[] = [];
+    for (const c of pairIds(req.contents)) {
+      const role = c.role === 'model' ? 'assistant' : 'user';
+      const blocks: any[] = [];
+      for (const p of c.parts) {
+        if (p.thought) continue;
+        if (p.functionResponse) blocks.push({ type: 'tool_result', tool_use_id: p.functionResponse.id, content: JSON.stringify(p.functionResponse.response ?? {}) });
+        else if (p.functionCall) blocks.push({ type: 'tool_use', id: p.functionCall.id, name: p.functionCall.name, input: p.functionCall.args ?? {} });
+        else if (p.inlineData) blocks.push({ type: 'image', source: { type: 'base64', media_type: p.inlineData.mimeType, data: p.inlineData.data } });
+        else if (p.text) blocks.push({ type: 'text', text: p.text });
+      }
+      if (!blocks.length) continue;
+      const last = out[out.length - 1];
+      if (last && last.role === role) last.content.push(...blocks); else out.push({ role, content: blocks });
+    }
+    return out;
+  }
+  async generate(req: GenerateRequest): Promise<GenerateResult> {
+    const p = this.cfg.provider;
+    if (!this.cfg.apiKey) throw new AiError('no_key', '', 0, 0, p.name);
+    if (req.builtinTools?.length && !req.tools?.length) throw new AiError('unsupported', 'built-in web search', 0, 0, p.name);
+    const model = this.cfg.models[0] || p.defaultModel;
+    const t0 = Date.now();
+    const body: any = { model, max_tokens: req.maxOutputTokens ?? 4096, temperature: req.temperature ?? 0.4, messages: this.toMessages(req) };
+    const sys = [req.system, req.json ? 'Answer with valid JSON only.' : ''].filter(Boolean).join('\n\n');
+    if (sys) body.system = sys;
+    if (req.tools?.length) body.tools = req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters ?? { type: 'object', properties: {} } }));
+    const json = await post(this.cfg, `${this.cfg.baseUrl.replace(/\/+$/, '')}/messages`, { 'x-api-key': this.cfg.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body, model);
+    const blocks: any[] = json?.content ?? [];
+    const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    const calls = blocks.filter((b) => b.type === 'tool_use').map((b) => ({ id: String(b.id), name: String(b.name), args: parseArgs(b.input) }));
+    if (!text && !calls.length) throw new AiError('empty', String(json?.stop_reason ?? ''), 0, 0, p.name);
+    return resultFrom(String(json?.model ?? model), text, calls, t0);
+  }
+}
+
+export interface EngineOpts { timeoutMs?: number; fetchImpl?: typeof fetch; signal?: AbortSignal; onCall?: HttpCfg['onCall'] }
+
+export function makeEngine(c: ProviderConfig, o: EngineOpts = {}): AiEngine {
+  const p = providerInfo(c.id);
+  if (!p) throw new AiError('unknown', `unknown provider ${c.id}`, 0, 0, c.id);
+  const key = sanitizeKey(c.key);
+  const models = c.models.filter(Boolean).length ? c.models.filter(Boolean) : [p.defaultModel];
+  if (p.kind === 'gemini') return new GeminiEngine({ apiKey: key, models, timeoutMs: o.timeoutMs, fetchImpl: o.fetchImpl, signal: o.signal, onCall: o.onCall });
+  const cfg: HttpCfg = { apiKey: key, models, baseUrl: (c.baseUrl || p.baseUrl).trim(), timeoutMs: o.timeoutMs, fetchImpl: o.fetchImpl, signal: o.signal, provider: p, onCall: o.onCall };
+  return p.kind === 'anthropic' ? new AnthropicEngine(cfg) : new OpenAICompatEngine(cfg);
+}
+
+const FALLBACK_KINDS: AiErrorKind[] = ['quota', 'overloaded', 'timeout', 'network', 'model_not_found', 'empty', 'payment', 'unsupported', 'no_key'];
+
+/** Primary provider first; on failure, only free or local backups the user turned on. Never a paid backup. */
+export function orderProviders(list: ProviderConfig[], primaryId: string): ProviderConfig[] {
+  const on = list.filter((c) => c.enabled);
+  const primary = on.find((c) => c.id === primaryId) ?? on[0];
+  if (!primary) return [];
+  const backups = on.filter((c) => c !== primary && providerInfo(c.id)?.cost !== 'paid');
+  return [primary, ...backups];
+}
+
+export class ChainEngine implements AiEngine {
+  constructor(private chain: ProviderConfig[], private o: EngineOpts = {}) {}
+  get models() { return this.chain.flatMap((c) => c.models); }
+  get primary() { return this.chain[0]; }
+  async generate(req: GenerateRequest): Promise<GenerateResult> {
+    if (!this.chain.length) throw new AiError('no_key', '', 0, 0, 'מנוע ה־AI');
+    let last: AiError | null = null;
+    // Web search is built into Gemini only: send it there when Gemini is on.
+    const list = req.builtinTools?.length && !req.tools?.length ? [...this.chain.filter((c) => c.id === 'gemini'), ...this.chain.filter((c) => c.id !== 'gemini')] : this.chain;
+    for (const c of list) {
+      try { return await makeEngine(c, this.o).generate(req); } catch (e: any) {
+        const err = e instanceof AiError ? e : new AiError('unknown', String(e?.message ?? e), 0, 0, c.id);
+        last = err;
+        if (err.kind === 'cancelled' || !FALLBACK_KINDS.includes(err.kind)) throw err;
+      }
+    }
+    throw last ?? new AiError('unknown');
+  }
+}
+
+/** Lists the models a key can use. */
+export async function listProviderModels(c: ProviderConfig, fetchImpl: typeof fetch = (i: any, o?: any) => fetch(i, o)): Promise<string[]> {
+  const p = providerInfo(c.id)!;
+  const key = sanitizeKey(c.key);
+  const base = (c.baseUrl || p.baseUrl).replace(/\/+$/, '');
+  let res: Response;
+  try {
+    if (p.kind === 'gemini') res = await fetchImpl(`${base}/models?pageSize=200`, { headers: { 'x-goog-api-key': key } });
+    else if (p.kind === 'anthropic') res = await fetchImpl(`${base}/models?limit=100`, { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } });
+    else res = await fetchImpl(`${base}/models`, { headers: key ? { Authorization: `Bearer ${key}` } : {} });
+  } catch (e: any) { throw new AiError('network', String(e?.message ?? e), 0, 0, p.name); }
+  const json: any = await res.json().catch(() => null);
+  if (!res.ok) throw classify(res.status, json, p.name);
+  if (p.kind === 'gemini') return (json?.models ?? []).filter((m: any) => (m.supportedGenerationMethods ?? []).includes('generateContent')).map((m: any) => String(m.name).replace(/^models\//, ''));
+  return (json?.data ?? json?.models ?? []).map((m: any) => String(m.id ?? m.name ?? '')).filter(Boolean);
+}
+
+export interface TestResult { ok: boolean; text: string; model?: string; latencyMs?: number; models?: string[]; network?: string }
+
+/** A real test: lists models (when the provider allows) and asks for one word. */
+export async function testProvider(c: ProviderConfig, fetchImpl?: typeof fetch): Promise<TestResult> {
+  const p = providerInfo(c.id);
+  if (!p) return { ok: false, text: 'ספק לא מוכר' };
+  const problem = keyProblem(p, c.key);
+  if (problem) return { ok: false, text: problem };
+  let models: string[] | undefined;
+  try { models = await listProviderModels(c, fetchImpl); } catch { models = undefined; }
+  const t0 = Date.now();
+  try {
+    const r = await makeEngine(c, { fetchImpl, timeoutMs: 30000 }).generate({ contents: [{ role: 'user', parts: [{ text: 'Reply with the single Hebrew word: תקין' }] }], maxOutputTokens: 30, temperature: 0 });
+    const ms = Date.now() - t0;
+    return { ok: true, model: r.model, latencyMs: ms, models, text: `מחובר. המודל ${r.model} ענה "${r.text.slice(0, 40)}" תוך ${(ms / 1000).toFixed(1)} שניות${models?.length ? `. ${models.length} מודלים זמינים במפתח הזה` : ''}.` };
+  } catch (e: any) {
+    const err = e instanceof AiError ? e : new AiError('unknown', String(e?.message ?? e), 0, 0, p.name);
+    let network: string | undefined;
+    if (err.kind === 'network' || err.kind === 'timeout') network = await diagnoseNetwork(c.baseUrl || p.baseUrl, fetchImpl);
+    return { ok: false, models, network, text: [err.full, network].filter(Boolean).join(' ') };
+  }
+}
+
+/** Tells apart "no internet" from "this service is blocked on this network". */
+export async function diagnoseNetwork(serviceUrl: string, fetchImpl: typeof fetch = (i: any, o?: any) => fetch(i, o)): Promise<string> {
+  const reach = async (url: string) => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 8000);
+    try { await fetchImpl(url, { method: 'GET', signal: ctrl.signal }); return true; } catch { return false; } finally { clearTimeout(t); }
+  };
+  const internet = await reach('https://www.google.com/generate_204') || await reach('https://www.cloudflare.com/cdn-cgi/trace');
+  if (!internet) return 'בדיקת רשת: אין גישה לאינטרנט בכלל מהאפליקציה. כדאי לבדוק Wi-Fi או נתונים, ושהאפליקציה לא חסומה בהגדרות הטלפון.';
+  let host = serviceUrl;
+  try { host = new URL(serviceUrl).origin; } catch { /* keep */ }
+  const service = await reach(host);
+  return service
+    ? 'בדיקת רשת: יש אינטרנט והשרת זמין, אז הבעיה כנראה בבקשה עצמה. כדאי להעתיק את המפתח שוב ולנסות.'
+    : `בדיקת רשת: יש אינטרנט, אבל ${host} חסום מהטלפון הזה. זה קורה עם סינון אינטרנט (כמו נטפרי או רימון), VPN או רשת של עבודה. אפשר לבקש מספק הסינון לפתוח את הכתובת, או לנסות ספק אחר במנהל המודלים.`;
+}

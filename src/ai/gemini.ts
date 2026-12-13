@@ -13,30 +13,42 @@ export type Content = { role: 'user' | 'model'; parts: Part[] };
 export type FunctionDeclaration = { name: string; description: string; parameters?: Record<string, unknown> };
 
 export type AiErrorKind =
-  | 'no_key' | 'auth' | 'quota' | 'overloaded' | 'timeout' | 'network'
-  | 'model_not_found' | 'bad_request' | 'blocked' | 'empty' | 'cancelled' | 'unknown';
+  | 'no_key' | 'auth' | 'quota' | 'payment' | 'overloaded' | 'timeout' | 'network'
+  | 'model_not_found' | 'bad_request' | 'blocked' | 'empty' | 'cancelled' | 'unsupported' | 'unknown';
 
 const HEBREW: Record<AiErrorKind, string> = {
-  no_key: 'לא הוגדר מפתח Gemini. אפשר להזין אותו במסך ההגדרות.',
-  auth: 'Gemini דחה את המפתח. כדאי לבדוק שהמפתח הועתק נכון ושהוא פעיל ב־Google AI Studio.',
-  quota: 'הגעת למגבלת הבקשות החינמית של Gemini לעכשיו. אפשר לנסות שוב בעוד כמה דקות, ושום דבר לא חויב.',
-  overloaded: 'השרתים של Gemini עמוסים כרגע. ניסיתי שוב כמה פעמים בלי הצלחה, ואפשר לנסות שוב בעוד רגע.',
-  timeout: 'Gemini לא ענה בזמן. ניסיתי שוב כמה פעמים, ואפשר לנסות שוב או לקצר את הבקשה.',
-  network: 'אין חיבור לאינטרנט, או שהחיבור ל־Gemini נכשל.',
-  model_not_found: 'המודל שנבחר לא זמין יותר. כדאי לבחור מודל אחר במסך ההגדרות.',
-  bad_request: 'Gemini לא הצליח לעבד את הבקשה.',
-  blocked: 'Gemini חסם את התשובה בגלל מדיניות התוכן שלו.',
-  empty: 'Gemini החזיר תשובה ריקה.',
+  no_key: 'לא הוגדר מפתח ל־{p}. מזינים אותו בהגדרות › מנהל מודלים.',
+  auth: '{p} דחה את המפתח. כדאי לבדוק שהמפתח הועתק במלואו ושהוא פעיל בחשבון שלך שם.',
+  quota: 'הגעת למגבלת הבקשות של {p} לעכשיו. אפשר לנסות שוב בעוד כמה דקות, ושום דבר לא חויב.',
+  payment: 'בחשבון שלך ב־{p} אין יתרה או שהמסלול החינמי שלו לא כולל את המודל הזה. SUPER AGENT לא מחייב שום דבר.',
+  overloaded: 'השרתים של {p} עמוסים כרגע. ניסיתי שוב כמה פעמים בלי הצלחה, ואפשר לנסות שוב בעוד רגע.',
+  timeout: '{p} לא ענה בזמן. ניסיתי שוב כמה פעמים, ואפשר לנסות שוב או לקצר את הבקשה.',
+  network: 'הטלפון לא הצליח להגיע ל־{p}. אולי אין אינטרנט, או שרשת, VPN או סינון חוסמים את החיבור.',
+  model_not_found: 'המודל שנבחר לא קיים או לא זמין במפתח הזה. בוחרים מודל אחר במנהל המודלים.',
+  bad_request: '{p} לא הצליח לעבד את הבקשה.',
+  blocked: '{p} חסם את התשובה בגלל מדיניות התוכן שלו.',
+  empty: '{p} החזיר תשובה ריקה.',
   cancelled: 'הבקשה בוטלה.',
-  unknown: 'אירעה תקלה לא צפויה בחיבור ל־Gemini.',
+  unsupported: 'היכולת הזאת לא נתמכת אצל {p}.',
+  unknown: 'אירעה תקלה לא צפויה בחיבור ל־{p}.',
 };
 
 export class AiError extends Error {
-  constructor(public kind: AiErrorKind, public detail = '', public status = 0, public retryAfterMs = 0) {
-    super(HEBREW[kind]);
+  constructor(public kind: AiErrorKind, public detail = '', public status = 0, public retryAfterMs = 0, public provider = 'Gemini') {
+    super(HEBREW[kind].replace(/\{p\}/g, provider));
     this.name = 'AiError';
   }
-  get hebrew() { return HEBREW[this.kind]; }
+  get hebrew() { return HEBREW[this.kind].replace(/\{p\}/g, this.provider); }
+  /** Hebrew message plus the technical reason, for test screens. */
+  get full() { return this.detail ? `${this.hebrew} (פרטים: ${this.detail.slice(0, 200)})` : this.hebrew; }
+}
+
+/** The engine interface every provider implements (Gemini-style request and result). */
+export interface AiEngine { readonly models: string[]; generate(req: GenerateRequest): Promise<GenerateResult> }
+
+/** Removes spaces, line breaks, quotes and invisible direction marks that Hebrew keyboards add when pasting. */
+export function sanitizeKey(k: string): string {
+  return String(k ?? '').replace(/[\s\u00A0\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF"'`<>«»“”‘’]/g, '');
 }
 
 export const DEFAULT_MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
@@ -102,7 +114,7 @@ export function classifyHttp(status: number, body: any): AiError {
 const RETRYABLE: AiErrorKind[] = ['overloaded', 'timeout', 'network', 'empty', 'quota'];
 const NEXT_MODEL: AiErrorKind[] = ['overloaded', 'timeout', 'model_not_found', 'quota', 'empty'];
 
-export class GeminiEngine {
+export class GeminiEngine implements AiEngine {
   private cfg: Required<Omit<EngineConfig, 'onCall' | 'signal'>> & Pick<EngineConfig, 'onCall' | 'signal'>;
 
   constructor(cfg: EngineConfig) {
@@ -112,7 +124,7 @@ export class GeminiEngine {
       maxRetries: cfg.maxRetries ?? 2,
       fetchImpl: cfg.fetchImpl ?? ((input: any, init?: any) => fetch(input, init)) as typeof fetch,
       sleep: cfg.sleep ?? defaultSleep,
-      apiKey: cfg.apiKey,
+      apiKey: sanitizeKey(cfg.apiKey),
       onCall: cfg.onCall,
       signal: cfg.signal,
     };

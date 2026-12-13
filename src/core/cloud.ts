@@ -55,6 +55,7 @@ export async function connectCloud(url: string, anonKey: string): Promise<string
 export async function disconnectCloud() {
   const db = await initServices();
   await repo.setSetting(db, 'cloud_enabled', '0');
+  await repo.setSetting(db, 'cloud_auto_done', '1');
   client = null; emitChange();
 }
 
@@ -127,9 +128,26 @@ export async function scheduleMorningNotice(): Promise<void> {
   } catch { /* notifications not allowed or not available */ }
 }
 
+/** First launch: connect her own Supabase cloud automatically, once. A manual disconnect is respected. */
+export async function autoConnectCloudOnce(): Promise<string | null> {
+  const db = await initServices();
+  if ((await repo.getSetting(db, 'cloud_auto_done', '0')) === '1') return null;
+  const s = await cloudSetup();
+  if (s.enabled || !s.url || !s.anonKey) { await repo.setSetting(db, 'cloud_auto_done', '1'); return null; }
+  try {
+    const msg = await connectCloud(s.url, s.anonKey);
+    await repo.setSetting(db, 'cloud_auto_done', '1');
+    return msg;
+  } catch (e) {
+    await repo.setSetting(db, 'cloud_last_error', e instanceof CloudError ? e.hebrew : String(e));
+    emitChange();
+    return null;
+  }
+}
+
 export function startCloudLoop() {
   scheduleMorningNotice().catch(() => {});
   if (timer) return;
-  syncCloud().catch(() => {});
+  autoConnectCloudOnce().catch(() => {}).finally(() => { syncCloud().catch(() => {}); });
   timer = setInterval(() => { syncCloud().catch(() => {}); }, 5 * 60 * 1000);
 }

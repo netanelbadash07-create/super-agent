@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Screen, H1, P, Card, Button, Field, Badge, Row, Empty, he, statusTone } from '../../src/ui/kit';
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
-import { initServices, kickJobs, loadSettings } from '../../src/core/services';
+import { initServices, kickJobs, loadSettings, hasAi } from '../../src/core/services';
 import { emitChange } from '../../src/core/bus';
 import { C } from '../../src/ui/theme';
 
@@ -19,7 +19,7 @@ export default function Studio() {
   const create = async () => {
     setErr(null);
     if (desc.trim().length < 10) { setErr('כדאי לתאר את האפליקציה במשפט או שניים לפחות.'); return; }
-    if (!(await loadSettings()).apiKey) { setErr('צריך קודם להזין מפתח Gemini במסך ההגדרות.'); return; }
+    if (!hasAi(await loadSettings())) { setErr('צריך קודם לחבר מודל במנהל המודלים בהגדרות.'); return; }
     const db = await initServices();
     const p = await repo.createBuilderProject(db, name.trim() || 'אפליקציה חדשה', desc.trim());
     await repo.enqueueJob(db, 'builder_build', { projectId: p.id }, p.id);
