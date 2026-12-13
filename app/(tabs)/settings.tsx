@@ -13,6 +13,7 @@ import { SystemCheckCard } from '../../src/ui/SystemCheckCard';
 import Constants from 'expo-constants';
 import { exportBackupFile, importBackupFile } from '../../src/core/backup';
 import { confirmAsk } from '../../src/ui/confirm';
+import { GlossaryCard } from '../../src/ui/Glossary';
 
 export default function Settings() {
   const [mode, setMode] = useState<PhoneMode>('approve');
@@ -75,6 +76,8 @@ export default function Settings() {
       </Card>
 
       <SystemCheckCard />
+
+      <GlossaryCard />
 
       <Card title="על האפליקציה">
         <P dim>SUPER AGENT גרסה {Constants.expoConfig?.version ?? '1.1.0'} · תקציב 0 ש״ח · אין חיובים, אין רכישות ואין שירות בתשלום.</P>

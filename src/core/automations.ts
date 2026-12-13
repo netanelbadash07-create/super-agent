@@ -11,6 +11,7 @@ const todayStr = () => new Date().toISOString().slice(0, 10);
  *  Daily ones also get a reminder notification at their time (set up in the control center). */
 export async function runDueAutomations(): Promise<number> {
   const db = await initServices();
+  if (await repo.getSetting(db, 'paused_all')) return 0; // "stop everything" is on
   const list = (await repo.listAutomations(db)).filter((a) => a.enabled);
   const now = new Date();
   const hhmm = now.toTimeString().slice(0, 5);

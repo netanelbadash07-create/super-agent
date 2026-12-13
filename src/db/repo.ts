@@ -1,6 +1,6 @@
 import type { Client, Txn, Automation, Connection } from './types';
 import type {
-  Db, Project, Task, TaskStatus, Conversation, Message, Memory, Approval, ApprovalStatus,
+  Db, Project, Task, TaskStatus, TaskLog, Conversation, Message, Memory, Approval, ApprovalStatus,
   AgentRun, AgentStep, RunStatus, Job, JobStatus, BuilderProject, BuilderFile, DocumentRow, ActivityRow,
 } from './types';
 
@@ -25,7 +25,7 @@ export const listActivity = (db: Db, limit = 50) =>
 // ---------- projects & tasks ----------
 export async function createProject(db: Db, name: string, goal = ''): Promise<Project> {
   const t = now();
-  const r = await db.run('INSERT INTO projects (name, goal, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [name, goal, 'active', t, t]);
+  const r = await db.run('INSERT INTO projects (name, goal, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [name, goal, 'new', t, t]);
   return (await getProject(db, r.lastId))!;
 }
 export const getProject = (db: Db, id: number) => db.get<Project>('SELECT * FROM projects WHERE id = ?', [id]);
@@ -38,11 +38,14 @@ export async function updateProject(db: Db, id: number, patch: Partial<Pick<Proj
   return getProject(db, id);
 }
 
-export async function createTask(db: Db, t: { title: string; details?: string; project_id?: number | null; priority?: number; depends_on?: number[]; due?: string | null; assignee?: string; success_criteria?: string }): Promise<Task> {
+export async function createTask(db: Db, t: { title: string; details?: string; project_id?: number | null; priority?: number; depends_on?: number[]; due?: string | null; assignee?: string; success_criteria?: string; expected_result?: string; parent_id?: number | null; files?: string }): Promise<Task> {
   const ts = now();
+  let projectId = t.project_id ?? null;
+  if (t.parent_id != null && projectId == null) projectId = (await getTask(db, t.parent_id))?.project_id ?? null;
   const r = await db.run(
-    'INSERT INTO tasks (project_id, title, details, status, priority, depends_on, due, created_at, updated_at, assignee, success_criteria) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [t.project_id ?? null, t.title, t.details ?? '', 'todo', t.priority ?? 2, (t.depends_on ?? []).join(','), t.due ?? null, ts, ts, t.assignee ?? '', t.success_criteria ?? '']);
+    'INSERT INTO tasks (project_id, title, details, status, priority, depends_on, due, created_at, updated_at, assignee, success_criteria, expected_result, parent_id, files) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [projectId, t.title, t.details ?? '', 'todo', t.priority ?? 2, (t.depends_on ?? []).join(','), t.due ?? null, ts, ts, t.assignee ?? '', t.success_criteria ?? '', t.expected_result ?? '', t.parent_id ?? null, t.files ?? '']);
+  await addTaskLog(db, r.lastId, t.parent_id != null ? `נוצרה כתת־משימה של #${t.parent_id}` : 'נוצרה');
   return (await getTask(db, r.lastId))!;
 }
 export const getTask = (db: Db, id: number) => db.get<Task>('SELECT * FROM tasks WHERE id = ?', [id]);
@@ -54,17 +57,32 @@ export async function listTasks(db: Db, opts: { project_id?: number; status?: Ta
   else if (opts.status) { where.push('status = ?'); params.push(opts.status); }
   return db.all<Task>(`SELECT * FROM tasks ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY priority ASC, id DESC`, params);
 }
-export async function updateTask(db: Db, id: number, patch: Partial<Pick<Task, 'title' | 'details' | 'status' | 'priority' | 'due' | 'assignee' | 'success_criteria'>>) {
+type TaskPatch = Partial<Pick<Task, 'title' | 'details' | 'status' | 'priority' | 'due' | 'assignee' | 'success_criteria' | 'expected_result' | 'actual_result' | 'files'>>;
+const FIELD_HE: Record<string, string> = { title: 'כותרת', details: 'תיאור', priority: 'עדיפות', due: 'מועד יעד', assignee: 'אחראי', success_criteria: 'תנאי הצלחה', expected_result: 'תוצאה צפויה', actual_result: 'תוצאה בפועל', files: 'קבצים' };
+export async function updateTask(db: Db, id: number, patch: TaskPatch, note?: string) {
   const t = await getTask(db, id);
   if (!t) return null;
   if (patch.status === 'doing' || patch.status === 'done') {
     const blockers = await openDependencies(db, t);
     if (blockers.length && patch.status === 'done') throw new Error(`המשימה תלויה במשימות פתוחות: ${blockers.join(', ')}`);
   }
-  await db.run('UPDATE tasks SET title = ?, details = ?, status = ?, priority = ?, due = ?, assignee = ?, success_criteria = ?, updated_at = ? WHERE id = ?',
-    [patch.title ?? t.title, patch.details ?? t.details, patch.status ?? t.status, patch.priority ?? t.priority, patch.due ?? t.due, patch.assignee ?? t.assignee, patch.success_criteria ?? t.success_criteria, now(), id]);
+  if (patch.status === 'failed' && !(note ?? '').trim() && !(patch.actual_result ?? t.actual_result).trim())
+    throw new Error('כדי לסמן משימה כנכשלה צריך לכתוב מה קרה (תוצאה בפועל או סיבה).');
+  const next = { ...t, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) } as Task;
+  await db.run('UPDATE tasks SET title = ?, details = ?, status = ?, priority = ?, due = ?, assignee = ?, success_criteria = ?, expected_result = ?, actual_result = ?, files = ?, updated_at = ? WHERE id = ?',
+    [next.title, next.details, next.status, next.priority, next.due, next.assignee, next.success_criteria, next.expected_result, next.actual_result, next.files, now(), id]);
+  const changes: string[] = [];
+  if (patch.status !== undefined && patch.status !== t.status) changes.push(`סטטוס: ${STATUS_LOG[t.status] ?? t.status} ← ${STATUS_LOG[patch.status] ?? patch.status}`);
+  for (const k of Object.keys(FIELD_HE)) if ((patch as any)[k] !== undefined && (patch as any)[k] !== (t as any)[k]) changes.push(`${FIELD_HE[k]} עודכן`);
+  if (changes.length || note) await addTaskLog(db, id, [changes.join(' · '), note ? `הערה: ${note}` : ''].filter(Boolean).join(' · '));
   return getTask(db, id);
 }
+const STATUS_LOG: Record<string, string> = { todo: 'לביצוע', doing: 'בביצוע', paused: 'מושהה', done: 'הושלם', blocked: 'חסום', cancelled: 'בוטל', failed: 'נכשל' };
+export async function addTaskLog(db: Db, taskId: number, text: string) {
+  await db.run('INSERT INTO task_log (task_id, text, created_at) VALUES (?, ?, ?)', [taskId, text.slice(0, 500), now()]);
+}
+export const taskLog = (db: Db, taskId: number) => db.all<TaskLog>('SELECT * FROM task_log WHERE task_id = ? ORDER BY id DESC LIMIT 50', [taskId]);
+export const subtasks = (db: Db, parentId: number) => db.all<Task>('SELECT * FROM tasks WHERE parent_id = ? ORDER BY id ASC', [parentId]);
 export async function openDependencies(db: Db, t: Task): Promise<number[]> {
   const ids = t.depends_on.split(',').map(Number).filter(Boolean);
   const open: number[] = [];
@@ -78,12 +96,13 @@ export async function openDependencies(db: Db, t: Task): Promise<number[]> {
 export async function stuckTasks(db: Db, days = 2): Promise<(Task & { reason: string })[]> {
   const cutoff = new Date(Date.now() - days * 86400_000).toISOString();
   const today = new Date().toISOString().slice(0, 10);
-  const open = await db.all<Task>("SELECT * FROM tasks WHERE status IN ('todo','doing','blocked')");
+  const open = await db.all<Task>("SELECT * FROM tasks WHERE status IN ('todo','doing','blocked','failed')");
   const out: (Task & { reason: string })[] = [];
   for (const t of open) {
     if (t.status === 'doing' && t.updated_at < cutoff) out.push({ ...t, reason: `בביצוע בלי עדכון יותר מ־${days} ימים` });
     else if (t.due && t.due.slice(0, 10) < today) out.push({ ...t, reason: `עבר מועד היעד (${t.due.slice(0, 10)})` });
     else if (t.status === 'blocked') out.push({ ...t, reason: 'מסומנת כחסומה' });
+    else if (t.status === 'failed') out.push({ ...t, reason: `נכשלה${t.actual_result ? `: ${t.actual_result.slice(0, 120)}` : ''}` });
   }
   return out;
 }
@@ -92,9 +111,14 @@ export async function projectReport(db: Db, projectId: number) {
   const counted = tasks.filter((t) => t.status !== 'cancelled');
   const done = counted.filter((t) => t.status === 'done').length;
   const stuck = (await stuckTasks(db)).filter((t) => t.project_id === projectId);
-  return { total: counted.length, done, percent: counted.length ? Math.round((done / counted.length) * 100) : 0, open: counted.filter((t) => t.status !== 'done'), stuck };
+  const failed = counted.filter((t) => t.status === 'failed').length;
+  return { total: counted.length, done, failed, percent: counted.length ? Math.round((done / counted.length) * 100) : 0, open: counted.filter((t) => t.status !== 'done'), stuck };
 }
-export async function deleteTask(db: Db, id: number) { return (await db.run('DELETE FROM tasks WHERE id = ?', [id])).changes; }
+export async function deleteTask(db: Db, id: number) {
+  await db.run('DELETE FROM task_log WHERE task_id = ?', [id]);
+  await db.run('UPDATE tasks SET parent_id = NULL WHERE parent_id = ?', [id]);
+  return (await db.run('DELETE FROM tasks WHERE id = ?', [id])).changes;
+}
 
 // ---------- conversations ----------
 export async function createConversation(db: Db, title: string, project_id: number | null = null): Promise<Conversation> {
@@ -256,8 +280,20 @@ export const listDocuments = (db: Db) => db.all<DocumentRow>('SELECT id, title, 
 export async function deleteDocument(db: Db, id: number) { await db.run('DELETE FROM document_versions WHERE document_id = ?', [id]); return (await db.run('DELETE FROM documents WHERE id = ?', [id])).changes; }
 
 // ---------- AI call metrics ----------
-export async function recordAiCall(db: Db, model: string, ok: boolean, latency: number, errorKind: string | null) {
-  await db.run('INSERT INTO ai_calls (model, ok, latency_ms, error_kind, created_at) VALUES (?, ?, ?, ?, ?)', [model, ok ? 1 : 0, Math.round(latency), errorKind, now()]);
+export async function recordAiCall(db: Db, model: string, ok: boolean, latency: number, errorKind: string | null, provider = 'gemini') {
+  await db.run('INSERT INTO ai_calls (model, ok, latency_ms, error_kind, created_at, provider) VALUES (?, ?, ?, ?, ?, ?)', [model, ok ? 1 : 0, Math.round(latency), errorKind, now(), provider]);
+}
+/** Today's requests per provider, with the last error, for the model manager. */
+export async function aiUsageByProvider(db: Db) {
+  const since = new Date(); since.setHours(0, 0, 0, 0);
+  const rows = await db.all<{ provider: string; total: number; ok: number; avg: number | null }>(
+    'SELECT provider, COUNT(*) AS total, COALESCE(SUM(ok),0) AS ok, AVG(CASE WHEN ok = 1 THEN latency_ms END) AS avg FROM ai_calls WHERE created_at >= ? GROUP BY provider', [since.toISOString()]);
+  const out: Record<string, { total: number; ok: number; avgLatency: number | null; lastError: string | null; lastErrorAt: string | null }> = {};
+  for (const r of rows) {
+    const e = await db.get<{ error_kind: string | null; created_at: string }>('SELECT error_kind, created_at FROM ai_calls WHERE provider = ? AND ok = 0 AND created_at >= ? ORDER BY id DESC LIMIT 1', [r.provider, since.toISOString()]);
+    out[r.provider] = { total: r.total, ok: r.ok, avgLatency: r.avg ? Math.round(r.avg) : null, lastError: e?.error_kind ?? null, lastErrorAt: e?.created_at ?? null };
+  }
+  return out;
 }
 export async function aiStatsToday(db: Db) {
   const since = new Date(); since.setHours(0, 0, 0, 0);

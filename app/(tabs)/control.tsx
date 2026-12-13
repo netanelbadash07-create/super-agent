@@ -67,39 +67,6 @@ function Approvals() {
   </>;
 }
 
-function Tasks() {
-  const [d, reload_d, err_d] = useData(async (db) => ({ projects: await repo.listProjects(db), tasks: await repo.listTasks(db) }));
-  const [title, setTitle] = useState('');
-  const [pname, setPname] = useState('');
-  const [filter, setFilter] = useState<'open' | 'all'>('open');
-  if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
-  const tasks = filter === 'open' ? d.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled') : d.tasks;
-  const next: Record<TaskStatus, TaskStatus> = { todo: 'doing', doing: 'done', paused: 'doing', done: 'todo', blocked: 'todo', cancelled: 'todo' };
-  return <>
-    <Card title="פרויקטים">
-      {d.projects.map((p) => <P key={p.id}>• {p.name}{p.goal ? ` · ${p.goal}` : ''} ({d.tasks.filter((t) => t.project_id === p.id && t.status !== 'done').length} משימות פתוחות)</P>)}
-      <Row><View style={{ flex: 1 }}><Field value={pname} onChangeText={setPname} placeholder="שם פרויקט חדש" /></View>
-        <Button small title="הוספה" onPress={async () => { if (!pname.trim()) return; await repo.createProject(await initServices(), pname.trim()); setPname(''); emitChange(); }} /></Row>
-    </Card>
-    <Card title="משימות" right={<Row><Chip text="פתוחות" active={filter === 'open'} onPress={() => setFilter('open')} /><Chip text="הכול" active={filter === 'all'} onPress={() => setFilter('all')} /></Row>}>
-      <Row><View style={{ flex: 1 }}><Field value={title} onChangeText={setTitle} placeholder="משימה חדשה" /></View>
-        <Button small title="הוספה" onPress={async () => { if (!title.trim()) return; await repo.createTask(await initServices(), { title: title.trim() }); setTitle(''); emitChange(); }} /></Row>
-      {tasks.length === 0 ? <Empty text="אין משימות." /> : tasks.map((t) => (
-        <Row key={t.id} style={{ justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8 }}>
-          <View style={{ flex: 1 }}>
-            <P>{t.priority === 1 ? '🔴 ' : ''}{t.title}</P>
-            {t.depends_on ? <P dim>תלויה במשימות: {t.depends_on}</P> : null}
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={`שינוי סטטוס: ${he(t.status)}`} onPress={async () => {
-            try { await repo.updateTask(await initServices(), t.id, { status: next[t.status] }); } catch (e: any) { Alert.alert('לא אפשרי', e.message); }
-            emitChange();
-          }}><Badge text={he(t.status)} tone={statusTone(t.status)} /></Pressable>
-        </Row>
-      ))}
-    </Card>
-  </>;
-}
-
 function Business() {
   const [d, reload_d, err_d] = useData(async (db) => ({ clients: await repo.listClients(db), txns: await repo.listTxns(db, 30), month: await repo.financeReport(db, new Date().toISOString().slice(0, 8) + '01') }));
   const [cname, setCname] = useState('');

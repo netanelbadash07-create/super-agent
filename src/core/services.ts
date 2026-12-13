@@ -140,7 +140,7 @@ export function engine(signal?: AbortSignal, purpose: 'chat' | 'studio' = 'chat'
   return new ChainEngine(orderProviders(list, primary), {
     timeoutMs: (s?.timeoutSec ?? 60) * 1000,
     signal,
-    onCall: (m) => { if (db) repo.recordAiCall(db, m.model, m.ok, m.latencyMs, m.errorKind).catch(() => {}); },
+    onCall: (m) => { if (db) repo.recordAiCall(db, m.model, m.ok, m.latencyMs, m.errorKind, m.provider).catch(() => {}); },
   });
 }
 

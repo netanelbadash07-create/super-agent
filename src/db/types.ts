@@ -9,7 +9,9 @@ export interface Db {
   get<T = any>(sql: string, params?: SqlValue[]): Promise<T | null>;
 }
 
-export type TaskStatus = 'todo' | 'doing' | 'paused' | 'done' | 'blocked' | 'cancelled';
+export type TaskStatus = 'todo' | 'doing' | 'paused' | 'done' | 'blocked' | 'cancelled' | 'failed';
+export const PROJECT_STATUSES = ['new', 'planning', 'waiting_approval', 'in_progress', 'testing', 'stuck', 'done', 'failed', 'paused'] as const;
+export type ProjectStatus = typeof PROJECT_STATUSES[number];
 export type RunStatus = 'running' | 'waiting_approval' | 'done' | 'failed' | 'cancelled';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'executed' | 'failed';
@@ -19,7 +21,9 @@ export interface Task {
   id: number; project_id: number | null; title: string; details: string; status: TaskStatus;
   priority: number; depends_on: string; due: string | null; created_at: string; updated_at: string;
   assignee: string; success_criteria: string;
+  expected_result: string; actual_result: string; files: string; parent_id: number | null;
 }
+export interface TaskLog { id: number; task_id: number; text: string; created_at: string }
 export interface Message { id: number; conversation_id: number; role: 'user' | 'assistant' | 'system'; text: string; run_id: number | null; created_at: string }
 export interface Conversation { id: number; title: string; created_at: string; updated_at: string; project_id: number | null; archived: number }
 export interface Memory { id: number; kind: string; content: string; created_at: string; project_id: number | null }

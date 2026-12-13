@@ -3,6 +3,7 @@ import { startRun, decideApproval, cancelRun } from '../src/agent/agent';
 import { decide, TOOL_MAP } from '../src/agent/tools';
 import * as repo from '../src/db/repo';
 import { testDb, fakeGemini, textReply, callReply, fakeDevice } from './helpers';
+import { approvalFacts } from '../src/core/approvalFacts';
 
 async function setup(responses: any[], phoneMode: any = 'approve', autoAllowed: string[] = []) {
   const db = await testDb();
@@ -163,4 +164,29 @@ test('team_review runs specialists in parallel and merges with the chief manager
   const systems = f.calls.slice(1, 4).map((c) => c.body.systemInstruction.parts[0].text);
   expect(systems.some((t: string) => t.includes('מעצב'))).toBe(true);
   expect(f.calls[4].body.contents[0].parts[0].text).toContain('תשובות המומחים');
+});
+
+test('a change request does not run the action and asks the agent to prepare it again', async () => {
+  const { db, deps, device, f } = await setup([
+    callReply('compose_email', { to: ['a@b.co'], subject: 's', body: 'שלום' }),
+    textReply('ממתין.'),
+    callReply('compose_email', { to: ['a@b.co'], subject: 's', body: 'שלום רב' }),
+    textReply('הכנתי מחדש עם השינוי.'),
+  ]);
+  const out = await startRun(deps as any, null, 'שלח מייל');
+  const [ap] = await repo.listApprovals(db, 'pending');
+  const after = await decideApproval(deps as any, ap.id, false, 'מיטל', 'לכתוב "שלום רב"');
+  expect(device.log).toEqual([]);
+  expect((await repo.getApproval(db, ap.id))!.result).toBe('ביקשה שינוי: לכתוב "שלום רב"');
+  const sent = JSON.stringify(f.calls[2].body.contents);
+  expect(sent).toContain('ביקשה שינוי');
+  expect(after!.status).toBe('waiting_approval');
+  const pending = await repo.listApprovals(db, 'pending');
+  expect(pending.length).toBe(1);
+  expect(JSON.parse(pending[0].args).body).toBe('שלום רב');
+
+  const facts = approvalFacts(pending[0], (await repo.getRun(db, out.runId))!.goal);
+  expect(facts.reversible).toMatch(/שום דבר לא נשלח/);
+  expect(facts.cost).toMatch(/0 ₪/);
+  expect(facts.why).toContain('שלח מייל');
 });

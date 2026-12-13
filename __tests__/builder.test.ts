@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath } from '../src/builder/files';
-import { buildApp, modifyApp } from '../src/builder/pipeline';
+import { buildApp, modifyApp, clarifyingQuestions, withAnswers } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -152,4 +152,15 @@ test('a JavaScript syntax error in a built app is caught by the runtime test', a
   const r = await jsdomRuntimeTest(bundleFiles(files, HARNESS));
   const issues = rtIssues(r);
   expect(issues.some((i) => i.severity === 'critical' && /SyntaxError|Unexpected/i.test(i.message))).toBe(true);
+});
+
+test('clarifying questions are asked before building and the answers go into the request', async () => {
+  const f = fakeGemini([textReply('{"questions": ["למי האפליקציה?", "צריך התחברות?", "", "שפה?", "צבע?", "עוד?"]}'), textReply('{"questions": []}')]);
+  const engine = new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} });
+  const qs = await clarifyingQuestions(engine, 'אפליקציית תורים');
+  expect(qs).toEqual(['למי האפליקציה?', 'צריך התחברות?', 'שפה?', 'צבע?']);
+  expect(await clarifyingQuestions(engine, 'רשימת קניות עם קטגוריות')).toEqual([]);
+  const d = withAnswers('אפליקציית תורים', [{ q: 'למי האפליקציה?', a: 'מספרה' }, { q: 'צריך התחברות?', a: '' }]);
+  expect(d).toContain('- למי האפליקציה? מספרה');
+  expect(d).not.toContain('התחברות');
 });

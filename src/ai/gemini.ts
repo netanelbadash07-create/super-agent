@@ -61,7 +61,7 @@ export interface EngineConfig {
   maxRetries?: number;
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
-  onCall?: (m: { model: string; ok: boolean; latencyMs: number; errorKind: AiErrorKind | null }) => void;
+  onCall?: (m: { model: string; ok: boolean; latencyMs: number; errorKind: AiErrorKind | null; provider?: string }) => void;
   signal?: AbortSignal;
 }
 

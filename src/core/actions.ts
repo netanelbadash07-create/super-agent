@@ -28,10 +28,14 @@ export async function sendToAgent(conversationId: number, text: string, attachme
 const he = (s: string) => ({ waiting_approval: 'ממתינה לאישור', failed: 'נכשלה', cancelled: 'בוטלה' } as Record<string, string>)[s] ?? s;
 
 /** Approve or reject an action; the agent then continues and its answer is added to the conversation. */
-export async function resolveApproval(approvalId: number, approve: boolean) {
+export async function resolveApproval(approvalId: number, approve: boolean, changeRequest?: string) {
   const db = await initServices();
   const ap = await repo.getApproval(db, approvalId);
-  const out = await decideApproval(await agentDeps(), approvalId, approve);
+  if (changeRequest?.trim() && ap?.run_id) {
+    const run = await repo.getRun(db, ap.run_id);
+    if (run?.conversation_id) await repo.addMessage(db, run.conversation_id, 'user', `שינוי לפני אישור: ${changeRequest.trim()}`);
+  }
+  const out = await decideApproval(await agentDeps(), approvalId, approve, 'מיטל', changeRequest);
   if (out?.text && ap?.run_id) {
     const run = await repo.getRun(db, ap.run_id);
     if (run?.conversation_id) await repo.addMessage(db, run.conversation_id, 'assistant', out.text, ap.run_id);

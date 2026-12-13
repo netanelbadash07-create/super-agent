@@ -8,7 +8,7 @@ import * as repo from '../db/repo';
 import { initServices } from '../core/services';
 import { emitChange } from '../core/bus';
 import { ROLES, roleById } from '../agent/roles';
-import type { Task, TaskStatus } from '../db/types';
+import { PROJECT_STATUSES, type Task, type TaskStatus } from '../db/types';
 
 const PRI = ['', 'דחוף', 'רגיל', 'נמוך'];
 
@@ -41,7 +41,11 @@ export function TasksPanel() {
           <Row style={{ justifyContent: 'space-between' }}><P style={{ fontWeight: '700', flex: 1 }}>{p.name}</P><Badge text={`${r.percent}%`} tone={r.percent === 100 ? 'good' : 'info'} /></Row>
           {p.goal ? <P dim>מטרה: {p.goal}</P> : null}
           <View style={{ height: 6, backgroundColor: C.surface2, borderRadius: 3, overflow: 'hidden' }}><View style={{ width: `${r.percent}%`, height: 6, backgroundColor: C.accent }} /></View>
-          <P dim>{r.done} מתוך {r.total} הושלמו{r.stuck.length ? ` · ${r.stuck.length} תקועות` : ''}{project === p.id ? ' · מסונן לפי הפרויקט' : ''}</P>
+          <Row><Badge text={he(p.status)} tone={statusTone(p.status)} /><P dim style={{ flex: 1 }}>{r.done} מתוך {r.total} הושלמו{r.failed ? ` · ${r.failed} נכשלו` : ''}{r.stuck.length ? ` · ${r.stuck.length} תקועות` : ''}{project === p.id ? ' · מסונן לפי הפרויקט' : ''}</P></Row>
+          {project === p.id ? <View style={{ gap: 4 }}>
+            <P dim>מצב הפרויקט:</P>
+            <Row style={{ flexWrap: 'wrap' }}>{PROJECT_STATUSES.map((ps) => <Chip key={ps} text={he(ps)} active={p.status === ps} onPress={() => run((db) => repo.updateProject(db, p.id, { status: ps }))} />)}</Row>
+          </View> : null}
         </Pressable>
       ))}
       <Field label="פרויקט חדש" value={pname} onChangeText={setPname} placeholder="שם הפרויקט" />
@@ -64,38 +68,66 @@ export function TasksPanel() {
 
 function TaskRow({ t, expanded, onToggle, run }: { t: Task; expanded: boolean; onToggle: () => void; run: (f: (db: any) => Promise<unknown>) => Promise<void> }) {
   const [crit, setCrit] = useState(t.success_criteria);
-  const set = (status: TaskStatus) => run((db) => repo.updateTask(db, t.id, { status }));
+  const [expected, setExpected] = useState(t.expected_result);
+  const [actual, setActual] = useState(t.actual_result);
+  const [files, setFiles] = useState(t.files);
+  const [sub, setSub] = useState('');
+  const set = (status: TaskStatus, note?: string) => run((db) => repo.updateTask(db, t.id, { status, actual_result: actual.trim() }, note));
   const role = t.assignee ? roleById(t.assignee) : null;
+  const dirty = crit !== t.success_criteria || expected !== t.expected_result || actual !== t.actual_result || files !== t.files;
   return (
-    <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8 }}>
+    <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8, marginStart: t.parent_id ? 12 : 0 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}, ${he(t.status)}, לפרטים`} onPress={onToggle}>
         <Row style={{ justifyContent: 'space-between' }}>
-          <P style={{ flex: 1 }}>{t.priority === 1 ? '🔴 ' : ''}{t.title}</P>
+          <P style={{ flex: 1 }}>{t.parent_id ? '↳ ' : ''}{t.priority === 1 ? '🔴 ' : ''}#{t.id} {t.title}</P>
           <Badge text={he(t.status)} tone={statusTone(t.status)} />
         </Row>
         <P dim>{role ? `אחראי: ${role.name} · ` : ''}{t.due ? `יעד: ${t.due.slice(0, 10)} · ` : ''}{t.depends_on ? `תלויה ב־${t.depends_on}` : ''}</P>
+        {t.status === 'failed' && t.actual_result ? <P style={{ color: C.danger }}>מה קרה: {t.actual_result}</P> : null}
       </Pressable>
-      {expanded ? <View style={{ gap: 8 }}>
+      {expanded ? <TaskDetails t={t} run={run}>
         {t.details ? <P dim>{t.details}</P> : null}
-        <Row>
+        <Row style={{ flexWrap: 'wrap' }}>
           {t.status !== 'doing' && t.status !== 'done' ? <Button small title={t.status === 'paused' ? 'להמשיך' : 'להתחיל'} onPress={() => set('doing')} /> : null}
           {t.status === 'doing' ? <Button small kind="quiet" title="להשהות" onPress={() => set('paused')} /> : null}
           {t.status !== 'done' ? <Button small kind="quiet" title="הושלם" onPress={() => set('done')} /> : <Button small kind="quiet" title="לפתוח מחדש" onPress={() => set('todo')} />}
           {t.status !== 'blocked' && t.status !== 'done' ? <Button small kind="ghost" title="חסום" onPress={() => set('blocked')} /> : null}
+          {t.status !== 'failed' && t.status !== 'done' ? <Button small kind="ghost" title="נכשלה" onPress={() => set('failed')} /> : null}
           {t.status !== 'cancelled' ? <Button small kind="ghost" title="ביטול" onPress={() => set('cancelled')} /> : null}
         </Row>
         <Row><P dim>עדיפות:</P>{[1, 2, 3].map((p) => <Chip key={p} text={PRI[p]} active={t.priority === p} onPress={() => run((db) => repo.updateTask(db, t.id, { priority: p }))} />)}</Row>
         <P dim>אחראי מהצוות:</P>
-        <Row>
+        <Row style={{ flexWrap: 'wrap' }}>
           <Chip text="ללא" active={!t.assignee} onPress={() => run((db) => repo.updateTask(db, t.id, { assignee: '' }))} />
           {ROLES.map((r) => <Chip key={r.id} text={r.name} active={t.assignee === r.id} onPress={() => run((db) => repo.updateTask(db, t.id, { assignee: r.id }))} />)}
         </Row>
+        <Field label="תוצאה צפויה: מה אמור לצאת מהמשימה?" value={expected} onChangeText={setExpected} multiline />
         <Field label="תנאי הצלחה: מתי המשימה נחשבת גמורה?" value={crit} onChangeText={setCrit} multiline />
+        <Field label="תוצאה בפועל: מה יצא, או למה נכשלה" value={actual} onChangeText={setActual} multiline />
+        <Field label="קבצים מצורפים (שם או קישור בכל שורה)" value={files} onChangeText={setFiles} multiline />
         <Row>
-          <Button small kind="quiet" title="שמירת תנאי הצלחה" disabled={crit === t.success_criteria} onPress={() => run((db) => repo.updateTask(db, t.id, { success_criteria: crit.trim() }))} />
+          <Button small kind="quiet" title="שמירת הפרטים" disabled={!dirty} onPress={() => run((db) => repo.updateTask(db, t.id, { success_criteria: crit.trim(), expected_result: expected.trim(), actual_result: actual.trim(), files: files.trim() }))} />
           <Button small kind="danger" title="מחיקה" onPress={async () => { if (await confirmAsk('מחיקת משימה', `למחוק את "${t.title}"? אי אפשר לבטל.`)) await run((db) => repo.deleteTask(db, t.id)); }} />
         </Row>
-      </View> : null}
+        <Row><View style={{ flex: 1 }}><Field value={sub} onChangeText={setSub} placeholder="תת־משימה חדשה" accessibilityLabel={`תת־משימה חדשה ל${t.title}`} /></View>
+          <Button small title="הוספת תת־משימה" disabled={!sub.trim()} onPress={() => run(async (db) => { await repo.createTask(db, { title: sub.trim(), parent_id: t.id }); setSub(''); })} /></Row>
+      </TaskDetails> : null}
     </View>
   );
+}
+
+/** Subtasks and the task's activity log, loaded when a task is opened. */
+function TaskDetails({ t, children }: { t: Task; run: (f: (db: any) => Promise<unknown>) => Promise<void>; children: React.ReactNode }) {
+  const [d] = useData(async (db) => ({ subs: await repo.subtasks(db, t.id), log: await repo.taskLog(db, t.id) }), [t.id, t.updated_at]);
+  return <View style={{ gap: 8 }}>
+    {children}
+    {d?.subs.length ? <View style={{ gap: 2 }}>
+      <P dim>תת־משימות ({d.subs.filter((x) => x.status === 'done').length} מתוך {d.subs.length} הושלמו):</P>
+      {d.subs.map((x) => <P key={x.id}>• #{x.id} {x.title} · {he(x.status)}</P>)}
+    </View> : null}
+    {d?.log.length ? <View style={{ gap: 2 }}>
+      <P dim>יומן המשימה:</P>
+      {d.log.map((l) => <P key={l.id} dim>{new Date(l.created_at).toLocaleString('he-IL')} · {l.text}</P>)}
+    </View> : null}
+  </View>;
 }

@@ -6,6 +6,9 @@ import { useData } from './useData';
 import { loadSettings, saveProvider, saveSettings } from '../core/services';
 import { PROVIDERS, COST_LABEL, providerInfo, testProvider, keyProblem, type ProviderConfig } from '../ai/providers';
 import { sanitizeKey } from '../ai/gemini';
+import * as repo from '../db/repo';
+
+const ERR_SHORT: Record<string, string> = { quota: 'הגיע למגבלת הבקשות', auth: 'המפתח נדחה', network: 'אין חיבור לשרת', timeout: 'לא ענה בזמן', overloaded: 'השרת עמוס', payment: 'אין יתרה או מסלול חינמי', model_not_found: 'מודל לא קיים', no_key: 'אין מפתח', empty: 'תשובה ריקה', blocked: 'נחסם לפי מדיניות', bad_request: 'בקשה לא תקינה', unsupported: 'לא נתמך', unknown: 'שגיאה לא מוכרת' };
 import { confirmAsk } from './confirm';
 
 const tone = (c: string) => (c === 'paid' ? 'warn' : c === 'local' ? 'info' : 'good');
@@ -13,6 +16,7 @@ const tone = (c: string) => (c === 'paid' ? 'warn' : c === 'local' ? 'info' : 'g
 /** Model manager: pick a provider, paste a key, press Test, see a real result. */
 export function ModelManager() {
   const [s, reload, err] = useData(() => loadSettings());
+  const [usage] = useData((db) => repo.aiUsageByProvider(db), [], 30000);
   const [open, setOpen] = useState<string | null>(null);
   if (!s) return <Card title="מנהל מודלים"><LoadState error={err} onRetry={reload} /></Card>;
   const primary = s.providers.find((p) => p.id === s.primary && p.enabled) ?? s.providers.find((p) => p.enabled);
@@ -30,6 +34,8 @@ export function ModelManager() {
               <Badge text={COST_LABEL[p.cost]} tone={tone(p.cost) as any} />
               <Button small kind="quiet" title={open === p.id ? 'סגירה' : on ? 'הגדרות' : 'חיבור'} onPress={() => setOpen(open === p.id ? null : p.id)} />
             </Row>
+            {c?.enabled ? <P dim>{p.costNote}</P> : null}
+            {usage?.[p.id] ? <P dim>היום: {usage[p.id].total} בקשות, {usage[p.id].ok} הצליחו{usage[p.id].avgLatency ? ` · זמן תשובה ממוצע ${(usage[p.id].avgLatency! / 1000).toFixed(1)} שניות` : ''}{usage[p.id].lastError ? ` · שגיאה אחרונה: ${ERR_SHORT[usage[p.id].lastError!] ?? usage[p.id].lastError} (${new Date(usage[p.id].lastErrorAt!).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })})` : ''}</P> : null}
             {open === p.id ? <ProviderEditor id={p.id} cfg={c} isPrimary={s.primary === p.id} onSaved={reload} /> : null}
           </View>
         );

@@ -145,15 +145,18 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
 }
 
 /** The user approved or rejected an action. Approved actions run now; then the agent continues. */
-export async function decideApproval(deps: AgentDeps, approvalId: number, approve: boolean, decidedBy = 'מיטל'): Promise<RunOutcome | null> {
+export async function decideApproval(deps: AgentDeps, approvalId: number, approve: boolean, decidedBy = 'מיטל', changeRequest?: string): Promise<RunOutcome | null> {
   const db = deps.db;
   const ap = await repo.getApproval(db, approvalId);
   if (!ap || ap.status !== 'pending') return null;
   const tool = TOOL_MAP[ap.tool];
   let note: string;
   if (!approve || !tool) {
-    await repo.setApprovalStatus(db, approvalId, 'rejected', undefined, decidedBy);
-    note = `[מערכת] המשתמשת דחתה את הפעולה "${ap.summary}". היא לא בוצעה.`;
+    const change = (changeRequest ?? '').trim();
+    await repo.setApprovalStatus(db, approvalId, 'rejected', change ? `ביקשה שינוי: ${change}` : undefined, decidedBy);
+    note = change
+      ? `[מערכת] המשתמשת לא אישרה את "${ap.summary}" כמו שהוא וביקשה שינוי: "${change}". הפעולה לא בוצעה. הכן את הפעולה מחדש עם השינוי ובקש אישור שוב.`
+      : `[מערכת] המשתמשת דחתה את הפעולה "${ap.summary}". היא לא בוצעה.`;
     if (ap.run_id) await repo.addStep(db, { run_id: ap.run_id, kind: 'rejected', tool: ap.tool, input: ap.args, output: ap.summary, ok: 0, verified: 0, detail: '' });
   } else {
     await repo.setApprovalStatus(db, approvalId, 'approved', undefined, decidedBy);
@@ -163,7 +166,7 @@ export async function decideApproval(deps: AgentDeps, approvalId: number, approv
     if (ap.run_id) await repo.addStep(db, { run_id: ap.run_id, kind: 'tool', tool: ap.tool, input: ap.args, output: r.message, ok: r.ok ? 1 : 0, verified: r.verified ? 1 : 0, detail: r.verifyDetail });
     note = `[מערכת] המשתמשת אישרה את "${ap.summary}". תוצאה: ${r.ok ? 'הצליח' : 'נכשל'} - ${r.message}${r.verified ? ' (אומת)' : ''}.`;
   }
-  await repo.logActivity(db, 'approval', `${approve ? 'אושר' : 'נדחה'}: ${ap.summary}`);
+  await repo.logActivity(db, 'approval', `${approve ? 'אושר' : (changeRequest ?? '').trim() ? 'התבקש שינוי' : 'נדחה'}: ${ap.summary}`);
   if (!ap.run_id) return null;
   const run = await repo.getRun(db, ap.run_id);
   if (!run || run.status === 'cancelled') return null;

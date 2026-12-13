@@ -143,6 +143,17 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE memories ADD COLUMN project_id INTEGER;
   `,
+  `
+  ALTER TABLE tasks ADD COLUMN expected_result TEXT NOT NULL DEFAULT '';
+  ALTER TABLE tasks ADD COLUMN actual_result TEXT NOT NULL DEFAULT '';
+  ALTER TABLE tasks ADD COLUMN files TEXT NOT NULL DEFAULT '';
+  ALTER TABLE tasks ADD COLUMN parent_id INTEGER;
+  CREATE TABLE IF NOT EXISTS task_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS idx_task_log ON task_log(task_id, id);
+  UPDATE projects SET status = 'in_progress' WHERE status = 'active';
+  ALTER TABLE ai_calls ADD COLUMN provider TEXT NOT NULL DEFAULT 'gemini';
+  `,
 ];
 
 // Tables that are copied to the cloud (see src/cloud/sync.ts).

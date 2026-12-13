@@ -143,21 +143,21 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'create_task', label: 'יצירת משימה', risk: 'safe', category: 'internal',
     description: 'Create a task. priority: 1 high, 2 normal, 3 low. depends_on: ids of tasks that must finish first. assignee: a specialist role id. success_criteria: how we know it is done.',
-    parameters: { type: 'object', properties: { title: { type: 'string' }, details: { type: 'string' }, project_id: { type: 'integer' }, priority: { type: 'integer' }, depends_on: { type: 'array', items: { type: 'integer' } }, due: { type: 'string', description: 'ISO date' }, assignee: { type: 'string', enum: ROLES.map((r) => r.id) }, success_criteria: { type: 'string' } }, required: ['title'] },
+    parameters: { type: 'object', properties: { title: { type: 'string' }, details: { type: 'string' }, project_id: { type: 'integer' }, priority: { type: 'integer' }, depends_on: { type: 'array', items: { type: 'integer' } }, due: { type: 'string', description: 'ISO date' }, assignee: { type: 'string', enum: ROLES.map((r) => r.id) }, success_criteria: { type: 'string' }, expected_result: { type: 'string' }, parent_id: { type: 'integer', description: 'Parent task id when this is a subtask' } }, required: ['title'] },
     async execute(a, ctx) {
       if (a.project_id != null && !(await repo.getProject(ctx.db, num(a.project_id)))) return fail('הפרויקט לא נמצא');
-      const t = await repo.createTask(ctx.db, { title: str(a.title), details: str(a.details), project_id: a.project_id != null ? num(a.project_id) : null, priority: a.priority ? num(a.priority) : 2, depends_on: (a.depends_on ?? []).map(num), due: a.due ? str(a.due) : null, assignee: str(a.assignee), success_criteria: str(a.success_criteria) });
+      const t = await repo.createTask(ctx.db, { title: str(a.title), details: str(a.details), project_id: a.project_id != null ? num(a.project_id) : null, priority: a.priority ? num(a.priority) : 2, depends_on: (a.depends_on ?? []).map(num), due: a.due ? str(a.due) : null, assignee: str(a.assignee), success_criteria: str(a.success_criteria), expected_result: str(a.expected_result), parent_id: a.parent_id != null ? num(a.parent_id) : null });
       const back = await repo.getTask(ctx.db, t.id);
       return ok(`נוצרה משימה #${t.id}: ${t.title}`, t, !!back && back.title === t.title, 'המשימה נמצאה במסד הנתונים');
     },
   },
   {
     name: 'update_task', label: 'עדכון משימה', risk: 'safe', category: 'internal',
-    description: 'Update a task title, details, status (todo, doing, paused, done, blocked, cancelled), priority or assignee role.',
-    parameters: { type: 'object', properties: { id: { type: 'integer' }, title: { type: 'string' }, details: { type: 'string' }, status: { type: 'string', enum: ['todo', 'doing', 'paused', 'done', 'blocked', 'cancelled'] }, priority: { type: 'integer' }, assignee: { type: 'string', enum: ROLES.map((r) => r.id) } }, required: ['id'] },
+    description: 'Update a task title, details, status (todo, doing, paused, done, blocked, cancelled, failed), priority, assignee role, expected_result or actual_result. Marking failed needs actual_result or note saying what happened. Never mark done without checking the success criteria.',
+    parameters: { type: 'object', properties: { id: { type: 'integer' }, title: { type: 'string' }, details: { type: 'string' }, status: { type: 'string', enum: ['todo', 'doing', 'paused', 'done', 'blocked', 'cancelled', 'failed'] }, priority: { type: 'integer' }, assignee: { type: 'string', enum: ROLES.map((r) => r.id) }, expected_result: { type: 'string' }, actual_result: { type: 'string' }, note: { type: 'string', description: 'Short log note' } }, required: ['id'] },
     async execute(a, ctx) {
       try {
-        const t = await repo.updateTask(ctx.db, num(a.id), { title: a.title, details: a.details, status: a.status, priority: a.priority != null ? num(a.priority) : undefined, assignee: a.assignee });
+        const t = await repo.updateTask(ctx.db, num(a.id), { title: a.title, details: a.details, status: a.status, priority: a.priority != null ? num(a.priority) : undefined, assignee: a.assignee, expected_result: a.expected_result, actual_result: a.actual_result }, a.note ? str(a.note) : undefined);
         if (!t) return fail('המשימה לא נמצאה');
         const verified = a.status ? t.status === a.status : true;
         return ok(`משימה #${t.id} עודכנה`, t, verified, 'הסטטוס נקרא בחזרה');

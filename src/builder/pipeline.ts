@@ -54,6 +54,25 @@ function extractJson(text: string): any {
   }
 }
 
+/** Section 21, step 1: up to 4 short questions whose answers would change what gets built. Empty when the request is clear. */
+export async function clarifyingQuestions(engine: AiEngine, description: string): Promise<string[]> {
+  const res = await engine.generate({
+    system: roleById('planner')!.system,
+    json: true, temperature: 0.3, maxOutputTokens: 1500,
+    contents: [{ role: 'user', parts: [{ text: `המשתמשת רוצה לבנות אפליקציה: "${description}"
+אילו שאלות קצרות (עד 4) הכי ישנו את מה שנבנה? שאל רק מה שבאמת חסר ואי אפשר להניח בסבירות. אם הבקשה ברורה, החזר רשימה ריקה.
+החזר JSON בלבד: {"questions": ["..."]}` }] }],
+  });
+  const j = extractJson(res.text);
+  return (Array.isArray(j?.questions) ? j.questions : []).map(String).map((q: string) => q.trim()).filter(Boolean).slice(0, 4);
+}
+
+/** Folds the answers into the request so the plan uses them. */
+export function withAnswers(description: string, qa: { q: string; a: string }[]): string {
+  const answered = qa.filter((x) => x.a.trim());
+  return answered.length ? `${description}\n\nתשובות לשאלות הבהרה:\n${answered.map((x) => `- ${x.q} ${x.a.trim()}`).join('\n')}` : description;
+}
+
 export async function makeSpec(deps: BuilderDeps, description: string): Promise<Spec> {
   const planner = roleById('planner')!, designer = roleById('designer')!;
   const res = await deps.engine().generate({

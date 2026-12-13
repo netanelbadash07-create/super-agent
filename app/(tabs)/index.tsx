@@ -8,6 +8,8 @@ import * as repo from '../../src/db/repo';
 import { loadSettings, hasAi } from '../../src/core/services';
 import { CAPABILITIES } from '../../src/core/capabilities';
 import { MorningReportCard, NightQueue } from '../../src/ui/NightCards';
+import { StopCard } from '../../src/ui/StopCard';
+import { providerInfo } from '../../src/ai/providers';
 
 export default function Home() {
   const [d, reload_d, err_d] = useData(async (db) => {
@@ -56,6 +58,8 @@ export default function Home() {
         <View style={{ flex: 1 }}><Button kind="ghost" title="לבנות אפליקציה" onPress={() => router.push('/studio')} /></View>
       </Row>
 
+      <StopCard />
+
       <NightQueue compact />
 
       <Card title="הושלם לאחרונה">
@@ -69,7 +73,7 @@ export default function Home() {
 
       <Card title="מנוע ה־AI היום">
         <P dim>{d.ai.total} בקשות, {d.ai.ok} הצליחו{d.ai.avgLatency ? `, זמן תגובה ממוצע ${(d.ai.avgLatency / 1000).toFixed(1)} שניות` : ''}.</P>
-        <P dim>מודלים: {d.s.models.join(', ')} · תקציב: 0 ש״ח</P>
+        <P dim>ספק ראשי: {providerInfo(d.s.primary)?.name ?? d.s.primary} · ספקים פעילים: {d.s.providers.filter((p) => p.enabled).map((p) => providerInfo(p.id)?.name ?? p.id).join(', ') || 'אין'} · תקציב: 0 ש״ח</P>
       </Card>
 
       <H2>מה עובד עכשיו, בכנות</H2>

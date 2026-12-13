@@ -77,17 +77,18 @@ export function LoadState({ error, onRetry }: { error?: string | null; onRetry?:
 export function Empty({ text }: { text: string }) { return <Text style={[st.p, { color: C.muted, textAlign: 'center', padding: S.lg }]}>{text}</Text>; }
 
 export const statusTone = (s: string): 'good' | 'bad' | 'warn' | 'info' | 'neutral' =>
-  ['done', 'ready', 'executed', 'approved', 'passed'].includes(s) ? 'good'
-    : ['failed', 'rejected', 'needs_fix', 'cancelled', 'blocked'].includes(s) ? 'bad'
+  ['done', 'ready', 'executed', 'approved', 'passed', 'verified'].includes(s) ? 'good'
+    : ['failed', 'rejected', 'needs_fix', 'cancelled', 'blocked', 'stuck'].includes(s) ? 'bad'
       : ['pending', 'waiting_approval', 'queued'].includes(s) ? 'warn'
-        : ['running', 'doing', 'planning', 'coding', 'testing'].includes(s) ? 'info' : 'neutral';
+        : ['running', 'doing', 'planning', 'coding', 'testing', 'in_progress', 'active'].includes(s) ? 'info' : 'neutral';
 
 export const STATUS_HE: Record<string, string> = {
   todo: 'לביצוע', doing: 'בביצוע', done: 'הושלם', blocked: 'חסום', cancelled: 'בוטל',
   running: 'רץ', waiting_approval: 'ממתין לאישור', failed: 'נכשל',
   queued: 'בתור', pending: 'ממתין', approved: 'אושר', rejected: 'נדחה', executed: 'בוצע',
   new: 'חדש', planning: 'מתכנן', coding: 'כותב קוד', testing: 'בודק', ready: 'מוכן', needs_fix: 'נשארו תקלות',
-  in_progress: 'בביצוע', skipped: 'דולג', active: 'פעיל', paused: 'מושהה',
+  in_progress: 'בביצוע', skipped: 'דולג', active: 'בביצוע', paused: 'מושהה', stuck: 'תקוע',
+  verified: 'הושלם ונבדק', partial: 'חלקי', planned: 'מתוכנן בלבד', waiting: 'ממתין',
 };
 export const he = (s: string) => STATUS_HE[s] ?? s;
 

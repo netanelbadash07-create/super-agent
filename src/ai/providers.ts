@@ -54,7 +54,7 @@ function classify(status: number, body: any, provider: string): AiError {
 }
 
 interface HttpCfg { apiKey: string; models: string[]; baseUrl: string; timeoutMs?: number; fetchImpl?: typeof fetch; signal?: AbortSignal; provider: ProviderInfo;
-  onCall?: (m: { model: string; ok: boolean; latencyMs: number; errorKind: AiErrorKind | null }) => void }
+  onCall?: (m: { model: string; ok: boolean; latencyMs: number; errorKind: AiErrorKind | null; provider?: string }) => void }
 
 async function post(cfg: HttpCfg, url: string, headers: Record<string, string>, body: unknown, model: string): Promise<any> {
   const f = cfg.fetchImpl ?? ((i: any, o?: any) => fetch(i, o));
@@ -207,6 +207,8 @@ export function makeEngine(c: ProviderConfig, o: EngineOpts = {}): AiEngine {
   if (!p) throw new AiError('unknown', `unknown provider ${c.id}`, 0, 0, c.id);
   const key = sanitizeKey(c.key);
   const models = c.models.filter(Boolean).length ? c.models.filter(Boolean) : [p.defaultModel];
+  const outer = o.onCall;
+  o = { ...o, onCall: outer ? (m) => outer({ ...m, provider: c.id }) : undefined };
   if (p.kind === 'gemini') return new GeminiEngine({ apiKey: key, models, timeoutMs: o.timeoutMs, fetchImpl: o.fetchImpl, signal: o.signal, onCall: o.onCall });
   const cfg: HttpCfg = { apiKey: key, models, baseUrl: (c.baseUrl || p.baseUrl).trim(), timeoutMs: o.timeoutMs, fetchImpl: o.fetchImpl, signal: o.signal, provider: p, onCall: o.onCall };
   return p.kind === 'anthropic' ? new AnthropicEngine(cfg) : new OpenAICompatEngine(cfg);

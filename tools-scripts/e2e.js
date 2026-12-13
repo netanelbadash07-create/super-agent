@@ -36,6 +36,7 @@ function fakeGemini(url, body) {
     return reply([{ text: 'עדכנתי: השיתוף טופל לפי מה שהמכשיר אפשר.' }]);
   }
   if (/ענה במילה אחת/.test(userText)) return reply([{ text: 'תקין' }]);
+  if (/אילו שאלות קצרות/.test(userText)) return reply([{ text: JSON.stringify({ questions: ['למי האפליקציה מיועדת?'] }) }]);
   if (body.generationConfig?.responseMimeType === 'application/json' && /תכנן אפליקציה/.test(userText)) return reply([{ text: JSON.stringify(SPEC) }]);
   if (/בנה את האפליקציה המלאה/.test(userText)) { codeCalls++; return reply([{ text: [block('index.html', HTML), block('styles.css', CSS), block('app.js', JS_BAD)].join('\n') }]); }
   if (/תקן את הבעיות/.test(userText) || /בקשת שינוי/.test(userText)) { codeCalls++; return reply([{ text: block('app.js', JS_GOOD) }]); }
@@ -81,6 +82,7 @@ async function waitText(page, t, ms = 20000) {
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
   await page.setRequestInterception(true);
   page.on('request', (req) => {
     const u = req.url();
@@ -143,6 +145,9 @@ async function waitText(page, t, ms = 20000) {
     await page.click('[aria-label="שליחה"]');
     await waitText(page, 'השיתוף ממתין לאישורך', 30000);
     await waitText(page, 'ממתין לאישורך:');
+    await waitText(page, 'אילו נתונים יוצאים');
+    await waitText(page, 'אם לא תאשרי');
+    await waitText(page, 'לבקש שינוי');
     await page.screenshot({ path: `${shots}/3-chat-approval.png` });
   });
   await step('אישור פעולה והמשך הסוכן', async () => {
@@ -174,6 +179,9 @@ async function waitText(page, t, ms = 20000) {
     await clickText(page, 'סטודיו');
     await page.type('textarea[placeholder^="למשל"]', 'אפליקציה לניהול לקוחות והכנסות לעסק קטן');
     await clickText(page, 'לבנות');
+    await waitText(page, 'למי האפליקציה מיועדת?', 20000);
+    await page.type('input[aria-label="למי האפליקציה מיועדת?"],textarea[aria-label="למי האפליקציה מיועדת?"]', 'לבעלת עסק קטן');
+    await clickText(page, 'לבנות עם התשובות');
     await waitText(page, 'סבב תיקון 1', 60000);
     await waitText(page, 'עברו', 60000);
     await page.screenshot({ path: `${shots}/6-studio-status.png` });
@@ -227,6 +235,24 @@ async function waitText(page, t, ms = 20000) {
     await waitText(page, 'אחראי: חוקר');
     await page.screenshot({ path: `${shots}/9-tasks.png` });
   });
+  await step('משימות: תת־משימה, תוצאה בפועל, כישלון עם סיבה ויומן', async () => {
+    await page.type('input[aria-label^="תת־משימה חדשה"],textarea[aria-label^="תת־משימה חדשה"]', 'לבדוק מספר טלפון');
+    await clickText(page, 'הוספת תת־משימה');
+    await waitText(page, 'לבדוק מספר טלפון');
+    const scrollTo = (t) => page.evaluate((t) => { const el = Array.from(document.querySelectorAll('div,span')).find((e) => e.textContent.trim() === t && !Array.from(e.children).some((c) => c.textContent.trim() === t)); if (el) el.scrollIntoView({ block: 'center' }); return !!el; }, t);
+    if (!(await scrollTo('נכשלה'))) throw new Error('אין כפתור נכשלה');
+    await sleep(300);
+    await clickText(page, 'נכשלה');
+    await waitText(page, 'צריך לכתוב מה קרה');
+    await page.type('textarea[aria-label^="תוצאה בפועל"],input[aria-label^="תוצאה בפועל"]', 'הספק לא ענה');
+    await scrollTo('נכשלה'); await sleep(300);
+    await clickText(page, 'נכשלה');
+    await waitText(page, 'מה קרה: הספק לא ענה');
+    await waitText(page, 'יומן המשימה');
+    await waitText(page, 'מושהה ← נכשל');
+    await page.screenshot({ path: `${shots}/9b-task-failed.png` });
+    await scrollTo('מסמכים'); await sleep(300);
+  });
   await step('מסמכים: ייצוא Word ו־Excel אמיתיים, גרסאות', async () => {
     await clickText(page, 'מסמכים');
     await waitText(page, 'הצעת מחיר בדיקה');
@@ -271,6 +297,21 @@ async function waitText(page, t, ms = 20000) {
     await waitText(page, 'נעצרה');
     await waitText(page, 'כבויה');
     await page.screenshot({ path: `${shots}/12b-automations.png` });
+  });
+  await step('עצירת כל העבודה והמשך', async () => {
+    await clickText(page, 'בית');
+    await clickText(page, 'לעצור הכול');
+    await waitText(page, 'הכול מושהה', 15000);
+    await clickText(page, 'להמשיך את העבודה');
+    await waitText(page, 'לעצור הכול');
+    await page.screenshot({ path: `${shots}/12-stop.png` });
+  });
+  await step('מילון ומצבי עבודה בהגדרות', async () => {
+    await clickText(page, 'הגדרות');
+    await clickText(page, 'מילון ומצבי עבודה');
+    await clickText(page, 'פתיחה');
+    await waitText(page, 'מתוכנן בלבד');
+    await waitText(page, 'מפתח API');
   });
   await step('גיבוי לקובץ', async () => {
     await clickText(page, 'הגדרות');
