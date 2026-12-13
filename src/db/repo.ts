@@ -150,6 +150,14 @@ export async function addMessage(db: Db, conversation_id: number, role: Message[
 }
 export const listMessages = (db: Db, conversation_id: number, limit = 200) =>
   db.all<Message>('SELECT * FROM (SELECT * FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id ASC', [conversation_id, limit]);
+/** Section 6: a short, free summary of what came before the last `keep` messages, so a long conversation is not forgotten. */
+export async function earlierConversationDigest(db: Db, conversation_id: number, keep = 30): Promise<string> {
+  const older = await db.all<Message>('SELECT * FROM messages WHERE conversation_id = ? AND id < (SELECT COALESCE(MIN(id), 0) FROM (SELECT id FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?)) ORDER BY id ASC', [conversation_id, conversation_id, keep]);
+  if (!older.length) return '';
+  const asks = older.filter((m) => m.role === 'user').map((m) => m.text.replace(/\s+/g, ' ').slice(0, 140));
+  const answers = older.filter((m) => m.role === 'assistant').slice(-3).map((m) => m.text.replace(/\s+/g, ' ').slice(0, 200));
+  return `[סיכום החלק הקודם של השיחה, ${older.length} הודעות] בקשות קודמות: ${asks.slice(-15).map((a, i) => `${i + 1}) ${a}`).join(' ')}${answers.length ? ` · תשובות אחרונות שם: ${answers.join(' | ')}` : ''}`;
+}
 
 // ---------- memory ----------
 export async function addMemory(db: Db, content: string, kind = 'fact', project_id: number | null = null): Promise<Memory> {

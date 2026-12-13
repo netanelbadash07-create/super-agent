@@ -54,3 +54,16 @@ test('a run shows which models answered and how many attempts moved on', async (
   const r = await repo.aiCallsBetween(db, from, new Date(Date.now() + 1000).toISOString());
   expect(r).toEqual({ answered: ['groq|llama-3.3-70b-versatile'], failed: 1 });
 });
+
+test('a long conversation keeps a summary of its earlier part', async () => {
+  const db = await testDb();
+  const c = await repo.createConversation(db, 'ארוכה');
+  for (let i = 1; i <= 40; i++) await repo.addMessage(db, c.id, i % 2 ? 'user' : 'assistant', `הודעה ${i}`);
+  const d = await repo.earlierConversationDigest(db, c.id, 30);
+  expect(d).toContain('10 הודעות');
+  expect(d).toContain('הודעה 1 ');
+  expect(d).not.toContain('הודעה 11');
+  const short = await repo.createConversation(db, 'קצרה');
+  await repo.addMessage(db, short.id, 'user', 'שלום');
+  expect(await repo.earlierConversationDigest(db, short.id, 30)).toBe('');
+});

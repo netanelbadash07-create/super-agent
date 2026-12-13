@@ -45,6 +45,8 @@ export async function startRun(deps: AgentDeps, conversationId: number | null, u
   const history: Content[] = [];
   if (conversationId != null) {
     const msgs = await repo.listMessages(deps.db, conversationId, 30);
+    const digest = await repo.earlierConversationDigest(deps.db, conversationId, 30);
+    if (digest) history.push({ role: 'user', parts: [{ text: digest }] }, { role: 'model', parts: [{ text: 'הבנתי את ההקשר הקודם.' }] });
     for (const m of msgs) {
       if (m.role === 'system') continue;
       history.push({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] });
