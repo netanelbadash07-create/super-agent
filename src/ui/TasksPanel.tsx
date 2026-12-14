@@ -56,6 +56,7 @@ export function TasksPanel() {
             <Row style={{ flexWrap: 'wrap' }}>{PROJECT_STATUSES.map((ps) => <Chip key={ps} text={he(ps)} active={p.status === ps} onPress={() => run((db) => repo.updateProject(db, p.id, { status: ps }))} />)}</Row>
             <P dim>מרחב:</P>
             <Row>{SPACES.map((sp) => <Chip key={sp} text={SPACE_HE[sp]} active={p.space === sp} onPress={() => run((db) => repo.updateProject(db, p.id, { space: sp }))} />)}</Row>
+            <Milestones projectId={p.id} />
           </View> : null}
         </Pressable>
       ))}
@@ -91,7 +92,7 @@ function TaskRow({ t, expanded, onToggle, run }: { t: Task; expanded: boolean; o
     <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8, marginStart: t.parent_id ? 12 : 0 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${t.title}, ${he(t.status)}, לפרטים`} onPress={onToggle}>
         <Row style={{ justifyContent: 'space-between' }}>
-          <P style={{ flex: 1 }}>{t.parent_id ? '↳ ' : ''}{t.priority === 1 ? '🔴 ' : ''}#{t.id} {t.title}</P>
+          <P style={{ flex: 1 }}>{t.parent_id ? '↳ ' : ''}{t.priority === 1 ? '🔴 ' : ''}{t.milestone ? '🏁 ' : ''}#{t.id} {t.title}</P>
           <Badge text={he(t.status)} tone={statusTone(t.status)} />
         </Row>
         <P dim>{role ? `אחראי: ${role.name} · ` : ''}{t.due ? `יעד: ${t.due.slice(0, 10)} · ` : ''}{t.depends_on ? `תלויה ב־${t.depends_on}` : ''}</P>
@@ -108,6 +109,7 @@ function TaskRow({ t, expanded, onToggle, run }: { t: Task; expanded: boolean; o
           {t.status !== 'cancelled' ? <Button small kind="ghost" title="ביטול" onPress={() => set('cancelled')} /> : null}
         </Row>
         <Row><P dim>עדיפות:</P>{[1, 2, 3].map((p) => <Chip key={p} text={PRI[p]} active={t.priority === p} onPress={() => run((db) => repo.updateTask(db, t.id, { priority: p }))} />)}</Row>
+        <Row><Chip text="אבן דרך בפרויקט" active={!!t.milestone} onPress={() => run((db) => repo.updateTask(db, t.id, { milestone: t.milestone ? 0 : 1 }))} /></Row>
         <P dim>אחראי מהצוות:</P>
         <Row style={{ flexWrap: 'wrap' }}>
           <Chip text="ללא" active={!t.assignee} onPress={() => run((db) => repo.updateTask(db, t.id, { assignee: '' }))} />
@@ -126,6 +128,17 @@ function TaskRow({ t, expanded, onToggle, run }: { t: Task; expanded: boolean; o
       </TaskDetails> : null}
     </View>
   );
+}
+
+/** The project's milestones, each with how far the tasks before it have come. */
+function Milestones({ projectId }: { projectId: number }) {
+  const [ms] = useData((db) => repo.projectMilestones(db, projectId), [projectId]);
+  if (!ms) return null;
+  if (!ms.length) return <P dim>אין עדיין אבני דרך. פותחים משימה ובוחרים "אבן דרך בפרויקט".</P>;
+  return <View style={{ gap: 2 }}>
+    <P dim>אבני דרך:</P>
+    {ms.map((m) => <P key={m.task.id}>{m.reached ? '✓' : '🏁'} {m.task.title}{m.task.due ? ` · עד ${m.task.due.slice(0, 10)}` : ''}{m.totalBefore ? ` · ${m.doneBefore} מתוך ${m.totalBefore} משימות לפניה הושלמו` : ''}</P>)}
+  </View>;
 }
 
 /** Subtasks and the task's activity log, loaded when a task is opened. */

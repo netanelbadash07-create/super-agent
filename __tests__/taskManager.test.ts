@@ -34,3 +34,22 @@ test('hand_task_to_specialist runs the right role, logs the 7-part report and do
   const review = await TOOL_MAP.task_manager_review.execute({}, ctx);
   expect((review.data as any).next[0]).toMatchObject({ id: t.id, status: 'doing' });
 });
+
+test('milestones: marked by the agent or by hand, ordered by date, with progress of the tasks before them', async () => {
+  const db = await testDb();
+  const p = await repo.createProject(db, 'חנות אונליין', 'לפתוח חנות');
+  const ctx: any = { db };
+  const a = await repo.createTask(db, { title: 'עיצוב', project_id: p.id });
+  const b = await repo.createTask(db, { title: 'פיתוח', project_id: p.id });
+  const r = await TOOL_MAP.create_task.execute({ title: 'גרסה ראשונה באוויר', project_id: p.id, depends_on: [a.id, b.id], due: '2026-12-17', milestone: true }, ctx);
+  expect(r.ok).toBe(true);
+  const late = await repo.createTask(db, { title: 'השקה', project_id: p.id, due: '2026-12-30' });
+  await repo.updateTask(db, late.id, { milestone: 1 });
+  await repo.updateTask(db, a.id, { status: 'done' });
+  const ms = await repo.projectMilestones(db, p.id);
+  expect(ms.map((m) => m.task.title)).toEqual(['גרסה ראשונה באוויר', 'השקה']);
+  expect(ms[0]).toEqual(expect.objectContaining({ doneBefore: 1, totalBefore: 2, reached: false }));
+  expect((await repo.taskLog(db, late.id))[0].text).toContain('אבן דרך');
+  await TOOL_MAP.update_task.execute({ id: late.id, milestone: false }, ctx);
+  expect(await repo.projectMilestones(db, p.id)).toHaveLength(1);
+});

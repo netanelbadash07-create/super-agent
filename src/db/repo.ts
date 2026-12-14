@@ -38,13 +38,13 @@ export async function updateProject(db: Db, id: number, patch: Partial<Pick<Proj
   return getProject(db, id);
 }
 
-export async function createTask(db: Db, t: { title: string; details?: string; project_id?: number | null; priority?: number; depends_on?: number[]; due?: string | null; assignee?: string; success_criteria?: string; expected_result?: string; parent_id?: number | null; files?: string }): Promise<Task> {
+export async function createTask(db: Db, t: { title: string; details?: string; project_id?: number | null; priority?: number; depends_on?: number[]; due?: string | null; assignee?: string; success_criteria?: string; expected_result?: string; parent_id?: number | null; files?: string; milestone?: boolean }): Promise<Task> {
   const ts = now();
   let projectId = t.project_id ?? null;
   if (t.parent_id != null && projectId == null) projectId = (await getTask(db, t.parent_id))?.project_id ?? null;
   const r = await db.run(
-    'INSERT INTO tasks (project_id, title, details, status, priority, depends_on, due, created_at, updated_at, assignee, success_criteria, expected_result, parent_id, files) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [projectId, t.title, t.details ?? '', 'todo', t.priority ?? 2, (t.depends_on ?? []).join(','), t.due ?? null, ts, ts, t.assignee ?? '', t.success_criteria ?? '', t.expected_result ?? '', t.parent_id ?? null, t.files ?? '']);
+    'INSERT INTO tasks (project_id, title, details, status, priority, depends_on, due, created_at, updated_at, assignee, success_criteria, expected_result, parent_id, files, milestone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [projectId, t.title, t.details ?? '', 'todo', t.priority ?? 2, (t.depends_on ?? []).join(','), t.due ?? null, ts, ts, t.assignee ?? '', t.success_criteria ?? '', t.expected_result ?? '', t.parent_id ?? null, t.files ?? '', t.milestone ? 1 : 0]);
   await addTaskLog(db, r.lastId, t.parent_id != null ? `נוצרה כתת־משימה של #${t.parent_id}` : 'נוצרה');
   return (await getTask(db, r.lastId))!;
 }
@@ -57,8 +57,8 @@ export async function listTasks(db: Db, opts: { project_id?: number; status?: Ta
   else if (opts.status) { where.push('status = ?'); params.push(opts.status); }
   return db.all<Task>(`SELECT * FROM tasks ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY priority ASC, id DESC`, params);
 }
-type TaskPatch = Partial<Pick<Task, 'title' | 'details' | 'status' | 'priority' | 'due' | 'assignee' | 'success_criteria' | 'expected_result' | 'actual_result' | 'files'>>;
-const FIELD_HE: Record<string, string> = { title: 'כותרת', details: 'תיאור', priority: 'עדיפות', due: 'מועד יעד', assignee: 'אחראי', success_criteria: 'תנאי הצלחה', expected_result: 'תוצאה צפויה', actual_result: 'תוצאה בפועל', files: 'קבצים' };
+type TaskPatch = Partial<Pick<Task, 'title' | 'details' | 'status' | 'priority' | 'due' | 'assignee' | 'success_criteria' | 'expected_result' | 'actual_result' | 'files' | 'milestone'>>;
+const FIELD_HE: Record<string, string> = { title: 'כותרת', details: 'תיאור', priority: 'עדיפות', due: 'מועד יעד', assignee: 'אחראי', success_criteria: 'תנאי הצלחה', expected_result: 'תוצאה צפויה', actual_result: 'תוצאה בפועל', files: 'קבצים', milestone: 'אבן דרך' };
 export async function updateTask(db: Db, id: number, patch: TaskPatch, note?: string) {
   const t = await getTask(db, id);
   if (!t) return null;
@@ -69,8 +69,8 @@ export async function updateTask(db: Db, id: number, patch: TaskPatch, note?: st
   if (patch.status === 'failed' && !(note ?? '').trim() && !(patch.actual_result ?? t.actual_result).trim())
     throw new Error('כדי לסמן משימה כנכשלה צריך לכתוב מה קרה (תוצאה בפועל או סיבה).');
   const next = { ...t, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) } as Task;
-  await db.run('UPDATE tasks SET title = ?, details = ?, status = ?, priority = ?, due = ?, assignee = ?, success_criteria = ?, expected_result = ?, actual_result = ?, files = ?, updated_at = ? WHERE id = ?',
-    [next.title, next.details, next.status, next.priority, next.due, next.assignee, next.success_criteria, next.expected_result, next.actual_result, next.files, now(), id]);
+  await db.run('UPDATE tasks SET title = ?, details = ?, status = ?, priority = ?, due = ?, assignee = ?, success_criteria = ?, expected_result = ?, actual_result = ?, files = ?, milestone = ?, updated_at = ? WHERE id = ?',
+    [next.title, next.details, next.status, next.priority, next.due, next.assignee, next.success_criteria, next.expected_result, next.actual_result, next.files, next.milestone ? 1 : 0, now(), id]);
   const changes: string[] = [];
   if (patch.status !== undefined && patch.status !== t.status) changes.push(`סטטוס: ${STATUS_LOG[t.status] ?? t.status} ← ${STATUS_LOG[patch.status] ?? patch.status}`);
   for (const k of Object.keys(FIELD_HE)) if ((patch as any)[k] !== undefined && (patch as any)[k] !== (t as any)[k]) changes.push(`${FIELD_HE[k]} עודכן`);
@@ -153,6 +153,19 @@ export async function projectReport(db: Db, projectId: number) {
   const stuck = (await stuckTasks(db)).filter((t) => t.project_id === projectId);
   const failed = counted.filter((t) => t.status === 'failed').length;
   return { total: counted.length, done, failed, percent: counted.length ? Math.round((done / counted.length) * 100) : 0, open: counted.filter((t) => t.status !== 'done'), stuck };
+}
+export interface MilestoneInfo { task: Task; doneBefore: number; totalBefore: number; reached: boolean }
+/** A project's milestones in order of due date, each with how many of the tasks it depends on are done. */
+export async function projectMilestones(db: Db, projectId: number): Promise<MilestoneInfo[]> {
+  const tasks = await listTasks(db, { project_id: projectId });
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  return tasks.filter((t) => t.milestone && t.status !== 'cancelled')
+    .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.id - b.id)
+    .map((m) => {
+      const deps = m.depends_on.split(',').map((x) => parseInt(x, 10)).filter((x) => byId.has(x)).map((x) => byId.get(x)!);
+      const doneBefore = deps.filter((d) => d.status === 'done').length;
+      return { task: m, doneBefore, totalBefore: deps.length, reached: m.status === 'done' };
+    });
 }
 export async function deleteTask(db: Db, id: number) {
   await db.run('DELETE FROM task_log WHERE task_id = ?', [id]);

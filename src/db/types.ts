@@ -25,6 +25,8 @@ export interface Task {
   priority: number; depends_on: string; due: string | null; created_at: string; updated_at: string;
   assignee: string; success_criteria: string;
   expected_result: string; actual_result: string; files: string; parent_id: number | null;
+  /** 1 when this task marks a milestone of its project. */
+  milestone: number;
 }
 export interface TaskLog { id: number; task_id: number; text: string; created_at: string }
 export interface Message { id: number; conversation_id: number; role: 'user' | 'assistant' | 'system'; text: string; run_id: number | null; created_at: string }

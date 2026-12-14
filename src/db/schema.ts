@@ -157,6 +157,9 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE projects ADD COLUMN space TEXT NOT NULL DEFAULT 'personal';
   `,
+  `
+  ALTER TABLE tasks ADD COLUMN milestone INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 // Tables that are copied to the cloud (see src/cloud/sync.ts).

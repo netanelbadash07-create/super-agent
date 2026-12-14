@@ -12,3 +12,16 @@ export function bytesToBase64(b: Uint8Array): string {
 export const MAX_IMAGE_BYTES = 2_500_000;
 export const isImageDoc = (format: string) => format === 'image';
 export function imageMime(dataUrl: string): string { return dataUrl.match(/^data:([^;]+);base64,/)?.[1] ?? ''; }
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+/** Base64 to bytes without atob, which some phones lack. */
+export function base64ToBytes(b64: string): Uint8Array {
+  const clean = b64.replace(/[^A-Za-z0-9+/]/g, '');
+  const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+  let o = 0, buf = 0, bits = 0;
+  for (let i = 0; i < clean.length; i++) {
+    buf = (buf << 6) | B64.indexOf(clean[i]); bits += 6;
+    if (bits >= 8) { bits -= 8; out[o++] = (buf >> bits) & 0xff; }
+  }
+  return out.subarray(0, o);
+}

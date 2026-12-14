@@ -1,7 +1,8 @@
 import JSZip from 'jszip';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { MAX_IMAGE_BYTES } from '../lib/b64';
+import { MAX_IMAGE_BYTES, base64ToBytes } from '../lib/b64';
+import { pdfToText } from '../lib/pdfText';
 
 const TEXT_EXT = /\.(txt|md|csv|json|html?|xml|log)$/i;
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -58,9 +59,16 @@ export function formatOf(name: string): string {
   return ext === 'htm' ? 'html' : ext === 'docx' ? 'md' : ['md', 'csv', 'html', 'json'].includes(ext) ? ext : 'txt';
 }
 
+/** The text of a PDF for the file center, or a clear reason why there is none. */
+export function pdfImportText(b64: string): string {
+  const text = pdfToText(base64ToBytes(b64));
+  if (!text.trim()) throw new Error('ב־PDF הזה אין טקסט, כנראה שהוא סרוק כתמונה. אפשר לצרף אותו בצ׳אט, והסוכן יקרא אותו משם.');
+  return text;
+}
+
 /** Section 30: bring a file from the phone into the file center. Only the chosen file is read. */
 export async function pickFileForImport(): Promise<{ title: string; format: string; content: string } | null> {
-  const r = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false, type: ['text/*', 'application/json', DOCX_MIME, XLSX_MIME, 'image/*'] });
+  const r = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false, type: ['text/*', 'application/json', DOCX_MIME, XLSX_MIME, 'image/*', 'application/pdf'] });
   if (r.canceled || !r.assets?.length) return null;
   const a = r.assets[0];
   if ((a.size ?? 0) > 5_000_000) throw new Error('הקובץ גדול מ־5MB');
@@ -78,6 +86,12 @@ export async function pickFileForImport(): Promise<{ title: string; format: stri
       : await FileSystem.readAsStringAsync(a.uri, { encoding: FileSystem.EncodingType.Base64 });
     return { title, format: 'csv', content: rowsToCsv(await xlsxToRows(b64)) };
   }
+  if (a.mimeType === 'application/pdf' || /\.pdf$/i.test(a.name)) {
+    const b64 = file
+      ? await new Promise<string>((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] ?? ''); fr.onerror = rej; fr.readAsDataURL(file); })
+      : await FileSystem.readAsStringAsync(a.uri, { encoding: FileSystem.EncodingType.Base64 });
+    return { title, format: 'md', content: pdfImportText(b64) };
+  }
   if ((a.mimeType ?? '').startsWith('image/') || /\.(jpe?g|png|webp|gif)$/i.test(a.name)) {
     if ((a.size ?? 0) > MAX_IMAGE_BYTES) throw new Error('התמונה גדולה מ־2.5MB. אפשר לשלוח אותה מהגלריה בגודל קטן יותר.');
     const mime = a.mimeType?.startsWith('image/') ? a.mimeType : /\.png$/i.test(a.name) ? 'image/png' : 'image/jpeg';
@@ -90,5 +104,5 @@ export async function pickFileForImport(): Promise<{ title: string; format: stri
     const content = file ? await file.text() : await FileSystem.readAsStringAsync(a.uri);
     return { title, format: formatOf(a.name), content: content.replace(/^﻿/, '') };
   }
-  throw new Error('אפשר לייבא קובצי Word, Excel, טקסט, Markdown, CSV, HTML, JSON או תמונות.');
+  throw new Error('אפשר לייבא קובצי PDF, Word, Excel, טקסט, Markdown, CSV, HTML, JSON או תמונות.');
 }
