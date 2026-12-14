@@ -156,7 +156,7 @@ function Jobs() {
 
 function Agents() {
   return <>
-    <P dim>הסוכן הראשי מתאם צוות של תפקידים מקצועיים. בכנות: אלה תפקידים של אותו מודל Gemini, עם הוראות שונות, ולא מודלים נפרדים שעובדים במקביל.</P>
+    <P dim>הסוכן הראשי מתאם צוות של תפקידים מקצועיים שעובדים במקביל. כל תפקיד יכול לעבוד עם מודל אחר: בוחרים בהגדרות › מנהל מודלים › מודל לכל תפקיד. בלי בחירה, כל התפקידים עובדים עם מודל הצ׳אט.</P>
     {ROLES.map((r) => <Card key={r.id} title={r.name}><P dim>{r.duty}</P></Card>)}
     <Card title={`כלים של הסוכן (${TOOLS.length})`}>
       {TOOLS.map((t) => <Row key={t.name}><Badge text={t.risk === 'safe' ? 'עצמאי' : 'באישור'} tone={t.risk === 'safe' ? 'good' : 'warn'} /><P style={{ flex: 1 }}>{t.label}</P></Row>)}

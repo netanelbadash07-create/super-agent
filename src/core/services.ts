@@ -30,6 +30,8 @@ export interface AppSettings {
   primary: string;
   /** Provider for the app studio; '' = same as the chat. */
   studioProvider: string;
+  /** A provider of her choice for each specialist role (planner, designer, developer...); missing = same as the chat. */
+  roleProviders: Record<string, string>;
 }
 
 const keyName = (id: string) => (id === 'gemini' ? 'gemini_key' : `ai_key_${id}`);
@@ -55,12 +57,12 @@ async function doInit(): Promise<Db> {
     handlers: {
       builder_build: async (job, h) => {
         const { projectId } = JSON.parse(job.payload);
-        const r = await buildApp({ db: db!, engine: studioEngine, runtimeTest: (html: string) => runtimeTest(html), log: h.log, isCancelled: h.isCancelled, saveCheckpoint: h.saveCheckpoint }, projectId, h.checkpoint);
+        const r = await buildApp({ db: db!, engine: studioEngine, engineFor: (role: string) => roleEngine(role, undefined, 'studio'), runtimeTest: (html: string) => runtimeTest(html), log: h.log, isCancelled: h.isCancelled, saveCheckpoint: h.saveCheckpoint }, projectId, h.checkpoint);
         return r.passed ? 'האפליקציה נבנתה ועברה את הבדיקות' : 'האפליקציה נבנתה, אבל נשארו בעיות בבדיקות';
       },
       builder_modify: async (job, h) => {
         const { projectId, request } = JSON.parse(job.payload);
-        const r = await modifyApp({ db: db!, engine: studioEngine, runtimeTest: (html: string) => runtimeTest(html), log: h.log, isCancelled: h.isCancelled, saveCheckpoint: h.saveCheckpoint }, projectId, request);
+        const r = await modifyApp({ db: db!, engine: studioEngine, engineFor: (role: string) => roleEngine(role, undefined, 'studio'), runtimeTest: (html: string) => runtimeTest(html), log: h.log, isCancelled: h.isCancelled, saveCheckpoint: h.saveCheckpoint }, projectId, request);
         return r.passed ? 'השינוי בוצע ועבר את הבדיקות' : 'השינוי בוצע, אבל נשארו בעיות בבדיקות';
       },
     },
@@ -87,6 +89,7 @@ export async function loadSettings(): Promise<AppSettings> {
     const key = x.id === 'gemini' ? gemKey : sanitizeKey((await getSecret(keyName(x.id))) ?? '');
     providers.push({ id: x.id, enabled: !!x.enabled, models: x.id === 'gemini' && models.length ? models : (x.models ?? []), baseUrl: x.baseUrl, key, paidBackup: !!x.paidBackup });
   }
+  const raw_roles = await repo.getSetting(d, 'ai_role_providers', '{}');
   settingsCache = {
     apiKey: gemKey,
     models: models.length ? models : DEFAULT_MODELS,
@@ -97,6 +100,7 @@ export async function loadSettings(): Promise<AppSettings> {
     providers,
     primary: await repo.getSetting(d, 'ai_primary', 'gemini'),
     studioProvider: await repo.getSetting(d, 'ai_studio_provider', ''),
+    roleProviders: (() => { try { return JSON.parse(raw_roles) ?? {}; } catch { return {}; } })(),
   };
   return settingsCache;
 }
@@ -111,6 +115,7 @@ export async function saveSettings(patch: Partial<AppSettings>) {
   if (patch.timeoutSec) await repo.setSetting(d, 'timeout_sec', String(patch.timeoutSec));
   if (patch.primary !== undefined) await repo.setSetting(d, 'ai_primary', patch.primary);
   if (patch.studioProvider !== undefined) await repo.setSetting(d, 'ai_studio_provider', patch.studioProvider);
+  if (patch.roleProviders !== undefined) await repo.setSetting(d, 'ai_role_providers', JSON.stringify(patch.roleProviders));
   await loadSettings();
   emitChange();
 }
@@ -167,6 +172,19 @@ export function engine(signal?: AbortSignal, purpose: 'chat' | 'studio' = 'chat'
   });
 }
 
+/** The engine for one specialist role: her chosen provider for that role first, then the usual backups,
+ *  so a role with its own model never gets stuck when that model fails. */
+export function roleEngine(roleId: string, signal?: AbortSignal, purpose: 'chat' | 'studio' = 'chat'): AiEngine {
+  const s = settingsCache;
+  const chosen = s?.roleProviders?.[roleId];
+  if (!chosen) return engine(signal, purpose);
+  return new ChainEngine(orderProviders(s?.providers ?? [], chosen), {
+    timeoutMs: (s?.timeoutSec ?? 60) * 1000,
+    signal,
+    onCall: (m) => { if (db) repo.recordAiCall(db, m.model, m.ok, m.latencyMs, m.errorKind, m.provider).catch(() => {}); },
+  });
+}
+
 /** True when at least one provider is on and has what it needs. */
 export function hasAi(s: AppSettings): boolean {
   return s.providers.some((c) => c.enabled && (!providerInfo(c.id)?.needsKey || !!c.key));
@@ -179,7 +197,7 @@ export const studioEngine = (signal?: AbortSignal) => engine(signal, 'studio');
 export async function agentDeps(signal?: AbortSignal): Promise<AgentDeps> {
   const s = settingsCache ?? (await loadSettings());
   return {
-    db: await initServices(), engine: () => engine(signal), device, signal,
+    db: await initServices(), engine: () => engine(signal), engineFor: (role: string) => roleEngine(role, signal), device, signal,
     phoneMode: s.phoneMode, autoAllowed: s.autoAllowed,
     onUpdate: () => { emitChange(); kickJobs(); },
   };

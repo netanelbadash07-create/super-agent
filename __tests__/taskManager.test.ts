@@ -53,3 +53,14 @@ test('milestones: marked by the agent or by hand, ordered by date, with progress
   await TOOL_MAP.update_task.execute({ id: late.id, milestone: false }, ctx);
   expect(await repo.projectMilestones(db, p.id)).toHaveLength(1);
 });
+
+test('a specialist answers with the model chosen for its role', async () => {
+  const db = await testDb();
+  const used: string[] = [];
+  const ctx: any = { db, engine: () => ({ generate: async () => { used.push('chat'); return { text: 'מודל הצ׳אט' }; } }), engineFor: (r: string) => ({ generate: async () => { used.push(r); return { text: `תשובה של ${r}` }; } }) };
+  const r = await TOOL_MAP.consult_specialist.execute({ role: 'designer', request: 'צבעים למסך הבית' }, ctx);
+  expect(r.ok).toBe(true);
+  expect(used).toEqual(['designer']);
+  await TOOL_MAP.team_review.execute({ task: 'תכנון', roles: ['planner', 'qa'] }, ctx);
+  expect(used.slice(1).sort()).toEqual(['manager', 'planner', 'qa']);
+});

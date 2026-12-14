@@ -178,3 +178,17 @@ test('designer step: own colors and layout, unreadable text color fixed, bad ans
   const bad = await designUi(mk([textReply('לא JSON')]), SPEC as any);
   expect(bad.design).toEqual(SPEC.design);
 });
+
+test('each role can have its own model: planner, designer, developer and QA each ask their own engine', async () => {
+  const asked: string[] = [];
+  const replies: Record<string, string[]> = {
+    planner: [JSON.stringify(SPEC)], designer: [DESIGN], developer: [files(GOOD_JS)], qa: [JSON.stringify({ summary: 'ok', issues: [] })],
+  };
+  const engineFor = (role: string) => ({ generate: async () => { asked.push(role); return { text: (replies[role] ?? ['']).shift() ?? '' } as any; } }) as any;
+  const db = await testDb();
+  const deps = { db, engine: () => { throw new Error('the shared engine should not be used'); }, engineFor, runtimeTest: (h: string) => jsdomRuntimeTest(h), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} };
+  const p = await repo.createBuilderProject(db, 'אפליקציה חדשה', 'ניהול לקוחות');
+  const report = await buildApp(deps as any, p.id, {});
+  expect(report.passed).toBe(true);
+  expect(asked).toEqual(['planner', 'designer', 'developer', 'qa']);
+});

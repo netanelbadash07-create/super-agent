@@ -9,6 +9,7 @@ import { DEFAULT_CLOUD_URL } from '../core/cloud';
 import { PROVIDERS, COST_LABEL, providerInfo, testProvider, keyProblem, orderProviders, type ProviderConfig } from '../ai/providers';
 import { sanitizeKey } from '../ai/gemini';
 import * as repo from '../db/repo';
+import { roleById } from '../agent/roles';
 
 const ERR_SHORT: Record<string, string> = { quota: 'הגיע למגבלת הבקשות', auth: 'המפתח נדחה', network: 'אין חיבור לשרת', timeout: 'לא ענה בזמן', overloaded: 'השרת עמוס', payment: 'אין יתרה או מסלול חינמי', model_not_found: 'מודל לא קיים', no_key: 'אין מפתח', empty: 'תשובה ריקה', blocked: 'נחסם לפי מדיניות', bad_request: 'בקשה לא תקינה', unsupported: 'לא נתמך', unknown: 'שגיאה לא מוכרת' };
 import { confirmAsk } from './confirm';
@@ -16,6 +17,8 @@ import { confirmAsk } from './confirm';
 const tone = (c: string) => (c === 'paid' ? 'warn' : c === 'local' ? 'info' : 'good');
 
 /** Model manager: pick a provider, paste a key, press Test, see a real result. */
+const SPECIALISTS = ['manager', 'planner', 'researcher', 'designer', 'architect', 'developer', 'qa', 'security'];
+
 export function ModelManager() {
   const [s, reload, err] = useData(() => loadSettings());
   const [usage] = useData((db) => repo.aiUsageByProvider(db), [], 30000);
@@ -49,6 +52,19 @@ export function ModelManager() {
           <Chip text="כמו הצ׳אט" active={!s.studioProvider} onPress={async () => { await saveSettings({ studioProvider: '' }); reload(); }} />
           {s.providers.filter(usable).map((c) => <Chip key={c.id} text={providerInfo(c.id)!.name} active={s.studioProvider === c.id} onPress={async () => { await saveSettings({ studioProvider: c.id }); reload(); }} />)}
         </Row>
+      </View>
+      <View style={{ borderTopWidth: 1, borderColor: C.border, paddingTop: 8, gap: 6 }}>
+        <P>מודל לכל תפקיד בצוות:</P>
+        <P dim>אפשר לתת לכל מומחה ספק אחר, למשל מתכנן אחד ומפתח אחר. אם הספק של תפקיד נכשל, התפקיד עובר לבא בתור.</P>
+        {SPECIALISTS.map((rid) => (
+          <View key={rid} style={{ gap: 2 }}>
+            <P dim>{roleById(rid)?.name}:</P>
+            <Row style={{ flexWrap: 'wrap' }}>
+              <Chip text="כמו הצ׳אט" active={!s.roleProviders[rid]} onPress={async () => { const next = { ...s.roleProviders }; delete next[rid]; await saveSettings({ roleProviders: next }); reload(); }} />
+              {s.providers.filter(usable).map((c) => <Chip key={c.id} text={providerInfo(c.id)!.name} active={s.roleProviders[rid] === c.id} onPress={async () => { await saveSettings({ roleProviders: { ...s.roleProviders, [rid]: c.id } }); reload(); }} />)}
+            </Row>
+          </View>
+        ))}
       </View>
     </Card>
   );

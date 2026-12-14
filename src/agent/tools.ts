@@ -24,6 +24,8 @@ export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | '
 export interface ToolContext {
   db: Db;
   engine: () => AiEngine;
+  /** The engine for a specialist role, when she gave that role its own model. */
+  engineFor?: (role: string) => AiEngine;
   device: Device;
   runId: number | null;
   fetchImpl?: typeof fetch;
@@ -99,12 +101,12 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'consult_specialist', label: 'התייעצות עם מומחה', risk: 'safe', category: 'internal',
-    description: `Ask a specialist role for focused work. Roles: ${ROLES.map((r) => `${r.id} (${r.duty})`).join(', ')}. These are roles of the same model.`,
+    description: `Ask a specialist role for focused work. Roles: ${ROLES.map((r) => `${r.id} (${r.duty})`).join(', ')}. Each role uses the model she chose for it in the model manager, or the chat model.`,
     parameters: { type: 'object', properties: { role: { type: 'string', enum: ROLES.map((r) => r.id) }, request: { type: 'string' } }, required: ['role', 'request'] },
     async execute(a, ctx) {
       const role = roleById(str(a.role));
       if (!role) return fail('תפקיד לא מוכר');
-      const res = await ctx.engine().generate({ system: role.system, contents: [{ role: 'user', parts: [{ text: str(a.request) }] }], temperature: 0.5 });
+      const res = await (ctx.engineFor?.(role.id) ?? ctx.engine()).generate({ system: role.system, contents: [{ role: 'user', parts: [{ text: str(a.request) }] }], temperature: 0.5 });
       return ok(`${role.name} השיב`, { role: role.name, answer: res.text }, res.text.length > 0, 'התקבלה תשובה לא ריקה מהמודל');
     },
   },
@@ -116,12 +118,12 @@ export const TOOLS: ToolDef[] = [
     async execute(a, ctx) {
       const roles = (Array.isArray(a.roles) ? a.roles : []).map((r: unknown) => roleById(str(r))).filter(Boolean).slice(0, 5) as typeof ROLES;
       if (!roles.length) return fail('לא נבחרו תפקידים');
-      const settled = await Promise.allSettled(roles.map((r) => ctx.engine().generate({ system: r.system, contents: [{ role: 'user', parts: [{ text: str(a.task) }] }], temperature: 0.5, maxOutputTokens: 3000 })));
+      const settled = await Promise.allSettled(roles.map((r) => (ctx.engineFor?.(r.id) ?? ctx.engine()).generate({ system: r.system, contents: [{ role: 'user', parts: [{ text: str(a.task) }] }], temperature: 0.5, maxOutputTokens: 3000 })));
       const answers = settled.map((s, i) => ({ role: roles[i].name, ok: s.status === 'fulfilled', text: s.status === 'fulfilled' ? s.value.text : (s.reason?.hebrew ?? 'נכשל') }));
       const good = answers.filter((x) => x.ok);
       if (!good.length) return fail(`כל המומחים נכשלו: ${answers[0].text}`);
       const manager = roleById('manager')!;
-      const merged = await ctx.engine().generate({
+      const merged = await (ctx.engineFor?.('manager') ?? ctx.engine()).generate({
         system: manager.system, temperature: 0.3, maxOutputTokens: 3000,
         contents: [{ role: 'user', parts: [{ text: `המשימה: ${str(a.task)}\n\nתשובות המומחים:\n${good.map((x) => `### ${x.role}\n${x.text}`).join('\n\n')}\n\nאחד לתוכנית/החלטה אחת ברורה, ציין מחלוקות ומה הוחלט.` }] }],
       });
@@ -216,7 +218,7 @@ export const TOOLS: ToolDef[] = [
       try { await repo.updateTask(ctx.db, t.id, { status: 'doing', assignee: role.id }, `הועברה ל${role.name}`); } catch (e: any) { return fail(e.message); }
       const brief = [`משימה #${t.id}: ${t.title}`, t.details && `פרטים: ${t.details}`, t.expected_result && `תוצאה צפויה: ${t.expected_result}`, t.success_criteria && `איך יודעים שהושלמה: ${t.success_criteria}`, a.extra && `הקשר: ${str(a.extra)}`,
         'ענה בדיוק בשבעה חלקים, כל אחד בשורה שמתחילה בשם החלק: מה בדקתי · מה ביצעתי · קבצים ששיניתי · התוצאה · בדיקות שעברו · מה נכשל · מה עדיין חסר. אל תכתוב שמשהו בוצע אם לא בוצע.'].filter(Boolean).join('\n');
-      const res = await ctx.engine().generate({ system: role.system, contents: [{ role: 'user', parts: [{ text: brief }] }], temperature: 0.4, maxOutputTokens: 3000 });
+      const res = await (ctx.engineFor?.(role.id) ?? ctx.engine()).generate({ system: role.system, contents: [{ role: 'user', parts: [{ text: brief }] }], temperature: 0.4, maxOutputTokens: 3000 });
       const text = res.text.trim();
       if (!text) return fail(`${role.name} לא החזיר תשובה`);
       await repo.addTaskLog(ctx.db, t.id, `${role.name}: ${text}`);

@@ -7,6 +7,8 @@ import { parseFileBlocks, staticCheck, securityCheck, runtimeIssues, bundle, TES
 export interface BuilderDeps {
   db: Db;
   engine: () => AiEngine;
+  /** The engine for one role (planner, designer, developer, qa), when she gave that role its own model. */
+  engineFor?: (role: string) => AiEngine;
   /** Runs the bundled HTML in an isolated browser and returns the harness report (null on timeout). */
   runtimeTest: (html: string, projectId: number) => Promise<RuntimeReport | null>;
   log: (line: string) => Promise<void>;
@@ -74,9 +76,11 @@ export function withAnswers(description: string, qa: { q: string; a: string }[])
   return answered.length ? `${description}\n\nתשובות לשאלות הבהרה:\n${answered.map((x) => `- ${x.q} ${x.a.trim()}`).join('\n')}` : description;
 }
 
+const roleEng = (deps: BuilderDeps, role: string) => deps.engineFor?.(role) ?? deps.engine();
+
 export async function makeSpec(deps: BuilderDeps, description: string): Promise<Spec> {
   const planner = roleById('planner')!, designer = roleById('designer')!;
-  const res = await deps.engine().generate({
+  const res = await roleEng(deps, 'planner').generate({
     system: `${planner.system}\n${designer.system}`,
     json: true, temperature: 0.4, maxOutputTokens: 8000,
     contents: [{ role: 'user', parts: [{ text: `תכנן אפליקציה לפי הבקשה הבאה. אם חסר מידע, הנח הנחות סבירות ורשום אותן ב־assumptions.
@@ -109,7 +113,7 @@ export function contrast(a: string, b: string) { const [x, y] = [luminance(a), l
 export async function designUi(deps: BuilderDeps, spec: Spec): Promise<{ design: Spec['design']; note: string }> {
   const designer = roleById('designer')!;
   try {
-    const res = await deps.engine().generate({
+    const res = await roleEng(deps, 'designer').generate({
       system: designer.system, json: true, temperature: 0.5, maxOutputTokens: 2500,
       contents: [{ role: 'user', parts: [{ text: `עצב את הממשק לאפליקציה הזאת, לטלפון, מימין לשמאל ונגיש:
 ${JSON.stringify({ name: spec.name, summary: spec.summary, users: spec.users, screens: spec.screens, first_design: spec.design })}
@@ -135,7 +139,7 @@ ${JSON.stringify({ name: spec.name, summary: spec.summary, users: spec.users, sc
 
 export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFile[]> {
   const dev = roleById('developer')!, arch = roleById('architect')!;
-  const res = await deps.engine().generate({
+  const res = await roleEng(deps, 'developer').generate({
     system: `${arch.system}\n${dev.system}`, temperature: 0.3, maxOutputTokens: 60000,
     contents: [{ role: 'user', parts: [{ text: `בנה את האפליקציה המלאה לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
   });
@@ -151,7 +155,7 @@ export async function fixCode(deps: BuilderDeps, spec: Spec, files: GenFile[], i
   const task = request
     ? `בקשת שינוי מהמשתמשת: ${request}\nבצע את השינוי במלואו.${problems ? `\nוגם תקן את הבעיות:\n${problems}` : ''}`
     : `תקן את הבעיות שנמצאו בבדיקות:\n${problems}`;
-  const res = await deps.engine().generate({
+  const res = await roleEng(deps, 'developer').generate({
     system: dev.system, temperature: 0.2, maxOutputTokens: 60000,
     contents: [{ role: 'user', parts: [{ text: `אפיון:\n${JSON.stringify(spec)}\n\nהקבצים הנוכחיים:\n${current}\n\n${task}\n\n${TECH_RULES}\n\nהחזר רק את הקבצים ששינית, כל קובץ במלואו.\n${FILE_FORMAT}` }] }],
   });
@@ -175,7 +179,7 @@ export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, fi
   let review = '';
   try {
     const qa = roleById('qa')!;
-    const res = await deps.engine().generate({
+    const res = await roleEng(deps, 'qa').generate({
       system: qa.system, json: true, temperature: 0.1, maxOutputTokens: 4000,
       contents: [{ role: 'user', parts: [{ text: `בדוק את הקוד מול קריטריוני ההצלחה. דווח רק על בעיות אמיתיות שיפגעו במשתמשת.
 קריטריונים: ${JSON.stringify(spec.success_criteria)}
