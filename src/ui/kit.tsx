@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator, TextInput, ScrollView, type ViewStyle, type TextInputProps } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { View, Text, Pressable, StyleSheet, Animated, AccessibilityInfo, ActivityIndicator, TextInput, ScrollView, type ViewStyle, type TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { C, R, S } from './theme';
 
@@ -18,11 +18,22 @@ export const P = ({ children, dim, style, selectable }: { children: React.ReactN
 
 export function Card({ children, style, title, right }: { children?: React.ReactNode; style?: ViewStyle; title?: string; right?: React.ReactNode }) {
   return (
-    <View style={[st.card, style]}>
+    <FadeIn style={[st.card, style]}>
       {title ? <View style={st.cardHead}><Text style={st.cardTitle}>{title}</Text>{right}</View> : null}
       {children}
-    </View>
+    </FadeIn>
   );
+}
+
+/** A gentle fade and rise when a card first appears; skipped when the phone asks for less motion. */
+function FadeIn({ children, style }: { children?: React.ReactNode; style: any }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let done = false;
+    (typeof AccessibilityInfo.isReduceMotionEnabled === 'function' ? AccessibilityInfo.isReduceMotionEnabled() : Promise.resolve(false)).then((reduce) => { if (done) return; if (reduce) v.setValue(1); else Animated.timing(v, { toValue: 1, duration: 220, useNativeDriver: true }).start(); }).catch(() => v.setValue(1));
+    return () => { done = true; };
+  }, [v]);
+  return <Animated.View style={[style, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }]}>{children}</Animated.View>;
 }
 
 export function Button({ title, onPress, kind = 'primary', disabled, busy, small, icon }: { title: string; onPress: () => void; kind?: 'primary' | 'ghost' | 'danger' | 'quiet'; disabled?: boolean; busy?: boolean; small?: boolean; icon?: React.ReactNode }) {

@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath } from '../src/builder/files';
-import { buildApp, modifyApp, clarifyingQuestions, withAnswers } from '../src/builder/pipeline';
+import { buildApp, modifyApp, clarifyingQuestions, withAnswers, designUi, contrast } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -14,6 +14,7 @@ function render(){var l=document.getElementById('l');l.textContent='';load().for
 document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var v=document.getElementById('n').value.trim();if(!v)return;var a=load();a.push(v);localStorage.setItem(KEY,JSON.stringify(a));render();});render();`;
 const BAD_JS = `document.getElementById('missing').addEventListener('click', function(){});`;
 const files = (js: string) => `=== FILE: index.html ===\n${GOOD_HTML}\n=== END FILE ===\n=== FILE: styles.css ===\nbody{font-family:sans-serif}\n=== END FILE ===\n=== FILE: app.js ===\n${js}\n=== END FILE ===`;
+const DESIGN = JSON.stringify({ primary: '#0f766e', background: '#ffffff', text: '#111827', accent: '#f59e0b', font: 'Rubik', radius: 14, style: 'נקי', components: ['כרטיס'], screens: [{ name: 'ראשי', layout: 'כותרת, טופס, רשימה' }] });
 const SPEC = { name: 'לקוחות', summary: 's', users: [], screens: [{ name: 'ראשי', purpose: 'p' }], data: [], flows: [], design: { primary: '#000', background: '#fff', style: '' }, success_criteria: ['אפשר להוסיף לקוח'], assumptions: [] };
 
 test('parses file blocks, including fenced content', () => {
@@ -72,7 +73,7 @@ async function builderDeps(responses: any[]) {
 
 test('full build: spec → files → runtime test fails → fix → passes → version 1 saved', async () => {
   const { db, deps, logs } = await builderDeps([
-    textReply(JSON.stringify(SPEC)),
+    textReply(JSON.stringify(SPEC)), textReply(DESIGN),
     textReply(files(BAD_JS)),
     textReply(JSON.stringify({ summary: 'יש באג', issues: [] })),
     textReply(`=== FILE: app.js ===\n${GOOD_JS}\n=== END FILE ===`),
@@ -92,7 +93,7 @@ test('full build: spec → files → runtime test fails → fix → passes → v
 
 test('change request creates version 2 and keeps version 1', async () => {
   const { db, deps } = await builderDeps([
-    textReply(JSON.stringify(SPEC)), textReply(files(GOOD_JS)), textReply(JSON.stringify({ summary: 'ok', issues: [] })),
+    textReply(JSON.stringify(SPEC)), textReply(DESIGN), textReply(files(GOOD_JS)), textReply(JSON.stringify({ summary: 'ok', issues: [] })),
     textReply(`=== FILE: styles.css ===\nbody{background:#eef}\n=== END FILE ===`), textReply(JSON.stringify({ summary: 'ok', issues: [] })),
   ]);
   const p = await repo.createBuilderProject(db, 'x', 'y');
@@ -108,7 +109,7 @@ test('change request creates version 2 and keeps version 1', async () => {
 test('a build that still fails after 2 fixes is reported as needing a fix, not as ready', async () => {
   const qa = textReply(JSON.stringify({ summary: 'x', issues: [] }));
   const bad = textReply(`=== FILE: app.js ===\n${BAD_JS}\n=== END FILE ===`);
-  const { db, deps } = await builderDeps([textReply(JSON.stringify(SPEC)), textReply(files(BAD_JS)), qa, bad, qa, bad, qa]);
+  const { db, deps } = await builderDeps([textReply(JSON.stringify(SPEC)), textReply(DESIGN), textReply(files(BAD_JS)), qa, bad, qa, bad, qa]);
   const p = await repo.createBuilderProject(db, 'x', 'y');
   const r = await buildApp(deps as any, p.id, {});
   expect(r.passed).toBe(false);
@@ -163,4 +164,17 @@ test('clarifying questions are asked before building and the answers go into the
   const d = withAnswers('אפליקציית תורים', [{ q: 'למי האפליקציה?', a: 'מספרה' }, { q: 'צריך התחברות?', a: '' }]);
   expect(d).toContain('- למי האפליקציה? מספרה');
   expect(d).not.toContain('התחברות');
+});
+
+
+test('designer step: own colors and layout, unreadable text color fixed, bad answer keeps the plan', async () => {
+  const mk = (r: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(r).impl, sleep: async () => {} }) }) as any;
+  const good = await designUi(mk([textReply(DESIGN)]), SPEC as any);
+  expect(good.design.primary).toBe('#0f766e');
+  expect(good.design.screens).toEqual([{ name: 'ראשי', layout: 'כותרת, טופס, רשימה' }]);
+  const pale = await designUi(mk([textReply(JSON.stringify({ primary: '#2563eb', background: '#ffffff', text: '#eeeeee' }))]), SPEC as any);
+  expect(contrast(pale.design.text!, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+  expect(pale.note).toContain('קריא');
+  const bad = await designUi(mk([textReply('לא JSON')]), SPEC as any);
+  expect(bad.design).toEqual(SPEC.design);
 });

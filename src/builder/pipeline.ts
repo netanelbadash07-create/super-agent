@@ -18,7 +18,8 @@ export interface Spec {
   name: string; summary: string; users: string[];
   screens: { name: string; purpose: string; elements?: string[] }[];
   data: { entity: string; fields: string[] }[];
-  flows: string[]; design: { primary: string; background: string; style: string };
+  flows: string[];
+  design: { primary: string; background: string; style: string; text?: string; accent?: string; font?: string; radius?: number; components?: string[]; screens?: { name: string; layout: string }[] };
   success_criteria: string[]; assumptions: string[];
 }
 
@@ -93,6 +94,43 @@ export async function makeSpec(deps: BuilderDeps, description: string): Promise<
     flows: s.flows ?? [], design: s.design ?? { primary: '#2563eb', background: '#ffffff', style: '' },
     success_criteria: s.success_criteria ?? [], assumptions: s.assumptions ?? [],
   };
+}
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+/** Relative brightness, for checking that text can be read on its background. */
+function luminance(hex: string) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+export function contrast(a: string, b: string) { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }
+
+/** The designer's own step: colors, type, spacing and each screen's layout, checked for readable contrast.
+ *  If the model's answer is unusable the plan keeps its first design, so a build never stops here. */
+export async function designUi(deps: BuilderDeps, spec: Spec): Promise<{ design: Spec['design']; note: string }> {
+  const designer = roleById('designer')!;
+  try {
+    const res = await deps.engine().generate({
+      system: designer.system, json: true, temperature: 0.5, maxOutputTokens: 2500,
+      contents: [{ role: 'user', parts: [{ text: `עצב את הממשק לאפליקציה הזאת, לטלפון, מימין לשמאל ונגיש:
+${JSON.stringify({ name: spec.name, summary: spec.summary, users: spec.users, screens: spec.screens, first_design: spec.design })}
+החזר JSON בלבד: {"primary": "#hex", "background": "#hex", "text": "#hex", "accent": "#hex", "font": "...", "radius": 12, "style": "משפט אחד", "components": ["רכיב חוזר"], "screens": [{"name": "שם מסך מהרשימה", "layout": "איך המסך בנוי, מלמעלה למטה"}]}` }] }],
+    });
+    const d = extractJson(res.text);
+    if (!d || !HEX.test(d.primary ?? '') || !HEX.test(d.background ?? '')) return { design: spec.design, note: 'המעצב לא החזיר עיצוב תקין, נשאר העיצוב מהתוכנית' };
+    const text = HEX.test(d.text ?? '') ? d.text : luminance(d.background) > 0.4 ? '#111827' : '#f9fafb';
+    const fixedText = contrast(text, d.background) >= 4.5 ? text : luminance(d.background) > 0.4 ? '#111827' : '#f9fafb';
+    const design: Spec['design'] = {
+      primary: d.primary, background: d.background, text: fixedText, accent: HEX.test(d.accent ?? '') ? d.accent : d.primary,
+      font: String(d.font ?? 'system-ui').slice(0, 60), radius: Math.max(0, Math.min(28, Number(d.radius) || 12)),
+      style: String(d.style ?? spec.design.style ?? '').slice(0, 300),
+      components: Array.isArray(d.components) ? d.components.map(String).slice(0, 10) : [],
+      screens: Array.isArray(d.screens) ? d.screens.filter((s: any) => s?.name && s?.layout).map((s: any) => ({ name: String(s.name), layout: String(s.layout).slice(0, 400) })).slice(0, 8) : [],
+    };
+    const note = fixedText !== text ? 'צבע הטקסט שונה כדי שיהיה קריא על הרקע' : `ניגודיות טקסט ${contrast(fixedText, design.background).toFixed(1)}:1`;
+    return { design, note };
+  } catch (e: any) {
+    return { design: spec.design, note: `שלב העיצוב לא הצליח (${String(e?.message ?? e).slice(0, 80)}), נשאר העיצוב מהתוכנית` };
+  }
 }
 
 export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFile[]> {
@@ -187,6 +225,10 @@ export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpo
     await repo.updateBuilderProject(deps.db, projectId, { status: 'planning' });
     await deps.log('מנתח את הבקשה ומתכנן מסכים, נתונים ועיצוב');
     spec = await makeSpec(deps, p.description);
+    await deps.log('המעצב מתכנן צבעים, טיפוגרפיה ומבנה לכל מסך');
+    const ui = await designUi(deps, spec);
+    spec = { ...spec, design: ui.design };
+    await deps.log(`עיצוב: ${ui.note}`);
     await repo.updateBuilderProject(deps.db, projectId, { spec: JSON.stringify(spec), name: p.name === 'אפליקציה חדשה' ? spec.name : p.name });
     cp = { stage: 'code' };
     await deps.saveCheckpoint(cp);

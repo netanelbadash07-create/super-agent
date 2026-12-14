@@ -38,6 +38,7 @@ function fakeGemini(url, body) {
   if (/ענה במילה אחת/.test(userText)) return reply([{ text: 'תקין' }]);
   if (/אילו שאלות קצרות/.test(userText)) return reply([{ text: JSON.stringify({ questions: ['למי האפליקציה מיועדת?'] }) }]);
   if (body.generationConfig?.responseMimeType === 'application/json' && /תכנן אפליקציה/.test(userText)) return reply([{ text: JSON.stringify(SPEC) }]);
+  if (/עצב את הממשק/.test(userText)) return reply([{ text: JSON.stringify({ primary: '#0f766e', background: '#ffffff', text: '#111827', font: 'system-ui', radius: 12, style: 'נקי', screens: [] }) }]);
   if (/בנה את האפליקציה המלאה/.test(userText)) { codeCalls++; return reply([{ text: [block('index.html', HTML), block('styles.css', CSS), block('app.js', JS_BAD)].join('\n') }]); }
   if (/תקן את הבעיות/.test(userText) || /בקשת שינוי/.test(userText)) { codeCalls++; return reply([{ text: block('app.js', JS_GOOD) }]); }
   if (/בדוק את הקוד מול קריטריוני/.test(userText)) { qaCalls++; return reply([{ text: JSON.stringify({ summary: 'הקוד עומד בקריטריונים', issues: [] }) }]); }

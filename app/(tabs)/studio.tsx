@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { router } from 'expo-router';
-import { Screen, H1, P, Card, Button, Field, Badge, Row, Empty, he, statusTone } from '../../src/ui/kit';
+import { Screen, H1, P, Card, Button, Field, Badge, Row, Empty, Chip, he, statusTone } from '../../src/ui/kit';
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
 import { initServices, kickJobs, loadSettings, hasAi, studioEngine } from '../../src/core/services';
@@ -50,7 +50,7 @@ export default function Studio() {
       <P dim>תארי בעברית מה האפליקציה צריכה לעשות. הסטודיו מתכנן, כותב את כל הקבצים, מריץ אותם בבדיקה מבודדת, מתקן, ומראה תצוגה מקדימה שאפשר לייצא כ־ZIP.</P>
       <Card title="אפליקציה חדשה">
         <Field label="מה לבנות?" value={desc} onChangeText={setDesc} multiline placeholder="למשל: אפליקציה לניהול לקוחות, הכנסות, הוצאות ודוחות" />
-        <Row>{EXAMPLES.map((e) => <Pressable key={e} onPress={() => setDesc(e)}><Badge text={e.slice(0, 32) + '…'} tone="info" /></Pressable>)}</Row>
+        <Row style={{ flexWrap: 'wrap' }}>{EXAMPLES.map((e) => <Chip key={e} text={e.slice(0, 32) + '…'} active={desc === e} onPress={() => setDesc(e)} />)}</Row>
         <Field label="שם (לא חובה)" value={name} onChangeText={setName} placeholder="השם ייבחר לבד אם משאירים ריק" />
         {qs ? <View style={{ gap: 6 }}>
           <P style={{ fontWeight: '700' }}>כמה שאלות לפני שבונים (אפשר לדלג על כל שאלה):</P>
