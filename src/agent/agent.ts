@@ -1,4 +1,4 @@
-import type { Db } from '../db/types';
+import type { Db, AgentStep } from '../db/types';
 import * as repo from '../db/repo';
 import { AiError, trimHistory, type Content, type Part } from '../ai/gemini';
 import { MAIN_AGENT_SYSTEM } from './roles';
@@ -104,10 +104,12 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
     if (!res.functionCalls.length) {
       const pending = (await repo.listApprovals(db, 'pending')).filter((a) => a.run_id === runId);
       const status = pending.length ? 'waiting_approval' : 'done';
-      await repo.addStep(db, { run_id: runId, kind: 'answer', tool: null, input: '', output: res.text, ok: 1, verified: 0, detail: res.model });
+      // Work of several steps always ends with the report, built from what the tools actually returned.
+      const text = withRunReport(res.text, run.goal, await repo.listSteps(db, runId), pending.map((a) => a.summary));
+      await repo.addStep(db, { run_id: runId, kind: 'answer', tool: null, input: '', output: text, ok: 1, verified: 0, detail: res.model });
       await repo.updateRun(db, runId, { status, state: JSON.stringify(state) });
       deps.onUpdate?.(runId);
-      return { runId, status, text: res.text };
+      return { runId, status, text };
     }
 
     const responses: Part[] = [];
@@ -183,4 +185,31 @@ export async function decideApproval(deps: AgentDeps, approvalId: number, approv
 export async function cancelRun(db: Db, runId: number) {
   await repo.updateRun(db, runId, { status: 'cancelled' });
   for (const a of await repo.listApprovals(db, 'pending')) if (a.run_id === runId) await repo.setApprovalStatus(db, a.id, 'rejected', 'בוטל עם המשימה');
+}
+
+
+const INTERNAL = new Set(['set_plan', 'update_plan_step']);
+/** The 9-line report from the run's own records: done-and-verified, partial, failed, waiting for approval.
+ *  Added only when the work took two tools or more and the model did not write the report itself. */
+export function withRunReport(answer: string, goal: string, steps: AgentStep[], pending: string[]): string {
+  const tools = steps.filter((s) => (s.kind === 'tool' || s.kind === 'approval' || s.kind === 'blocked') && s.tool && !INTERNAL.has(s.tool));
+  if (tools.length < 2 || (/מה בוצע:/.test(answer) && /הצעד הבא:/.test(answer))) return answer;
+  const name = (s: AgentStep) => TOOL_MAP[s.tool!]?.label ?? s.tool!;
+  const line = (s: AgentStep) => `${name(s)}${s.output ? ` (${s.output.replace(/\s+/g, ' ').slice(0, 80)})` : ''}`;
+  const verified = tools.filter((s) => s.kind === 'tool' && s.ok && s.verified);
+  const partial = tools.filter((s) => s.kind === 'tool' && s.ok && !s.verified);
+  const failed = tools.filter((s) => (s.kind === 'tool' && !s.ok) || s.kind === 'blocked');
+  const join = (xs: AgentStep[]) => (xs.length ? xs.map(line).join('; ') : 'אין');
+  const report = [
+    `מטרה: ${goal.replace(/\s+/g, ' ').slice(0, 160)}`,
+    `מה בוצע: ${tools.filter((s) => s.kind === 'tool' && s.ok).map(name).join(', ') || 'שום פעולה לא הושלמה'}`,
+    `הושלם ונבדק: ${join(verified)}`,
+    `חלקי: ${join(partial)}`,
+    `נכשל: ${join(failed)}`,
+    `נשאר: ${pending.length || failed.length ? [...pending.map((p) => `לאשר: ${p}`), ...failed.map((s) => `לטפל ב${name(s)}`)].join('; ') : 'אין'}`,
+    `נדרש אישור: ${pending.length ? `כן, ${pending.join('; ')}` : 'לא'}`,
+    'עלות: 0 ש״ח',
+    `הצעד הבא: ${pending.length ? 'לאשר או לדחות את מה שממתין במסך הבקרה' : failed.length ? 'לבדוק מה נכשל ולנסות שוב' : 'אין צורך בפעולה'}`,
+  ];
+  return `${answer.trim()}\n\n${report.join('\n')}`.trim();
 }

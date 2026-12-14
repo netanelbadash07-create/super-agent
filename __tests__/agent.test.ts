@@ -25,7 +25,12 @@ test('plans, runs real tools with verification, then answers', async () => {
   await repo.addMessage(db, conv.id, 'user', 'פתח פרויקט חנות');
   const out = await startRun(deps as any, conv.id, 'פתח פרויקט חנות');
   expect(out.status).toBe('done');
-  expect(out.text).toBe('יצרתי פרויקט ומשימה.');
+  expect(out.text.startsWith('יצרתי פרויקט ומשימה.')).toBe(true);
+  // Work of several tools always ends with the report, from what the tools really returned.
+  expect(out.text).toContain('הושלם ונבדק: יצירת פרויקט');
+  expect(out.text).toContain('נכשל: אין');
+  expect(out.text).toContain('הצעד הבא: אין צורך בפעולה');
+  expect(out.text).not.toContain('עדכון שלב בתוכנית');
   const steps = await repo.listSteps(db, out.runId);
   const toolSteps = steps.filter((s) => s.kind === 'tool');
   expect(toolSteps.map((s) => s.tool)).toEqual(['set_plan', 'create_project', 'create_task', 'update_plan_step']);
@@ -189,4 +194,16 @@ test('a change request does not run the action and asks the agent to prepare it 
   expect(facts.reversible).toMatch(/שום דבר לא נשלח/);
   expect(facts.cost).toMatch(/0 ₪/);
   expect(facts.why).toContain('שלח מייל');
+});
+
+
+test('the report is not added twice, and a short answer stays short', () => {
+  const { withRunReport } = require('../src/agent/agent');
+  const step = (tool: string, ok = 1, verified = 1) => ({ id: 1, run_id: 1, kind: 'tool', tool, input: '', output: '', ok, verified, detail: '', created_at: '' });
+  expect(withRunReport('שלום', 'g', [step('create_task')], [])).toBe('שלום');
+  const own = 'מה בוצע: הכול\nהצעד הבא: כלום';
+  expect(withRunReport(own, 'g', [step('create_task'), step('save_memory')], [])).toBe(own);
+  const r = withRunReport('סיימתי', 'g', [step('create_task'), step('share_text', 0, 0)], ['שיתוף סיכום']);
+  expect(r).toContain('נכשל: שיתוף טקסט');
+  expect(r).toContain('נדרש אישור: כן, שיתוף סיכום');
 });
