@@ -4,6 +4,7 @@ import { Screen, H1, P, Card, Button, Field, Badge, Row, Chip } from '../../src/
 import { C } from '../../src/ui/theme';
 import { loadSettings, saveSettings, initServices, isWeb } from '../../src/core/services';
 import { ModelManager } from '../../src/ui/ModelManager';
+import { NetworkCheckCard } from '../../src/ui/NetworkCheckCard';
 import { TOOLS } from '../../src/agent/tools';
 import type { PhoneMode } from '../../src/agent/device';
 import * as repo from '../../src/db/repo';
@@ -34,6 +35,7 @@ export default function Settings() {
     <Screen>
       <H1>הגדרות</H1>
 
+      <NetworkCheckCard />
       <ModelManager />
 
       <PhoneControlCard />

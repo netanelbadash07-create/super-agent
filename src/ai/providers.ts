@@ -9,6 +9,10 @@ export type Cost = 'free' | 'free_limited' | 'paid' | 'local';
 export interface ProviderInfo {
   id: string; name: string; kind: ProviderKind; baseUrl: string; cost: Cost; costNote: string;
   needsKey: boolean; keyUrl?: string; keyHint?: string; keyPattern?: RegExp; defaultModel: string; jsonMode?: boolean;
+  /** Works with no key and no account: turned on by itself as a last backup. */
+  keyless?: boolean;
+  /** The longest request the service takes; longer ones are cut to the newest messages, without tools. */
+  maxPromptChars?: number;
 }
 
 export const PROVIDERS: ProviderInfo[] = [
@@ -22,6 +26,8 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: 'nvidia', name: 'NVIDIA NIM', kind: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', cost: 'free_limited', costNote: 'קרדיטים חינמיים לניסיון; כשנגמרים מקבלים שגיאה ולא חיוב', needsKey: true, keyUrl: 'https://build.nvidia.com/', keyHint: 'nvapi-…', keyPattern: /^nvapi-[0-9A-Za-z_-]{20,}$/, defaultModel: 'meta/llama-3.3-70b-instruct' },
   { id: 'huggingface', name: 'Hugging Face', kind: 'openai', baseUrl: 'https://router.huggingface.co/v1', cost: 'free_limited', costNote: 'קרדיט חינמי קטן בכל חודש; כשנגמר מקבלים שגיאה ולא חיוב, כל עוד לא הוספת אמצעי תשלום', needsKey: true, keyUrl: 'https://huggingface.co/settings/tokens', keyHint: 'hf_…', keyPattern: /^hf_[0-9A-Za-z]{20,}$/, defaultModel: 'meta-llama/Llama-3.1-8B-Instruct' },
   { id: 'cloudflare', name: 'Cloudflare Workers AI', kind: 'openai', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1', cost: 'free_limited', costNote: 'מכסה חינמית יומית. בכתובת צריך להחליף את ACCOUNT_ID במזהה החשבון שלך', needsKey: true, keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', keyHint: 'API token מ־Cloudflare', defaultModel: '@cf/meta/llama-3.1-8b-instruct' },
+  { id: 'kilo', name: 'Kilo Gateway (בלי מפתח)', kind: 'openai', baseUrl: 'https://ai-gateway.kilo.ai/api/v1', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון, רק במודלים החינמיים, עד 200 בקשות בשעה. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'kilo-auto/free' },
+  { id: 'pollinations', name: 'Pollinations (בלי מפתח)', kind: 'openai', baseUrl: 'https://text.pollinations.ai/openai', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון: בקשה אחת בכל 45 שניות ועד 100 ביום, ובקשות קצרות בלבד. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'openai-fast', maxPromptChars: 15000 },
   { id: 'ollama', name: 'Ollama (מחשב בבית)', kind: 'openai', baseUrl: 'http://192.168.1.10:11434/v1', cost: 'local', costNote: 'חינמי, רץ על מחשב שלך באותה רשת Wi-Fi', needsKey: false, defaultModel: 'llama3.2' },
   { id: 'openai', name: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', cost: 'paid', costNote: 'בתשלום: כל בקשה מחויבת בחשבון שלך ב־OpenAI', needsKey: true, keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'sk-…', keyPattern: /^sk-[0-9A-Za-z_-]{20,}$/, defaultModel: 'gpt-4o-mini', jsonMode: true },
   { id: 'anthropic', name: 'Anthropic Claude', kind: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', cost: 'paid', costNote: 'בתשלום: כל בקשה מחויבת בחשבון שלך ב־Anthropic', needsKey: true, keyUrl: 'https://console.anthropic.com/settings/keys', keyHint: 'sk-ant-…', keyPattern: /^sk-ant-[0-9A-Za-z_-]{20,}$/, defaultModel: 'claude-haiku-5-5' },
@@ -172,6 +178,7 @@ export class OpenAICompatEngine implements AiEngine {
     const body: any = { model, messages: this.toMessages(req), temperature: req.temperature ?? 0.4, max_tokens: req.maxOutputTokens ?? 4096 };
     if (req.tools?.length) body.tools = req.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters ?? { type: 'object', properties: {} } } }));
     if (req.json && p.jsonMode && !req.tools?.length) body.response_format = { type: 'json_object' };
+    if (p.maxPromptChars && JSON.stringify(body).length > p.maxPromptChars) fitToLimit(body, p.maxPromptChars, p.name);
     const headers: Record<string, string> = this.cfg.apiKey ? { Authorization: `Bearer ${this.cfg.apiKey}` } : {};
     if (p.id === 'openrouter') { headers['HTTP-Referer'] = 'https://superagent.app'; headers['X-Title'] = 'SUPER AGENT'; }
     const json = await post(this.cfg, `${this.cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`, headers, body, model);
@@ -181,6 +188,26 @@ export class OpenAICompatEngine implements AiEngine {
     if (!text && !calls.length) throw new AiError('empty', String(json?.choices?.[0]?.finish_reason ?? ''), 0, 0, p.name);
     return resultFrom(String(json?.model ?? model), text, calls, t0);
   }
+}
+
+/** For a service that takes only short requests: no tools, a shorter system text, and the newest messages that fit.
+ *  The answer is then plain text, which is still better than no answer. */
+export function fitToLimit(body: any, max: number, name = ''): void {
+  delete body.tools; delete body.response_format;
+  const msgs: any[] = body.messages ?? [];
+  const sys = msgs.find((m) => m.role === 'system');
+  const plain = msgs.filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim());
+  const out: any[] = [];
+  let used = sys ? Math.min(String(sys.content).length, 3000) : 0;
+  for (let i = plain.length - 1; i >= 0; i--) {
+    const len = plain[i].content.length + 40;
+    if (used + len > max - 500) { if (!out.length) out.unshift({ role: plain[i].role, content: plain[i].content.slice(-(max - used - 600)) }); break; }
+    out.unshift({ role: plain[i].role, content: plain[i].content }); used += len;
+  }
+  while (out.length && out[0].role !== 'user') out.shift();
+  if (!out.length) throw new AiError('bad_request', 'request too long for this service', 0, 0, name);
+  body.messages = [...(sys ? [{ role: 'system', content: String(sys.content).slice(0, 3000) }] : []), ...out];
+  body.max_tokens = Math.min(body.max_tokens ?? 1500, 1500);
 }
 
 /** Anthropic Messages API. */
@@ -382,4 +409,20 @@ export async function diagnoseNetwork(serviceUrl: string, fetchImpl: typeof fetc
   return p.ok
     ? 'בדיקת רשת: יש אינטרנט והשרת זמין, אז הבעיה כנראה בבקשה עצמה. כדאי להעתיק את המפתח שוב ולנסות.'
     : `בדיקת רשת: יש אינטרנט, אבל ${explainProbe(p)}`;
+}
+
+export interface ServiceCheck { id: string; name: string; host: string; ok: boolean; reason: ProbeResult['reason']; kind: 'ai' | 'images' | 'cloud'; cost?: Cost; keyUrl?: string }
+
+/** Which services this network lets through: every free AI provider, the picture service and the cloud.
+ *  Asks each one once, all at the same time. A filter's block page, no answer or a slow answer counts as closed. */
+export async function checkOpenServices(cloudUrl: string, imageHost: string, fetchImpl: typeof fetch = (i: any, o?: any) => fetch(i, o), ms = 8000): Promise<{ internet: boolean; services: ServiceCheck[] }> {
+  const ai = PROVIDERS.filter((p) => p.cost !== 'paid' && p.cost !== 'local' && /^https:\/\/[a-z0-9.-]+\//i.test(p.baseUrl + '/'));
+  const list: Omit<ServiceCheck, 'ok' | 'reason'>[] = [
+    ...ai.map((p) => ({ id: p.id, name: p.name, host: new URL(p.baseUrl).host, kind: 'ai' as const, cost: p.cost, keyUrl: p.keyUrl })),
+    { id: 'images', name: 'יצירת תמונות (Pollinations)', host: imageHost, kind: 'images' },
+    { id: 'cloud', name: 'הענן שלך (Supabase)', host: (() => { try { return new URL(cloudUrl).host; } catch { return cloudUrl; } })(), kind: 'cloud' },
+  ];
+  const [g, ...rest] = await Promise.all([probeHost('https://www.google.com/generate_204', fetchImpl, ms), ...list.map((s) => probeHost(`https://${s.host}/`, fetchImpl, ms))]);
+  const services = list.map((s, i) => ({ ...s, ok: rest[i].ok, reason: rest[i].reason }));
+  return { internet: g.ok || services.some((s) => s.ok), services };
 }

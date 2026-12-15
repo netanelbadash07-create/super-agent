@@ -171,3 +171,34 @@ test('when every provider fails, the chat says why for each one and names the bl
   expect(err.hebrew).toContain('generativelanguage.googleapis.com נחסם על ידי סינון');
   expect(err.hebrew).toContain('Groq');
 });
+
+test('network check: open, blocked by a filter page, and unreachable services are told apart', async () => {
+  const { checkOpenServices } = require('../src/ai/providers');
+  const fetchImpl = async (url: string) => {
+    if (url.includes('api.groq.com') || url.includes('google.com')) return { status: 404, headers: { get: () => 'application/json' }, text: async () => '{}' };
+    if (url.includes('generativelanguage')) return { status: 403, headers: { get: () => 'text/html' }, text: async () => '<h1>האתר חסום על ידי רימון</h1>' };
+    throw new Error('Network request failed');
+  };
+  const r = await checkOpenServices('https://abc.supabase.co', 'image.pollinations.ai', fetchImpl as any, 500);
+  const by = Object.fromEntries(r.services.map((s: any) => [s.id, s]));
+  expect(r.internet).toBe(true);
+  expect(by.groq).toEqual(expect.objectContaining({ ok: true, kind: 'ai', keyUrl: 'https://console.groq.com/keys' }));
+  expect(by.gemini).toEqual(expect.objectContaining({ ok: false, reason: 'filter_page' }));
+  expect(by.cloud).toEqual(expect.objectContaining({ ok: false, host: 'abc.supabase.co' }));
+  expect(by.images.host).toBe('image.pollinations.ai');
+  expect(r.services.some((s: any) => s.id === 'openai' || s.id === 'ollama')).toBe(false);
+});
+
+test('keyless services: usable with no key, last in the chain, and long requests are cut to fit', () => {
+  const { orderProviders, fitToLimit, providerInfo } = require('../src/ai/providers');
+  const chain = orderProviders([{ id: 'gemini', enabled: true, models: [], key: 'AIza' + 'x'.repeat(35) }, { id: 'kilo', enabled: true, models: [], key: '' }, { id: 'pollinations', enabled: true, models: [], key: '' }, { id: 'groq', enabled: true, models: [], key: '' }], 'gemini');
+  expect(chain.map((c: any) => c.id)).toEqual(['gemini', 'kilo', 'pollinations']);
+  expect(providerInfo('pollinations').keyless).toBe(true);
+  const body: any = { messages: [{ role: 'system', content: 'S'.repeat(9000) }, { role: 'user', content: 'ישן '.repeat(2000) }, { role: 'assistant', content: 'תשובה' }, { role: 'tool', content: '{}' }, { role: 'user', content: 'מה השעה?' }], tools: [{ type: 'function' }], max_tokens: 8000 };
+  fitToLimit(body, 15000);
+  expect(body.tools).toBeUndefined();
+  expect(JSON.stringify(body).length).toBeLessThan(15000);
+  expect(body.messages[body.messages.length - 1].content).toBe('מה השעה?');
+  expect(body.messages[1].role).toBe('user');
+  expect(body.max_tokens).toBe(1500);
+});

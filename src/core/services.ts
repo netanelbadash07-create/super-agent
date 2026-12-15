@@ -83,6 +83,8 @@ export async function loadSettings(): Promise<AppSettings> {
   let stored: Omit<ProviderConfig, 'key'>[] = [];
   try { stored = JSON.parse(await repo.getSetting(d, 'ai_providers', '[]')); } catch { stored = []; }
   if (!stored.some((x) => x.id === 'gemini')) stored.unshift({ id: 'gemini', enabled: !!gemKey || !stored.length, models: models.length ? models : DEFAULT_MODELS });
+  // Services that need no key or account are on by themselves, as the last backups. Turning one off is kept.
+  for (const p of PROVIDERS) if (p.keyless && !stored.some((x) => x.id === p.id)) stored.push({ id: p.id, enabled: true, models: [] });
   const providers: ProviderConfig[] = [];
   for (const x of stored) {
     if (!providerInfo(x.id)) continue;
