@@ -112,7 +112,7 @@ export const st = StyleSheet.create({
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardTitle: { color: C.text, fontSize: 17, fontWeight: '700' },
   btn: { minHeight: 48, borderRadius: R.md, paddingHorizontal: S.lg, alignItems: 'center', justifyContent: 'center' },
-  btnSmall: { minHeight: 44, paddingHorizontal: S.md },
+  btnSmall: { minWidth: 44,  minHeight: 44, paddingHorizontal: S.md },
   btnText: { fontSize: 16, fontWeight: '700' },
   badge: { borderWidth: 1, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 2, alignSelf: 'flex-start' },
   badgeText: { fontSize: 12, fontWeight: '700' },

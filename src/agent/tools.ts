@@ -17,6 +17,7 @@ import { lastUsageSnapshot } from '../core/backgroundTick';
 import { generateImage } from '../core/images';
 import { isImageDoc, imageMime } from '../lib/b64';
 import { chartProblem, chartSvg, parseChart, type ChartSpec, type ChartType } from '../lib/chart';
+import { planVideo, parseStoryboard, totalSeconds } from '../core/video';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
 export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | 'documents';
@@ -415,6 +416,7 @@ export const TOOLS: ToolDef[] = [
     async execute(a, ctx) {
       const cur = await repo.getDocument(ctx.db, num(a.id));
       if (cur && isImageDoc(cur.format)) return fail('זו תמונה. כדי לשנות אותה יוצרים תמונה חדשה עם create_image.');
+      if (cur?.format === 'video' && !parseStoryboard(str(a.content))) return fail('התוכן צריך להיות JSON של תסריט סרטון: title ו־scenes עם text, imagePrompt ו־seconds');
       if (cur?.format === 'chart') { const c = parseChart(str(a.content)); const p = c ? chartProblem(c) : 'התוכן צריך להיות JSON של תרשים: type, title, labels, values'; if (p) return fail(p); }
       const d = await repo.updateDocument(ctx.db, num(a.id), str(a.content));
       return d ? ok(`המסמך עודכן לגרסה ${d.version}`, { id: d.id, version: d.version }, d.content === str(a.content), 'התוכן נקרא בחזרה') : fail('המסמך לא נמצא');
@@ -428,6 +430,7 @@ export const TOOLS: ToolDef[] = [
       const d = await repo.getDocument(ctx.db, num(a.id));
       if (!d) return fail('המסמך לא נמצא');
       if (isImageDoc(d.format)) return fail('זו תמונה, והיא כבר קובץ. אפשר לשתף אותה ממרכז הקבצים.');
+      if (d.format === 'video') return fail('זה סרטון. שומרים אותו כקובץ וידאו ממרכז הקבצים, בכפתור "שמירה כקובץ וידאו".');
       const as = (str(a.as) === 'doc' ? 'docx' : str(a.as)) as ExportKind;
       if (!(as in EXPORT_MIME)) return fail('סוג קובץ לא נתמך');
       const r = await exportDocument(ctx.device, d, as, (id) => repo.getDocument(ctx.db, id));
@@ -462,6 +465,17 @@ export const TOOLS: ToolDef[] = [
       const back = parseChart((await repo.getDocument(ctx.db, d.id))?.content ?? '');
       const svg = back ? chartSvg(back) : '';
       return ok(`התרשים "${spec.title}" נשמר במרכז הקבצים (#${d.id})`, { id: d.id, title: spec.title }, !!back && svg.includes('<svg') && svg.length > 500, 'התרשים נשמר, נקרא בחזרה וצויר');
+    },
+  },
+  {
+    name: 'create_video', label: 'יצירת סרטון קצר', risk: 'safe', category: 'documents',
+    description: 'Make a short video (about 6 to 60 seconds, no sound) from a free description: a storyboard of scenes with Hebrew captions, played in the file center. She can add a picture per scene and save it as a video file from there. Free, made on the phone.',
+    parameters: { type: 'object', properties: { description: { type: 'string' }, seconds: { type: 'integer', description: 'Length in seconds, 6 to 60; default 20' } }, required: ['description'] },
+    async execute(a, ctx) {
+      const { storyboard, note } = await planVideo(ctx.engine(), str(a.description), a.seconds ? num(a.seconds) : 20);
+      const d = await repo.createDocument(ctx.db, storyboard.title, 'video', JSON.stringify(storyboard));
+      const back = parseStoryboard((await repo.getDocument(ctx.db, d.id))?.content ?? '');
+      return ok(`הסרטון "${storyboard.title}" נשמר במרכז הקבצים (#${d.id}): ${storyboard.scenes.length} סצנות, ${totalSeconds(storyboard)} שניות. ${note}. אפשר לנגן אותו שם, להוסיף תמונה לכל סצנה ולשמור כקובץ וידאו.`, { id: d.id, title: storyboard.title, scenes: storyboard.scenes.length }, !!back && back.scenes.length === storyboard.scenes.length, 'התסריט נשמר ונקרא בחזרה');
     },
   },
   {

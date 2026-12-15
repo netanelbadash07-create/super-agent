@@ -12,6 +12,10 @@ import { pickFileForImport } from '../core/importDoc';
 import { isImageDoc, imageMime } from '../lib/b64';
 import { chartSvg, parseChart } from '../lib/chart';
 import { SvgView } from './SvgView';
+import { VideoPlayer } from './VideoPlayer';
+import { parseStoryboard, videoPlayerHtml, addScenePictures, planVideo, totalSeconds } from '../core/video';
+import { generateImage } from '../core/images';
+import { engine as aiEngine } from '../core/services';
 
 /** A chart from the file center, drawn from its numbers. */
 function DocChart({ id }: { id: number }) {
@@ -26,6 +30,83 @@ function DocImage({ id }: { id: number }) {
   const [d] = useData((db) => repo.getDocument(db, id), [id]);
   if (!d) return null;
   return <Image source={{ uri: d.content }} style={{ width: '100%', aspectRatio: 1, borderRadius: 8, backgroundColor: C.surface }} resizeMode="contain" accessibilityLabel={d.title} />;
+}
+
+/** A short video from the file center: plays from its storyboard, gets a picture per scene, saves as a video file. */
+function DocVideo({ id }: { id: number }) {
+  const [d] = useData(async (db) => {
+    const doc = await repo.getDocument(db, id);
+    const sb = doc ? parseStoryboard(doc.content) : null;
+    const images: Record<number, string> = {};
+    if (sb) for (const s of sb.scenes) if (s.imageId != null && !images[s.imageId]) { const im = await repo.getDocument(db, s.imageId); if (im && isImageDoc(im.format)) images[s.imageId] = im.content; }
+    return { doc, sb, images };
+  }, [id]);
+  const [rec, setRec] = useState(0);
+  const [replay, setReplay] = useState(0);
+  const [state, setState] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const stop = React.useRef(false);
+  React.useEffect(() => () => { stop.current = true; }, []);
+  if (!d?.doc) return null;
+  if (!d.sb) return <P dim>תסריט הסרטון פגום.</P>;
+  const sb = d.sb;
+  const missing = sb.scenes.filter((s) => s.imageId == null).length;
+  const save = async (b64: string, mime: string) => {
+    try {
+      const uri = await device.writeFile(`${sb.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 60) || 'video'}.webm`, b64, 'base64');
+      if (!(await device.fileExists(uri))) throw new Error('הקובץ לא נשמר');
+      const shared = await device.shareFile(uri, mime);
+      setState(shared === 'shared' ? 'קובץ הווידאו נוצר ונפתח חלון שיתוף.' : 'קובץ הווידאו נשמר בטלפון.');
+    } catch (e: any) { setState(`השמירה נכשלה: ${e?.message ?? e}`); } finally { setBusy(false); }
+  };
+  const pictures = async () => {
+    setBusy(true); stop.current = false;
+    try {
+      const db = await initServices();
+      const r = await addScenePictures(sb, async (prompt) => {
+        const img = await generateImage(prompt, { width: 720, height: 1280 });
+        return (await repo.createDocument(db, `${sb.title}: ${prompt.slice(0, 40)}`, 'image', img.dataUrl)).id;
+      }, { onProgress: (n, t) => setState(`מוסיף תמונות: ${n} מתוך ${t}. שירות התמונות החינמי נותן תמונה בערך כל 45 שניות.`), isCancelled: () => stop.current });
+      await repo.updateDocument(db, id, JSON.stringify(r.storyboard));
+      setState(r.added ? `נוספו ${r.added} תמונות.${r.failed.length ? ` ${r.failed[0]}` : ''}` : `לא נוספו תמונות. ${r.failed[0] ?? ''}`);
+      emitChange();
+    } catch (e: any) { setState(`לא הצלחתי להוסיף תמונות: ${e?.message ?? e}`); } finally { setBusy(false); }
+  };
+  return <View style={{ gap: 6 }}>
+    <VideoPlayer key={replay} html={videoPlayerHtml(sb, d.images)} recordToken={rec}
+      onProgress={(p) => setState(`מקליט לקובץ: ${Math.round(p * 100)}%`)} onFile={save} onError={(m) => { setBusy(false); setState(m); }} />
+    <P dim>{sb.scenes.length} סצנות · {totalSeconds(sb)} שניות · בלי קול{missing ? ` · ${missing} סצנות בצבע, בלי תמונה` : ''}</P>
+    <Row style={{ flexWrap: 'wrap' }}>
+      <Button small kind="quiet" title="לנגן שוב" onPress={() => setReplay(replay + 1)} />
+      <Button small kind="quiet" title="שמירה כקובץ וידאו" busy={busy && (state ?? '').startsWith('מקליט')} disabled={busy} onPress={() => { setBusy(true); setState('מקליט לקובץ…'); setRec(rec + 1); }} />
+      {missing ? <Button small kind="quiet" title="תמונה לכל סצנה" disabled={busy} onPress={pictures} /> : null}
+    </Row>
+    {state ? <P dim>{state}</P> : null}
+  </View>;
+}
+
+/** Make a new short video from a free description, right from the file center. */
+function NewVideo({ folder }: { folder: number | null }) {
+  const [text, setText] = useState('');
+  const [secs, setSecs] = useState(20);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const make = async () => {
+    setBusy(true); setNote(null);
+    try {
+      const { storyboard, note: n } = await planVideo(aiEngine(), text.trim(), secs);
+      const db = await initServices();
+      await repo.createDocument(db, storyboard.title, 'video', JSON.stringify(storyboard), folder);
+      await repo.logActivity(db, 'docs', `נוצר סרטון: ${storyboard.title}`);
+      setNote(`הסרטון "${storyboard.title}" נוסף למטה. ${n}.`); setText(''); emitChange();
+    } catch (e: any) { setNote(`יצירת הסרטון נכשלה: ${e?.message ?? e}`); } finally { setBusy(false); }
+  };
+  return <Card title="סרטון קצר מתיאור">
+    <Field value={text} onChangeText={setText} placeholder="למשל: סרטון לחנות פרחים לקראת שבועות, צבעוני ושמח" multiline accessibilityLabel="תיאור הסרטון" />
+    <Row><P dim>אורך:</P>{[15, 30, 60].map((s) => <Chip key={s} text={`${s} שניות`} active={secs === s} onPress={() => setSecs(s)} />)}</Row>
+    <Button small title="יצירת סרטון" busy={busy} disabled={!text.trim()} onPress={make} />
+    {note ? <P dim>{note}</P> : null}
+  </Card>;
 }
 
 const KINDS: [ExportKind, string][] = [['pdf', 'PDF'], ['docx', 'Word'], ['xlsx', 'Excel'], ['pptx', 'PowerPoint']];
@@ -87,6 +168,7 @@ export function DocsPanel() {
   return <>
     <P dim>כל המסמכים, הצעות המחיר, הדוחות, המצגות והתמונות. כל שינוי נשמר כגרסה חדשה, ואפשר לחזור לגרסה קודמת.</P>
     <Button small kind="quiet" title="ייבוא קובץ מהטלפון (PDF, Word, Excel, טקסט, CSV, תמונה)" busy={busy === 'import'} onPress={importFile} />
+    <NewVideo folder={folder === 'all' ? null : folder} />
     <Field label="חיפוש במסמכים" value={q} onChangeText={setQ} placeholder="מילה מהכותרת או מהתוכן" />
     {projects?.length ? <Row>
       <Chip text="כל התיקיות" active={folder === 'all'} onPress={() => setFolder('all')} />
@@ -99,6 +181,8 @@ export function DocsPanel() {
         {isImageDoc(d.format) ? <>
           <DocImage id={d.id} />
           <Row><Button small kind="quiet" title="שיתוף או שמירה" busy={busy === `${d.id}share`} onPress={() => shareImage(d.id)} /></Row>
+        </> : d.format === 'video' ? <>
+          <DocVideo id={d.id} />
         </> : d.format === 'chart' ? <>
           <DocChart id={d.id} />
           <Row>{KINDS.map(([k, label]) => <Button key={k} small kind="quiet" title={label} busy={busy === `${d.id}${k}`} onPress={() => exp(d.id, k)} />)}</Row>
@@ -111,7 +195,7 @@ export function DocsPanel() {
           <Button small kind="danger" title="מחיקה" onPress={async () => { if (await confirmAsk('מחיקת מסמך', `למחוק את "${d.title}" וכל הגרסאות שלו?`)) { await repo.deleteDocument(await initServices(), d.id); if (openId === d.id) setOpenId(null); emitChange(); } }} />
         </Row>
         {openId === d.id && open?.d ? <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8 }}>
-          {isImageDoc(open.d.format) || open.d.format === 'chart' ? null : <P selectable>{open.d.content.slice(0, 4000)}{open.d.content.length > 4000 ? '…' : ''}</P>}
+          {isImageDoc(open.d.format) || open.d.format === 'chart' || open.d.format === 'video' ? null : <P selectable>{open.d.content.slice(0, 4000)}{open.d.content.length > 4000 ? '…' : ''}</P>}
           {projects?.length ? <Row><P dim>תיקייה:</P><Chip text="בלי פרויקט" active={open.d.project_id == null} onPress={async () => { await repo.setDocumentProject(await initServices(), d.id, null); emitChange(); }} />{projects.map((p) => <Chip key={p.id} text={p.name} active={open.d!.project_id === p.id} onPress={async () => { await repo.setDocumentProject(await initServices(), d.id, p.id); emitChange(); }} />)}</Row> : null}
           <P style={{ fontWeight: '700' }}>גרסאות ({open.versions.length})</P>
           {open.versions.map((v) => (

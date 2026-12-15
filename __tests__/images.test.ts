@@ -85,3 +85,39 @@ test('picture size is read from the file so it keeps its shape on a slide', () =
   expect(imageSize('bm90IGFuIGltYWdl')).toBeNull();
   expect(fitBox({ w: 1280, h: 720 }, 0, 0, 1000, 1000)).toEqual({ x: 0, y: 219, w: 1000, h: 563 });
 });
+
+describe('short videos', () => {
+  const v = require('../src/core/video');
+  test('storyboard: lengths kept within the limit, colors checked, scenes need text', () => {
+    const sb = v.parseStoryboard(JSON.stringify({ title: 'פרחים', palette: { bg: 'red', fg: '#ffffff' }, scenes: [...Array(12)].map((_, i) => ({ text: `סצנה ${i}`, imagePrompt: 'flowers', seconds: 9 })).concat([{ text: '', imagePrompt: '', seconds: 1 }]) }));
+    expect(sb.scenes).toHaveLength(12);
+    expect(v.totalSeconds(sb)).toBeLessThanOrEqual(60);
+    expect(sb.palette.bg).toBe('#0f172a');
+    expect(v.parseStoryboard('{"scenes": []}')).toBeNull();
+  });
+  test('no model: the video is built from her own description', async () => {
+    const engine = { generate: async () => { throw Object.assign(new Error('x'), { hebrew: 'אין חיבור' }); } };
+    const r = await v.planVideo(engine, 'פתיחת חנות. מבצע לחג! בואו לבקר', 20);
+    expect(r.storyboard.scenes.map((s: any) => s.text)).toEqual(['פתיחת חנות.', 'מבצע לחג!', 'בואו לבקר']);
+    expect(r.note).toContain('ישר מהתיאור');
+  });
+  test('player page carries the scenes and can record', () => {
+    const sb = v.fallbackStoryboard('שלום עולם', 10);
+    sb.scenes[0].imageId = 7;
+    const html = v.videoPlayerHtml(sb, { 7: 'data:image/png;base64,AAAA' });
+    expect(html).toContain('MediaRecorder');
+    expect(html).toContain('data:image/png;base64,AAAA');
+    expect(html).not.toContain('</script><script');
+  });
+  test('pictures: one per scene, waiting between them, stopping when the service is blocked', async () => {
+    const sb = v.fallbackStoryboard('א. ב. ג', 12);
+    const waits: number[] = [];
+    let n = 0;
+    const r = await v.addScenePictures(sb, async () => { n++; if (n === 2) throw new Error('שירות התמונות חסום כנראה בסינון'); return 100 + n; }, { waitMs: 46000, sleep: async (ms: number) => { waits.push(ms); } });
+    expect(r.added).toBe(1);
+    expect(r.storyboard.scenes[0].imageId).toBe(101);
+    expect(r.storyboard.scenes[1].imageId).toBeNull();
+    expect(waits).toEqual([46000]);
+    expect(r.failed[0]).toContain('חסום');
+  });
+});

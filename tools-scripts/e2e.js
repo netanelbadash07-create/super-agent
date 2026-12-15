@@ -39,6 +39,7 @@ function fakeGemini(url, body) {
   if (/אילו שאלות קצרות/.test(userText)) return reply([{ text: JSON.stringify({ questions: ['למי האפליקציה מיועדת?'] }) }]);
   if (body.generationConfig?.responseMimeType === 'application/json' && /תכנן אפליקציה/.test(userText)) return reply([{ text: JSON.stringify(SPEC) }]);
   if (/עצב את הממשק/.test(userText)) return reply([{ text: JSON.stringify({ primary: '#0f766e', background: '#ffffff', text: '#111827', font: 'system-ui', radius: 12, style: 'נקי', screens: [] }) }]);
+  if (/תכנן סרטון קצר/.test(userText)) return reply([{ text: JSON.stringify({ title: 'פרחים לכל חג', palette: { bg: '#7c3aed', fg: '#ffffff', accent: '#f472b6' }, vertical: true, scenes: [{ text: 'פרחים טריים כל בוקר', imagePrompt: 'fresh flowers', seconds: 2 }, { text: 'משלוח עד הבית', imagePrompt: 'delivery', seconds: 2 }] }) }]);
   if (/בנה את האפליקציה המלאה/.test(userText)) { codeCalls++; return reply([{ text: [block('index.html', HTML), block('styles.css', CSS), block('app.js', JS_BAD)].join('\n') }]); }
   if (/תקן את הבעיות/.test(userText) || /בקשת שינוי/.test(userText)) { codeCalls++; return reply([{ text: block('app.js', JS_GOOD) }]); }
   if (/בדוק את הקוד מול קריטריוני/.test(userText)) { qaCalls++; return reply([{ text: JSON.stringify({ summary: 'הקוד עומד בקריטריונים', issues: [] }) }]); }
@@ -273,6 +274,19 @@ async function waitText(page, t, ms = 20000) {
     await waitText(page, 'גרסאות (1)');
     await page.screenshot({ path: `${shots}/10-docs.png` });
   });
+  await step('סרטון קצר מתיאור: תסריט, נגן והקלטה לקובץ', async () => {
+    await page.type('textarea[placeholder^="למשל: סרטון"]', 'סרטון לחנות פרחים, צבעוני ושמח');
+    await clickText(page, 'יצירת סרטון');
+    await waitText(page, 'פרחים לכל חג');
+    await waitText(page, 'בלי קול');
+    const frames = await page.$$('iframe[title="סרטון"]');
+    if (!frames.length) throw new Error('נגן הסרטון לא הופיע');
+    await clickText(page, 'שמירה כקובץ וידאו');
+    const st = await (async () => { const end = Date.now() + 45000; while (Date.now() < end) { const t = await textOf(page); const m = t.match(/קובץ הווידאו[^\n]*|השמירה נכשלה[^\n]*|המכשיר לא תומך[^\n]*/); if (m) return m[0]; await sleep(500); } return 'לא הופיעה תוצאה'; })();
+    if (!st.startsWith('קובץ הווידאו')) throw new Error(st);
+    await page.screenshot({ path: `${shots}/10b-video.png` });
+    await page.evaluate(() => { for (const el of document.querySelectorAll('*')) if (el.scrollTop) el.scrollTop = 0; window.scrollTo(0, 0); }); await sleep(300);
+  });
   await step('חיבורים: GitHub ו־Notion', async () => {
     await clickText(page, 'חיבורים');
     await waitText(page, 'ליצירת token ב־GitHub');
@@ -344,6 +358,13 @@ async function waitText(page, t, ms = 20000) {
     await clickText(page, 'גיבוי לקובץ');
     await waitText(page, 'נוצר גיבוי עם');
     await page.screenshot({ path: `${shots}/12-backup.png` });
+  });
+  await step('קישור ישיר להכנסת מפתח (superagent://settings/models?provider=groq)', async () => {
+    await page.goto(URL0.replace(/\/$/, '') + '/settings/models?provider=groq', { waitUntil: 'networkidle0' }); await sleep(2500);
+    await waitText(page, 'הכנסת מפתח ל־Groq');
+    const focused = await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('aria-label'));
+    if (focused !== 'מפתח API') throw new Error('שדה המפתח לא קיבל פוקוס: ' + focused);
+    await page.screenshot({ path: `${shots}/13-key-link.png` });
   });
   console.log(results.join('\n'));
   console.log('fake gemini:', log.length, 'agent calls; code calls', codeCalls, '; qa calls', qaCalls);

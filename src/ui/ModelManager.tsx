@@ -19,10 +19,13 @@ const tone = (c: string) => (c === 'paid' ? 'warn' : c === 'local' ? 'info' : 'g
 /** Model manager: pick a provider, paste a key, press Test, see a real result. */
 const SPECIALISTS = ['manager', 'planner', 'researcher', 'designer', 'architect', 'developer', 'qa', 'security'];
 
-export function ModelManager() {
+export function ModelManager({ focus }: { focus?: string } = {}) {
   const [s, reload, err] = useData(() => loadSettings());
   const [usage] = useData((db) => repo.aiUsageByProvider(db), [], 30000);
-  const [open, setOpen] = useState<string | null>(null);
+  const focusId = focus && providerInfo(focus) ? focus : undefined;
+  const [open, setOpen] = useState<string | null>(focusId ?? null);
+  useEffect(() => { if (focusId) setOpen(focusId); }, [focusId]);
+  const list = focusId ? [providerInfo(focusId)!, ...PROVIDERS.filter((p) => p.id !== focusId)] : PROVIDERS;
   if (!s) return <Card title="מנהל מודלים"><LoadState error={err} onRetry={reload} /></Card>;
   const primary = s.providers.find((p) => p.id === s.primary && p.enabled) ?? s.providers.find((p) => p.enabled);
   const usable = (c: ProviderConfig) => c.enabled && (!providerInfo(c.id)?.needsKey || !!c.key);
@@ -30,7 +33,8 @@ export function ModelManager() {
     <Card title="מנהל מודלים" right={<Badge text={primary && usable(primary) ? `ראשי: ${providerInfo(primary.id)?.name}` : 'אין מודל פעיל'} tone={primary && usable(primary) ? 'good' : 'bad'} />}>
       <P dim>בוחרים ספק, מדביקים מפתח ולוחצים "בדיקה". כשמודל נכשל, מכל סיבה, האפליקציה עוברת לבד למודל הבא ולספק הבא לפי הסדר כאן. ספק בתשלום נכנס לסדר רק אם הפעלת אותו בעצמך.</P>
       <ChainView s={s} reload={reload} />
-      {PROVIDERS.map((p) => {
+      {focusId ? <P>הכנסת מפתח ל־{providerInfo(focusId)!.name}: מדביקים בשדה למטה ולוחצים "שמירה והפעלה" ואז "בדיקה".</P> : null}
+      {list.map((p) => {
         const c = s.providers.find((x) => x.id === p.id);
         const on = !!c && usable(c);
         return (
@@ -42,7 +46,7 @@ export function ModelManager() {
             </Row>
             {c?.enabled ? <P dim>{p.costNote}</P> : null}
             {usage?.[p.id] ? <P dim>היום: {usage[p.id].total} בקשות, {usage[p.id].ok} הצליחו{usage[p.id].avgLatency ? ` · זמן תשובה ממוצע ${(usage[p.id].avgLatency! / 1000).toFixed(1)} שניות` : ''}{usage[p.id].lastError ? ` · שגיאה אחרונה: ${ERR_SHORT[usage[p.id].lastError!] ?? usage[p.id].lastError} (${new Date(usage[p.id].lastErrorAt!).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })})` : ''}</P> : null}
-            {open === p.id ? <ProviderEditor id={p.id} cfg={c} isPrimary={s.primary === p.id} onSaved={reload} /> : null}
+            {open === p.id ? <ProviderEditor id={p.id} cfg={c} isPrimary={s.primary === p.id} onSaved={reload} autoFocusKey={focusId === p.id} /> : null}
           </View>
         );
       })}
@@ -97,7 +101,7 @@ function ChainView({ s, reload }: { s: Awaited<ReturnType<typeof loadSettings>>;
   );
 }
 
-function ProviderEditor({ id, cfg, isPrimary, onSaved }: { id: string; cfg?: ProviderConfig; isPrimary: boolean; onSaved: () => void }) {
+function ProviderEditor({ id, cfg, isPrimary, onSaved, autoFocusKey }: { id: string; cfg?: ProviderConfig; isPrimary: boolean; onSaved: () => void; autoFocusKey?: boolean }) {
   const p = providerInfo(id)!;
   const [key, setKey] = useState('');
   const [model, setModel] = useState((cfg?.models ?? []).join(', ') || p.defaultModel);
@@ -133,7 +137,7 @@ function ProviderEditor({ id, cfg, isPrimary, onSaved }: { id: string; cfg?: Pro
     <View style={{ gap: 6 }}>
       <P dim>{p.costNote}</P>
       {p.keyUrl ? <Button small kind="ghost" title="ליצירת מפתח אצל הספק" onPress={() => Linking.openURL(p.keyUrl!)} /> : null}
-      {p.needsKey || p.id === 'custom' ? <Field label="מפתח API" value={key} onChangeText={setKey} placeholder={hasKey ? '•••••••• (שמור)' : p.keyHint ?? ''} secureTextEntry autoCapitalize="none" autoCorrect={false} /> : null}
+      {p.needsKey || p.id === 'custom' ? <Field label="מפתח API" autoFocus={!!autoFocusKey} value={key} onChangeText={setKey} placeholder={hasKey ? '•••••••• (שמור)' : p.keyHint ?? ''} secureTextEntry autoCapitalize="none" autoCorrect={false} /> : null}
       {cleaned && cleaned.length !== key.length ? <P dim>הוסרו מהמפתח רווחים או סימני כיוון נסתרים שנוספו בהדבקה.</P> : null}
       {p.id === 'ollama' || p.id === 'custom' || p.id === 'cloudflare' ? <Field label="כתובת השרת" value={base} onChangeText={setBase} autoCapitalize="none" autoCorrect={false} placeholder="http://192.168.1.10:11434/v1" /> : null}
       <Field label="מודל (אפשר כמה, מופרדים בפסיק, לפי סדר ניסיון)" value={model} onChangeText={setModel} autoCapitalize="none" autoCorrect={false} />

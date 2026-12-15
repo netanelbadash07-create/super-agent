@@ -84,18 +84,23 @@ function send(m){m=JSON.stringify(m);if(window.ReactNativeWebView)window.ReactNa
 var imgs=SB.scenes.map(function(s){if(!s.image)return null;var i=new Image();i.src=s.image;return i;});
 var starts=[],t0=TITLE;SB.scenes.forEach(function(s){starts.push(t0);t0+=s.seconds;});var TOTAL=t0;
 function wrap(text,maxW){var words=text.split(/\\s+/),lines=[],cur='';words.forEach(function(w){var t=cur?cur+' '+w:w;if(g.measureText(t).width>maxW&&cur){lines.push(cur);cur=w;}else cur=t;});if(cur)lines.push(cur);return lines.slice(0,4);}
-function bg(alpha,k,img){g.globalAlpha=alpha;if(img&&img.complete&&img.naturalWidth){var z=1.05+0.08*k,iw=img.naturalWidth,ih=img.naturalHeight,s=Math.max(W/iw,H/ih)*z;g.drawImage(img,(W-iw*s)/2-20*k,(H-ih*s)/2,iw*s,ih*s);}else{var gr=g.createLinearGradient(0,0,W*(0.5+0.5*k),H);gr.addColorStop(0,SB.palette.bg);gr.addColorStop(1,SB.palette.accent);g.fillStyle=gr;g.fillRect(0,0,W,H);}g.globalAlpha=1;}
+function hue(hex,deg){var r=parseInt(hex.slice(1,3),16)/255,gg=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255,mx=Math.max(r,gg,b),mn=Math.min(r,gg,b),h=0,l=(mx+mn)/2,d=mx-mn,s=d?d/(1-Math.abs(2*l-1)):0;if(d){h=mx===r?((gg-b)/d)%6:mx===gg?(b-r)/d+2:(r-gg)/d+4;h*=60;}return 'hsl('+((h+deg+360)%360)+','+Math.round(s*100)+'%,'+Math.round(l*100)+'%)';}
+function bg(alpha,k,img,n){g.globalAlpha=alpha;if(img&&img.complete&&img.naturalWidth){var z=1.05+0.08*k,iw=img.naturalWidth,ih=img.naturalHeight,s=Math.max(W/iw,H/ih)*z;g.drawImage(img,(W-iw*s)/2-20*k,(H-ih*s)/2,iw*s,ih*s);}else{var sh=(n||0)*47,gr=g.createLinearGradient(W*k*0.3,0,W*(0.6+0.4*k),H);gr.addColorStop(0,hue(SB.palette.bg,sh));gr.addColorStop(1,hue(SB.palette.accent,sh));g.fillStyle=gr;g.fillRect(0,0,W,H);g.fillStyle='rgba(255,255,255,0.06)';for(var q=0;q<5;q++){g.beginPath();g.arc(W*((q*0.23+k*0.2+(n||0)*0.13)%1),H*((q*0.37+0.1)%1),W*(0.12+q*0.03),0,7);g.fill();}}g.globalAlpha=1;}
 function caption(text,alpha){if(!text)return;g.globalAlpha=alpha;var fs=Math.round(W*0.06);g.font='bold '+fs+'px sans-serif';g.direction='rtl';g.textAlign='center';var lines=wrap(text,W*0.84),lh=fs*1.3,h=lines.length*lh+fs,y=H-h-H*0.08;g.fillStyle='rgba(0,0,0,0.55)';g.fillRect(W*0.05,y,W*0.9,h);g.fillStyle=SB.palette.fg;lines.forEach(function(l,i){g.fillText(l,W/2,y+fs*0.9+i*lh+fs*0.3);});g.globalAlpha=1;}
 function frame(t){g.clearRect(0,0,W,H);
  if(t<TITLE){bg(1,t/TITLE,null);g.fillStyle=SB.palette.fg;var fs=Math.round(W*0.085);g.font='bold '+fs+'px sans-serif';g.direction='rtl';g.textAlign='center';var a=Math.min(1,t/0.4);g.globalAlpha=a;wrap(SB.title,W*0.86).forEach(function(l,i){g.fillText(l,W/2,H*0.45+i*fs*1.25);});g.globalAlpha=1;return;}
  var i=0;while(i<starts.length-1&&t>=starts[i+1])i++;var local=t-starts[i],dur=SB.scenes[i].seconds,k=Math.min(1,local/dur);
- bg(1,k,imgs[i]);caption(SB.scenes[i].text,Math.min(1,local/FADE));
- if(i>0&&local<FADE){var p=SB.scenes[i-1];g.globalAlpha=1-local/FADE;bg(1-local/FADE,1,imgs[i-1]);caption(p.text,1-local/FADE);g.globalAlpha=1;}
+ bg(1,k,imgs[i],i+1);caption(SB.scenes[i].text,Math.min(1,local/FADE));
+ if(i>0&&local<FADE){var p=SB.scenes[i-1];g.globalAlpha=1-local/FADE;bg(1-local/FADE,1,imgs[i-1],i);caption(p.text,1-local/FADE);g.globalAlpha=1;}
  g.fillStyle=SB.palette.accent;g.fillRect(0,H-8,W*(t/TOTAL),8);}
-var playing=false,start=0,raf=0;
-function loop(now){var t=(now-start)/1000;if(t>=TOTAL){frame(TOTAL-0.001);playing=false;if(window.__onEnd)window.__onEnd();return;}frame(t);raf=requestAnimationFrame(loop);}
-function play(){cancelAnimationFrame(raf);playing=true;start=performance.now();raf=requestAnimationFrame(loop);}
+var playing=false,start=0,raf=0,recording=false;
+function sched(f){return recording?setTimeout(function(){f(performance.now());},33):requestAnimationFrame(f);}
+function unsched(){cancelAnimationFrame(raf);clearTimeout(raf);}
+function loop(now){var t=(now-start)/1000;if(t>=TOTAL){frame(TOTAL-0.001);playing=false;if(window.__onEnd)window.__onEnd();return;}frame(t);raf=sched(loop);}
+function play(){unsched();playing=true;start=performance.now();raf=sched(loop);}
 c.addEventListener('click',play);
+addEventListener('message',function(e){var m=e.data;try{m=typeof m==='string'?JSON.parse(m):m;}catch(x){}if(m&&m.cmd==='record')record();if(m&&m.cmd==='play')play();});
+document.addEventListener('message',function(e){var m;try{m=JSON.parse(e.data);}catch(x){}if(m&&m.cmd==='record')record();});
 function record(){try{
  var types=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'],type=types.find(function(x){return window.MediaRecorder&&MediaRecorder.isTypeSupported(x);});
  if(!type||!c.captureStream){send({type:'error',message:'המכשיר לא תומך בשמירת סרטון לקובץ. הסרטון עדיין מתנגן כאן.'});return;}
@@ -103,10 +108,26 @@ function record(){try{
  rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data);};
  rec.onstop=function(){var blob=new Blob(chunks,{type:'video/webm'});var fr=new FileReader();fr.onload=function(){var s=String(fr.result).split(',')[1]||'',N=400000,n=Math.ceil(s.length/N);for(var k=0;k<n;k++)send({type:'chunk',i:k,n:n,data:s.slice(k*N,(k+1)*N)});send({type:'done',mime:'video/webm',size:blob.size});};fr.readAsDataURL(blob);};
  var tick=setInterval(function(){send({type:'progress',p:Math.min(1,(performance.now()-start)/1000/TOTAL)});},500);
- window.__onEnd=function(){clearInterval(tick);window.__onEnd=null;setTimeout(function(){rec.stop();},200);};
- rec.start(500);play();
+ window.__onEnd=function(){clearInterval(tick);window.__onEnd=null;recording=false;setTimeout(function(){rec.stop();},200);};
+ recording=true;rec.start(500);play();
 }catch(e){send({type:'error',message:String(e&&e.message||e)});}}
 window.__record=record;window.__play=play;
-Promise.all(imgs.map(function(i){return i?new Promise(function(r){if(i.complete)r();else{i.onload=r;i.onerror=r;}}):null;})).then(function(){frame(0.01);send({type:'ready',seconds:TOTAL});if(!${'/[?&]norun/'}.test(location.search))play();});
+Promise.all(imgs.map(function(i){return i?new Promise(function(r){if(i.complete)r();else{i.onload=r;i.onerror=r;}}):null;})).then(function(){frame(0.01);send({type:'ready',seconds:TOTAL});play();});
 </script></body></html>`;
+}
+
+/** One picture per scene that has none yet, from the free picture service. Pictures it cannot get are left as colors.
+ *  The free service takes one picture at a time, so a wait between pictures is built in. */
+export async function addScenePictures(sb: Storyboard, makeImage: (prompt: string) => Promise<number>, opts: { waitMs?: number; sleep?: (ms: number) => Promise<void>; onProgress?: (done: number, total: number) => void; isCancelled?: () => boolean } = {}): Promise<{ storyboard: Storyboard; added: number; failed: string[] }> {
+  const wait = opts.waitMs ?? 46_000, sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const todo = sb.scenes.map((s, i) => ({ s, i })).filter(({ s }) => s.imageId == null && s.imagePrompt);
+  const scenes = sb.scenes.map((s) => ({ ...s }));
+  let added = 0; const failed: string[] = [];
+  for (let k = 0; k < todo.length; k++) {
+    if (opts.isCancelled?.()) break;
+    if (k > 0) await sleep(wait);
+    try { scenes[todo[k].i].imageId = await makeImage(todo[k].s.imagePrompt); added++; } catch (e: any) { failed.push(String(e?.message ?? e)); if (/חסום|אין חיבור/.test(String(e?.message))) break; }
+    opts.onProgress?.(k + 1, todo.length);
+  }
+  return { storyboard: { ...sb, scenes }, added, failed };
 }

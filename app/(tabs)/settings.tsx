@@ -12,6 +12,7 @@ import { emitChange } from '../../src/core/bus';
 import { CloudCard } from '../../src/ui/CloudCard';
 import { SystemCheckCard } from '../../src/ui/SystemCheckCard';
 import Constants from 'expo-constants';
+import { useLocalSearchParams } from 'expo-router';
 import { exportBackupFile, importBackupFile } from '../../src/core/backup';
 import { confirmAsk } from '../../src/ui/confirm';
 import { GlossaryCard } from '../../src/ui/Glossary';
@@ -23,6 +24,8 @@ export default function Settings() {
   const [timeout, setTimeoutSec] = useState('60');
   const [saved, setSaved] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState<'in' | 'out' | null>(null);
+  const params = useLocalSearchParams<{ provider?: string }>();
+  const focus = typeof params.provider === 'string' ? params.provider : undefined;
 
   useEffect(() => { loadSettings().then((s) => { setMode(s.phoneMode); setAuto(s.autoAllowed); setTimeoutSec(String(s.timeoutSec)); }); }, []);
 
@@ -35,8 +38,9 @@ export default function Settings() {
     <Screen>
       <H1>הגדרות</H1>
 
+      {focus ? <ModelManager focus={focus} /> : null}
       <NetworkCheckCard />
-      <ModelManager />
+      {focus ? null : <ModelManager />}
 
       <PhoneControlCard />
 
