@@ -11,6 +11,8 @@ export interface ProviderInfo {
   needsKey: boolean; keyUrl?: string; keyHint?: string; keyPattern?: RegExp; defaultModel: string; jsonMode?: boolean;
   /** Works with no key and no account: turned on by itself as a last backup. */
   keyless?: boolean;
+  /** Wait this long between calls instead of failing on the provider's rate limit. */
+  minIntervalMs?: number;
   /** The longest request the service takes; longer ones are cut to the newest messages, without tools. */
   maxPromptChars?: number;
 }
@@ -27,7 +29,7 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: 'huggingface', name: 'Hugging Face', kind: 'openai', baseUrl: 'https://router.huggingface.co/v1', cost: 'free_limited', costNote: 'קרדיט חינמי קטן בכל חודש; כשנגמר מקבלים שגיאה ולא חיוב, כל עוד לא הוספת אמצעי תשלום', needsKey: true, keyUrl: 'https://huggingface.co/settings/tokens', keyHint: 'hf_…', keyPattern: /^hf_[0-9A-Za-z]{20,}$/, defaultModel: 'meta-llama/Llama-3.1-8B-Instruct' },
   { id: 'cloudflare', name: 'Cloudflare Workers AI', kind: 'openai', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1', cost: 'free_limited', costNote: 'מכסה חינמית יומית. בכתובת צריך להחליף את ACCOUNT_ID במזהה החשבון שלך', needsKey: true, keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', keyHint: 'API token מ־Cloudflare', defaultModel: '@cf/meta/llama-3.1-8b-instruct' },
   { id: 'kilo', name: 'Kilo Gateway (בלי מפתח)', kind: 'openai', baseUrl: 'https://ai-gateway.kilo.ai/api/v1', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון, רק במודלים החינמיים, עד 200 בקשות בשעה. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'kilo-auto/free' },
-  { id: 'pollinations', name: 'Pollinations (בלי מפתח)', kind: 'openai', baseUrl: 'https://text.pollinations.ai/openai', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון: בקשה אחת בכל 45 שניות ועד 100 ביום, ובקשות קצרות בלבד. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'openai-fast', maxPromptChars: 15000 },
+  { id: 'pollinations', name: 'Pollinations (בלי מפתח)', kind: 'openai', baseUrl: 'https://text.pollinations.ai/openai', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון: בקשה אחת בכל 45 שניות ועד 100 ביום, ובקשות קצרות בלבד. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'openai-fast', maxPromptChars: 15000, minIntervalMs: 45000 },
   { id: 'ollama', name: 'Ollama (מחשב בבית)', kind: 'openai', baseUrl: 'http://192.168.1.10:11434/v1', cost: 'local', costNote: 'חינמי, רץ על מחשב שלך באותה רשת Wi-Fi', needsKey: false, defaultModel: 'llama3.2' },
   { id: 'openai', name: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', cost: 'paid', costNote: 'בתשלום: כל בקשה מחויבת בחשבון שלך ב־OpenAI', needsKey: true, keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'sk-…', keyPattern: /^sk-[0-9A-Za-z_-]{20,}$/, defaultModel: 'gpt-4o-mini', jsonMode: true },
   { id: 'anthropic', name: 'Anthropic Claude', kind: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', cost: 'paid', costNote: 'בתשלום: כל בקשה מחויבת בחשבון שלך ב־Anthropic', needsKey: true, keyUrl: 'https://console.anthropic.com/settings/keys', keyHint: 'sk-ant-…', keyPattern: /^sk-ant-[0-9A-Za-z_-]{20,}$/, defaultModel: 'claude-haiku-5-5' },
@@ -38,7 +40,7 @@ export const PROVIDERS: ProviderInfo[] = [
 export const providerInfo = (id: string) => PROVIDERS.find((p) => p.id === id);
 export const COST_LABEL: Record<Cost, string> = { free: 'חינמי', free_limited: 'חינמי עם מגבלה', paid: 'בתשלום', local: 'מקומי וחינמי' };
 
-export interface ProviderConfig { id: string; enabled: boolean; models: string[]; baseUrl?: string; key: string; paidBackup?: boolean }
+export interface ProviderConfig { id: string; enabled: boolean; models: string[]; baseUrl?: string; key: string; paidBackup?: boolean; /** More keys for the same service (for example a second Gemini key); tried in turn when one hits its limit. */ extraKeys?: string[] }
 
 /** Checks a pasted key. Returns a Hebrew problem, or null when it looks right. */
 export function keyProblem(p: ProviderInfo, rawKey: string): string | null {
@@ -143,6 +145,15 @@ async function eachModel(cfg: HttpCfg, run: (model: string) => Promise<GenerateR
 }
 
 /** OpenAI-compatible chat completions: OpenAI, Groq, OpenRouter, Mistral, Ollama, LM Studio and others. */
+const lastCallAt: Record<string, number> = {};
+/** Keeps to a provider's pace (for example one request per 45 seconds) by waiting, so the chain does not fail on its limit. */
+export async function pace(p: ProviderInfo, now = () => Date.now(), sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {
+  if (!p.minIntervalMs) return;
+  const wait = (lastCallAt[p.id] ?? 0) + p.minIntervalMs - now();
+  if (wait > 0) await sleep(Math.min(wait, p.minIntervalMs));
+  lastCallAt[p.id] = now();
+}
+
 export class OpenAICompatEngine implements AiEngine {
   constructor(private cfg: HttpCfg) {}
   get models() { return this.cfg.models; }
@@ -181,6 +192,7 @@ export class OpenAICompatEngine implements AiEngine {
     if (p.maxPromptChars && JSON.stringify(body).length > p.maxPromptChars) fitToLimit(body, p.maxPromptChars, p.name);
     const headers: Record<string, string> = this.cfg.apiKey ? { Authorization: `Bearer ${this.cfg.apiKey}` } : {};
     if (p.id === 'openrouter') { headers['HTTP-Referer'] = 'https://superagent.app'; headers['X-Title'] = 'SUPER AGENT'; }
+    await pace(p);
     const json = await post(this.cfg, `${this.cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`, headers, body, model);
     const msg = json?.choices?.[0]?.message ?? {};
     const text = typeof msg.content === 'string' ? msg.content.trim() : Array.isArray(msg.content) ? msg.content.map((x: any) => x?.text ?? '').join('').trim() : '';
@@ -278,7 +290,8 @@ export function orderProviders(list: ProviderConfig[], primaryId: string): Provi
   const primary = usable.find((c) => c.id === primaryId) ?? usable[0];
   if (!primary) return [];
   const backups = usable.filter((c) => c !== primary && (providerInfo(c.id)?.cost !== 'paid' || c.paidBackup === true));
-  return [primary, ...backups];
+  // Each extra key of a service comes right after its first key, so a second key takes over when the first hits its limit.
+  return [primary, ...backups].flatMap((c) => [c, ...(c.extraKeys ?? []).filter((k) => k && k !== c.key).map((k) => ({ ...c, key: k, extraKeys: [] }))]);
 }
 
 export class ChainEngine implements AiEngine {

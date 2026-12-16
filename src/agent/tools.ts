@@ -439,17 +439,17 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_image', label: 'יצירת תמונה', risk: 'approval', category: 'documents', level: 1,
-    description: 'Create a picture from a description (free, through the Pollinations image service, no key) and save it in the file center. Write the description in English for best results; keep text out of the picture (image models write Hebrew badly).',
+    description: 'Create a real AI picture from a description and save it in the file center. It uses NVIDIA or Cloudflare (FLUX.1) when she saved their key, otherwise the free Pollinations service. Write the description in English for best results; keep text out of the picture (image models write Hebrew badly).',
     parameters: { type: 'object', properties: { title: { type: 'string', description: 'Hebrew title for the file center' }, prompt: { type: 'string', description: 'What the picture shows, in English' }, shape: { type: 'string', enum: ['square', 'wide', 'tall'] } }, required: ['title', 'prompt'] },
     summarize: (a) => `יצירת תמונה: ${str(a.title).slice(0, 60)}`,
-    impact: (a) => `התיאור ("${str(a.prompt).slice(0, 80)}") נשלח לשירות התמונות החינמי Pollinations. בלי עלות ובלי חשבון. התמונה נשמרת במרכז הקבצים.`,
+    impact: (a) => `התיאור ("${str(a.prompt).slice(0, 80)}") נשלח לשירות תמונות חינמי: NVIDIA או Cloudflare אם שמרת להם מפתח, ואחרת Pollinations. בלי עלות. התמונה נשמרת במרכז הקבצים.`,
     async execute(a, ctx) {
       const [w, h] = a.shape === 'wide' ? [1280, 720] : a.shape === 'tall' ? [720, 1280] : [1024, 1024];
       try {
         const img = await generateImage(str(a.prompt), { width: w, height: h, fetchImpl: ctx.fetchImpl });
         const d = await repo.createDocument(ctx.db, str(a.title, 'תמונה'), 'image', img.dataUrl);
         const back = await repo.getDocument(ctx.db, d.id);
-        return ok(`התמונה "${d.title}" נשמרה במרכז הקבצים (#${d.id})`, { id: d.id, title: d.title, bytes: img.bytes }, !!back && back.content === img.dataUrl, 'התמונה התקבלה, נשמרה ונקראה בחזרה');
+        return ok(`התמונה "${d.title}" נוצרה ב־${img.source} ונשמרה במרכז הקבצים (#${d.id})`, { id: d.id, title: d.title, bytes: img.bytes, source: img.source }, !!back && back.content === img.dataUrl, 'התמונה התקבלה, נשמרה ונקראה בחזרה');
       } catch (e: any) { return fail(String(e?.message ?? e)); }
     },
   },
@@ -595,7 +595,7 @@ export const TOOLS: ToolDef[] = [
     parameters: { type: 'object', properties: {} },
     async execute(_a, ctx) {
       const c = ctx.device.control;
-      if (!c?.available) return ok('שליטה בטלפון לא זמינה כאן (רק באפליקציית Android מגרסה 1.6.0).', { available: false }, true, 'נבדק במכשיר');
+      if (!c?.available) return ok('שליטה בטלפון לא זמינה כאן: היא עובדת רק באפליקציה שמותקנת בטלפון, לא באתר.', { available: false }, true, 'נבדק במכשיר');
       const on = c.enabled();
       const usage = c.usageAllowed(), notifications = c.notificationsAllowed();
       const parts = [on ? 'שליטה בטלפון פעילה.' : 'שליטה בטלפון כבויה (מפעילים בהגדרות › שליטה בטלפון).', `זמן מסך: ${usage ? 'יש גישה' : 'אין גישה'}.`, `התראות: ${notifications ? 'יש גישה' : 'אין גישה'}.`];

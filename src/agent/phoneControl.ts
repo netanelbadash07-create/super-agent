@@ -65,7 +65,7 @@ export class PhoneController {
   disable(): boolean { try { return !!this.native?.disable?.(); } catch { return false; } }
 
   private need(): PhoneControlNative {
-    if (!this.native) throw new Error('שליטה בטלפון קיימת רק באפליקציית Android, מגרסה 1.6.0.');
+    if (!this.native) throw new Error('שליטה בטלפון עובדת רק באפליקציה שמותקנת בטלפון, לא באתר.');
     if (!this.native.isEnabled()) throw new Error('שליטה בטלפון כבויה. מפעילים אותה בהגדרות › שליטה בטלפון › "להפעלה בהגדרות הנגישות", ובוחרים שם "SUPER AGENT: שליטה בטלפון".');
     return this.native;
   }
@@ -119,21 +119,21 @@ export class PhoneController {
   usageAllowed(): boolean { try { return !!this.native?.hasUsageAccess?.(); } catch { return false; } }
   openUsageSettings(): boolean { return !!this.native?.openUsageAccessSettings?.(); }
   async usageToday(): Promise<AppUsage[]> {
-    if (!this.native?.usageToday) throw new Error('זמן מסך זמין רק באפליקציית Android, מגרסה 1.6.1.');
+    if (!this.native?.usageToday) throw new Error('זמן מסך זמין רק באפליקציית Android שמותקנת בטלפון.');
     if (!this.usageAllowed()) throw new Error('אין עדיין גישה לזמן המסך. מפעילים אותה בהגדרות › שליטה בטלפון › "גישה לזמן מסך", ובוחרים שם SUPER AGENT.');
     return this.native.usageToday();
   }
   notificationsAllowed(): boolean { try { return !!this.native?.hasNotificationAccess?.(); } catch { return false; } }
   openNotificationSettings(): boolean { return !!this.native?.openNotificationAccessSettings?.(); }
   notifications(max = 30): PhoneNotification[] {
-    if (!this.native?.recentNotifications) throw new Error('קריאת התראות זמינה רק באפליקציית Android, מגרסה 1.6.1.');
+    if (!this.native?.recentNotifications) throw new Error('קריאת התראות זמינה רק באפליקציית Android שמותקנת בטלפון.');
     if (!this.notificationsAllowed()) throw new Error('אין עדיין גישה להתראות. מפעילים אותה בהגדרות › שליטה בטלפון › "גישה להתראות", ובוחרים שם "SUPER AGENT: סיכום התראות".');
     return this.native.recentNotifications(max).slice(0, max).map(safeNotification);
   }
   /** A home-screen icon that opens a studio app (Android asks her to confirm). The closest free thing to an APK. */
   canPinShortcut(): boolean { try { return !!this.native?.canPinShortcut?.(); } catch { return false; } }
   pinStudioApp(projectId: number, name: string): boolean {
-    if (!this.native?.pinShortcut) throw new Error('אייקון במסך הבית זמין רק באפליקציית Android, מגרסה 1.6.4.');
+    if (!this.native?.pinShortcut) throw new Error('אייקון במסך הבית זמין רק באפליקציית Android שמותקנת בטלפון.');
     return this.native.pinShortcut(`studio-${projectId}`, name, `superagent://studio/${projectId}?run=1`);
   }
 

@@ -8,7 +8,7 @@ export function imageUrl(prompt: string, width = 1024, height = 1024, seed?: num
   return `https://${IMAGE_HOST}/prompt/${encodeURIComponent(prompt.trim().slice(0, 900))}?${q}`;
 }
 
-export async function generateImage(prompt: string, opts: { width?: number; height?: number; seed?: number; fetchImpl?: typeof fetch; timeoutMs?: number } = {}): Promise<{ dataUrl: string; bytes: number; mime: string }> {
+export async function pollinationsImage(prompt: string, opts: { width?: number; height?: number; seed?: number; fetchImpl?: typeof fetch; timeoutMs?: number } = {}): Promise<{ dataUrl: string; bytes: number; mime: string }> {
   if (!prompt.trim()) throw new Error('צריך תיאור לתמונה');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 90_000);
@@ -26,4 +26,82 @@ export async function generateImage(prompt: string, opts: { width?: number; heig
     if (/Network request failed|Failed to fetch/i.test(String(e?.message))) throw new Error(`אין חיבור לשירות התמונות (${IMAGE_HOST}). אם יש סינון, אפשר לבקש מרימון לפתוח את הכתובת.`);
     throw e;
   } finally { clearTimeout(t); }
+}
+
+let keySource: () => Promise<ImageKeys[]> = async () => [];
+/** The app tells the image code where the saved keys are (the model manager). */
+export function setImageKeySource(f: () => Promise<ImageKeys[]>) { keySource = f; }
+
+export interface ImageKeys { id: string; key: string; enabled?: boolean; baseUrl?: string }
+export interface ImageResult { dataUrl: string; bytes: number; mime: string; source: string }
+
+/** Image services that make a real AI picture, in the order they are tried. Each needs only the key she saved in the model manager. */
+export const IMAGE_SOURCES = [
+  { id: 'nvidia', name: 'NVIDIA (FLUX.1)', needs: 'מפתח NVIDIA (nvapi-…), חינמי לניסיון' },
+  { id: 'cloudflare', name: 'Cloudflare Workers AI (FLUX.1)', needs: 'מפתח Cloudflare ומזהה חשבון, מכסה חינמית יומית' },
+  { id: 'pollinations', name: 'Pollinations', needs: 'בלי מפתח, אם השירות פתוח' },
+];
+
+const NV_SIZES: [number, number][] = [[1024, 1024], [768, 1344], [1344, 768], [896, 1152], [1152, 896], [832, 1216], [1216, 832]];
+function nvSize(w: number, h: number): [number, number] {
+  const r = w / h; let best = NV_SIZES[0];
+  for (const s of NV_SIZES) if (Math.abs(s[0] / s[1] - r) < Math.abs(best[0] / best[1] - r)) best = s;
+  return best;
+}
+const b64Result = (b64: string, source: string, mime = 'image/jpeg'): ImageResult => {
+  const bytes = Math.floor((b64.length * 3) / 4);
+  if (bytes < 1000) throw new Error('התמונה שהתקבלה ריקה');
+  if (bytes > MAX_IMAGE_BYTES) throw new Error('התמונה גדולה מדי');
+  return { dataUrl: `data:${mime};base64,${b64}`, bytes, mime, source };
+};
+async function postJson(f: typeof fetch, url: string, key: string, body: unknown, ms: number): Promise<any> {
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await f(url, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
+    const text = await res.text();
+    if (res.status === 401 || res.status === 403) throw new Error('המפתח נדחה');
+    if (res.status === 429 || res.status === 402) throw new Error('נגמרה המכסה החינמית לזמן הזה');
+    if (!res.ok) throw new Error(`שגיאה ${res.status}`);
+    try { return JSON.parse(text); } catch { throw new Error(/<html/i.test(text) ? 'חסום כנראה בסינון' : 'תשובה לא תקינה'); }
+  } catch (e: any) {
+    if (e?.name === 'AbortError') throw new Error('לקח יותר מדי זמן');
+    if (/Network request failed|Failed to fetch|Load failed/i.test(String(e?.message))) throw new Error('אין חיבור לשירות (אולי חסום בסינון, או שהשירות לא מרשה פנייה מאתר)');
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
+/** Makes a real picture from the first image service that works: NVIDIA, then Cloudflare, then Pollinations. Says which one made it, or why each failed. */
+export async function generateImage(prompt: string, opts: { width?: number; height?: number; seed?: number; fetchImpl?: typeof fetch; timeoutMs?: number; providers?: ImageKeys[] } = {}): Promise<ImageResult> {
+  if (!prompt.trim()) throw new Error('צריך תיאור לתמונה');
+  const f = opts.fetchImpl ?? fetch, ms = opts.timeoutMs ?? 90_000, w = opts.width ?? 1024, h = opts.height ?? 1024;
+  let saved: ImageKeys[] = opts.providers ?? [];
+  if (!opts.providers) { try { saved = await keySource(); } catch { saved = []; } }
+  const keyOf = (id: string) => saved.find((p) => p.id === id && p.key);
+  const errors: string[] = [];
+  const nv = keyOf('nvidia');
+  if (nv) {
+    try {
+      const [W, H] = nvSize(w, h);
+      const j = await postJson(f, 'https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell', nv.key, { prompt: prompt.trim().slice(0, 900), width: W, height: H, steps: 4, seed: opts.seed ?? 0 }, ms);
+      const a = j?.artifacts?.[0];
+      if (a?.finishReason === 'CONTENT_FILTERED') throw new Error('התיאור נחסם במסנן התוכן שלהם');
+      if (!a?.base64) throw new Error('לא חזרה תמונה');
+      return b64Result(a.base64, 'NVIDIA');
+    } catch (e: any) { errors.push(`NVIDIA: ${e?.message ?? e}`); }
+  }
+  const cf = keyOf('cloudflare');
+  const account = cf?.baseUrl?.match(/accounts\/([0-9a-fA-F]{32})/)?.[1];
+  if (cf && account) {
+    try {
+      const j = await postJson(f, `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/@cf/black-forest-labs/flux-1-schnell`, cf.key, { prompt: prompt.trim().slice(0, 2000), steps: 4 }, ms);
+      if (!j?.result?.image) throw new Error('לא חזרה תמונה');
+      return b64Result(j.result.image, 'Cloudflare');
+    } catch (e: any) { errors.push(`Cloudflare: ${e?.message ?? e}`); }
+  } else if (cf) errors.push('Cloudflare: חסר מזהה חשבון בכתובת');
+  try {
+    const r = await pollinationsImage(prompt, { width: w, height: h, seed: opts.seed, fetchImpl: f, timeoutMs: ms });
+    return { ...r, source: 'Pollinations' };
+  } catch (e: any) { errors.push(`Pollinations: ${e?.message ?? e}`); }
+  const hint = nv || cf ? '' : ' כדי ליצור תמונות אמיתיות, מוסיפים מפתח NVIDIA או Cloudflare בהגדרות › כל המפתחות במקום אחד.';
+  throw new Error(`לא הצלחתי ליצור תמונה. ${errors.join(' · ')}.${hint}`);
 }

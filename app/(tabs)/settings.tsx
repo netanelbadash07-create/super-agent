@@ -5,6 +5,7 @@ import { C } from '../../src/ui/theme';
 import { loadSettings, saveSettings, initServices, isWeb } from '../../src/core/services';
 import { ModelManager } from '../../src/ui/ModelManager';
 import { NetworkCheckCard } from '../../src/ui/NetworkCheckCard';
+import { AllKeysCard } from '../../src/ui/AllKeysCard';
 import { TOOLS } from '../../src/agent/tools';
 import type { PhoneMode } from '../../src/agent/device';
 import * as repo from '../../src/db/repo';
@@ -39,6 +40,7 @@ export default function Settings() {
       <H1>הגדרות</H1>
 
       {focus ? <ModelManager focus={focus} /> : null}
+      <AllKeysCard />
       <NetworkCheckCard />
       {focus ? null : <ModelManager />}
 

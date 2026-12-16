@@ -26,12 +26,23 @@ async function systemPrompt(db: Db, goal: string, conversationId: number | null 
   const today = new Date();
   return [
     MAIN_AGENT_SYSTEM,
+    '\nעבוד עד הסוף בעצמך: אל תשאל "להמשיך?" ואל תעצור באמצע. בצע את כל שלבי התוכנית ברצף, ועצור רק כשהכול בוצע, כשמשהו מחכה לאישור שלה, או כשחסר לך מידע שרק היא יודעת.',
     project ? `\nהשיחה הזו שייכת לפרויקט #${project.id} "${project.name}" (מרחב: ${({ personal: 'אישי', work: 'עבודה', business: 'עסק' } as Record<string, string>)[project.space] ?? 'אישי'})${project.goal ? ` (מטרה: ${project.goal})` : ''}. אל תערבב מידע ממרחב אחר. התמקד בו; זיכרון ששייך רק לפרויקט הזה שומרים עם project_id=${project.id}.` : '',
     `\nהיום: ${today.toLocaleDateString('he-IL', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} ${today.toTimeString().slice(0, 5)}.`,
     all.length ? `\nזיכרון רלוונטי:\n${all.map((m) => `- (${m.kind}) ${m.content}`).join('\n')}` : '',
     projects.length ? `\nפרויקטים: ${projects.map((p) => `#${p.id} ${p.name}`).join(', ')}` : '',
     openTasks.length ? `\nמשימות פתוחות: ${openTasks.map((t) => `#${t.id} ${t.title} (${t.status})`).join('; ')}` : '',
   ].join('');
+}
+
+/** The model stopped to ask whether to go on ("להמשיך?"), instead of going on. */
+export function asksToContinue(text: string): boolean {
+  return /להמשיך|אמשיך|שאמשיך|נמשיך|ממשיך|בשלב הבא|לבצע את השלב|האם לבצע|continue|next step|shall i|should i/i.test(text || '');
+}
+
+/** Plan steps that are not finished yet. */
+export function openPlanSteps(plan: string | null | undefined): { i: number; title: string }[] {
+  try { const p = JSON.parse(plan || '[]'); return Array.isArray(p) ? p.map((x: any, i: number) => ({ i, title: String(x?.title ?? ''), status: String(x?.status ?? 'pending') })).filter((x) => x.status === 'pending' || x.status === 'in_progress').map(({ i, title }) => ({ i, title })) : []; } catch { return []; }
 }
 
 function toolResultPayload(r: ToolResult): Record<string, unknown> {
@@ -74,7 +85,8 @@ function mergeRoles(cs: Content[]): Content[] {
 /** Run the loop until the model gives a final answer, needs approval, fails or is cancelled. Safe to call again after a restart. */
 export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOutcome> {
   const db = deps.db;
-  const maxSteps = deps.maxSteps ?? 12;
+  const maxSteps = deps.maxSteps ?? 80;
+  let nudges = 0;
   const ctx: ToolContext = { ...deps, runId };
   const run = await repo.getRun(db, runId);
   if (!run) throw new Error('run not found');
@@ -103,6 +115,15 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
 
     if (!res.functionCalls.length) {
       const pending = (await repo.listApprovals(db, 'pending')).filter((a) => a.run_id === runId);
+      // Never stop half way: while plan steps are still open and nothing waits for her, keep going without asking.
+      const open = openPlanSteps((await repo.getRun(db, runId))?.plan);
+      if (!pending.length && open.length && nudges < 6 && step < maxSteps - 1 && asksToContinue(res.text)) {
+        nudges++;
+        state.push({ role: 'user', parts: [{ text: `[מערכת] נשארו שלבים פתוחים בתוכנית: ${open.map((o) => `${o.i + 1}. ${o.title}`).join('; ')}. המשך לבצע אותם עכשיו עם הכלים, בלי לשאול אם להמשיך. עצור רק כשכל השלבים בוצעו, נכשלו עם סיבה, או מחכים לאישור שלה.` }] });
+        await repo.updateRun(db, runId, { state: JSON.stringify(state) });
+        deps.onUpdate?.(runId);
+        continue;
+      }
       const status = pending.length ? 'waiting_approval' : 'done';
       // Work of several steps always ends with the report, built from what the tools actually returned.
       const text = withRunReport(res.text, run.goal, await repo.listSteps(db, runId), pending.map((a) => a.summary));
@@ -143,9 +164,12 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
     await repo.updateRun(db, runId, { state: JSON.stringify(state) });
     deps.onUpdate?.(runId);
   }
-  const msg = 'הגעתי למספר הצעדים המרבי למשימה הזו. אפשר לבקש ממני להמשיך.';
-  await repo.updateRun(db, runId, { status: 'failed', error: msg, state: JSON.stringify(state) });
-  return { runId, status: 'failed', text: msg };
+  // A very long job: close this round with the real report, so nothing is lost and she sees what is left.
+  const text = withRunReport('עבדתי ברצף על הרבה צעדים בבקשה הזו. כדי לא להיתקע, סגרתי כאן את הסבב עם דוח מלא.', run.goal, await repo.listSteps(db, runId), []);
+  await repo.addStep(db, { run_id: runId, kind: 'answer', tool: null, input: '', output: text, ok: 1, verified: 0, detail: 'step limit' });
+  await repo.updateRun(db, runId, { status: 'done', state: JSON.stringify(state) });
+  deps.onUpdate?.(runId);
+  return { runId, status: 'done', text };
 }
 
 /** The user approved or rejected an action. Approved actions run now; then the agent continues. */

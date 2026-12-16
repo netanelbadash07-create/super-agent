@@ -14,6 +14,7 @@ import { getSecret, setSecret } from './secrets';
 import { emitChange } from './bus';
 import { setTokenStore } from './connections';
 import { tokenStore } from './tokenStore';
+import { setImageKeySource } from './images';
 setTokenStore(tokenStore);
 
 export interface AppSettings {
@@ -76,6 +77,8 @@ export const getDbSync = () => { if (!db) throw new Error('db not ready'); retur
 export const jobs = () => runner!;
 export function kickJobs() { runner?.drain().catch(() => {}); }
 
+setImageKeySource(async () => (await loadSettings()).providers.map((p) => ({ id: p.id, key: p.key, enabled: p.enabled, baseUrl: p.baseUrl })));
+
 export async function loadSettings(): Promise<AppSettings> {
   const d = await initServices();
   const models = (await repo.getSetting(d, 'models', '')).split(',').map((s) => s.trim()).filter(Boolean);
@@ -89,7 +92,9 @@ export async function loadSettings(): Promise<AppSettings> {
   for (const x of stored) {
     if (!providerInfo(x.id)) continue;
     const key = x.id === 'gemini' ? gemKey : sanitizeKey((await getSecret(keyName(x.id))) ?? '');
-    providers.push({ id: x.id, enabled: !!x.enabled, models: x.id === 'gemini' && models.length ? models : (x.models ?? []), baseUrl: x.baseUrl, key, paidBackup: !!x.paidBackup });
+    let extraKeys: string[] = [];
+    try { extraKeys = JSON.parse((await getSecret(keyName(x.id) + '_extra')) ?? '[]').map((k: string) => sanitizeKey(String(k))).filter(Boolean); } catch { extraKeys = []; }
+    providers.push({ id: x.id, enabled: !!x.enabled, models: x.id === 'gemini' && models.length ? models : (x.models ?? []), baseUrl: x.baseUrl, key, paidBackup: !!x.paidBackup, extraKeys });
   }
   const raw_roles = await repo.getSetting(d, 'ai_role_providers', '{}');
   settingsCache = {
@@ -123,11 +128,11 @@ export async function saveSettings(patch: Partial<AppSettings>) {
 }
 
 /** Saves one provider of the model manager. The key goes to secure storage, never to the database. */
-export async function saveProvider(id: string, patch: { key?: string; enabled?: boolean; models?: string[]; baseUrl?: string; paidBackup?: boolean }) {
+export async function saveProvider(id: string, patch: { key?: string; enabled?: boolean; models?: string[]; baseUrl?: string; paidBackup?: boolean; extraKeys?: string[] }) {
   const d = await initServices();
   if (!providerInfo(id)) throw new Error('ספק לא מוכר');
   const s = settingsCache ?? (await loadSettings());
-  const list = s.providers.map(({ key: _k, ...rest }) => rest);
+  const list = s.providers.map(({ key: _k, extraKeys: _e, ...rest }) => rest);
   let cur = list.find((x) => x.id === id);
   if (!cur) { cur = { id, enabled: false, models: [] }; list.push(cur); }
   if (patch.enabled !== undefined) cur.enabled = patch.enabled;
@@ -135,6 +140,7 @@ export async function saveProvider(id: string, patch: { key?: string; enabled?: 
   if (patch.baseUrl !== undefined) cur.baseUrl = patch.baseUrl.trim();
   if (patch.paidBackup !== undefined) cur.paidBackup = patch.paidBackup;
   if (patch.key !== undefined) await setSecret(keyName(id), sanitizeKey(patch.key));
+  if (patch.extraKeys !== undefined) await setSecret(keyName(id) + '_extra', JSON.stringify(patch.extraKeys.map(sanitizeKey).filter(Boolean)));
   await repo.setSetting(d, 'ai_providers', JSON.stringify(list));
   await loadSettings();
   emitChange();
@@ -144,7 +150,7 @@ export async function saveProvider(id: string, patch: { key?: string; enabled?: 
 export async function moveProvider(id: string, dir: -1 | 1) {
   const d = await initServices();
   const s = settingsCache ?? (await loadSettings());
-  const list = s.providers.map(({ key: _k, ...rest }) => rest);
+  const list = s.providers.map(({ key: _k, extraKeys: _e, ...rest }) => rest);
   const i = list.findIndex((x) => x.id === id);
   let j = i + dir;
   while (j >= 0 && j < list.length && !list[j].enabled) j += dir; // skip providers that are off

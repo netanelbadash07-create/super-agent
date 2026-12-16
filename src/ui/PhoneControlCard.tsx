@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, AppState } from 'react-native';
+import { View, AppState, Platform } from 'react-native';
 import { Card, P, Button, Badge } from './kit';
 import { device, initServices } from '../core/services';
 import { ANDROID_LIMITS } from '../core/androidLimits';
@@ -23,7 +23,7 @@ export function PhoneControlCard() {
   return (
     <Card title="שליטה בטלפון" right={<Badge text={!available ? 'לא זמין כאן' : on ? 'פעיל' : 'כבוי'} tone={!available ? 'neutral' : on ? 'good' : 'warn'} />}>
       <P dim>כשזה פעיל, הסוכן יכול לקרוא את המסך, לפתוח אפליקציות, ללחוץ, להקליד ולגלול באפליקציות אחרות. כל לחיצה והקלדה מחכה קודם לאישור שלך.</P>
-      {!available ? <P dim>זמין רק באפליקציית Android, מגרסה 1.6.0 ומעלה.</P> : on
+      {!available ? <P dim>{Platform.OS === 'web' ? 'באתר אין שליטה בטלפון: דפדפן לא מרשה לאתר לגעת באפליקציות אחרות. זה עובד רק באפליקציה שמותקנת בטלפון.' : 'רכיב השליטה לא נמצא באפליקציה המותקנת. צריך להתקין את הגרסה האחרונה מהקישור, מעל הקיימת.'}</P> : on
         ? <P>פעיל. אפשר לבקש בצ׳אט למשל: "תפתח את WhatsApp ותכתוב לדנה שאני מאחרת".</P>
         : <View style={{ gap: 6 }}>
           <P>כדי להפעיל: לוחצים על הכפתור, בוחרים "SUPER AGENT: שליטה בטלפון" ומפעילים. Android יציג אזהרה, כי ההרשאה מאפשרת לראות את המסך.</P>

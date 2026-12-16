@@ -15,7 +15,12 @@ import { SvgView } from './SvgView';
 import { VideoPlayer } from './VideoPlayer';
 import { parseStoryboard, videoPlayerHtml, addScenePictures, planVideo, totalSeconds } from '../core/video';
 import { generateImage } from '../core/images';
-import { engine as aiEngine } from '../core/services';
+import { engine as aiEngine, loadSettings } from '../core/services';
+
+/** True when a fast picture service has a key (NVIDIA or Cloudflare), so pictures can come one after another. */
+async function fastImages(): Promise<boolean> {
+  try { return (await loadSettings()).providers.some((p) => (p.id === 'nvidia' || p.id === 'cloudflare') && !!p.key); } catch { return false; }
+}
 
 /** A chart from the file center, drawn from its numbers. */
 function DocChart({ id }: { id: number }) {
@@ -63,10 +68,11 @@ function DocVideo({ id }: { id: number }) {
     setBusy(true); stop.current = false;
     try {
       const db = await initServices();
+      const fast = await fastImages();
       const r = await addScenePictures(sb, async (prompt) => {
         const img = await generateImage(prompt, { width: 720, height: 1280 });
         return (await repo.createDocument(db, `${sb.title}: ${prompt.slice(0, 40)}`, 'image', img.dataUrl)).id;
-      }, { onProgress: (n, t) => setState(`מוסיף תמונות: ${n} מתוך ${t}. שירות התמונות החינמי נותן תמונה בערך כל 45 שניות.`), isCancelled: () => stop.current });
+      }, { waitMs: fast ? 1500 : 46_000, onProgress: (n, t) => setState(`מוסיף תמונות: ${n} מתוך ${t}.${fast ? '' : ' בלי מפתח NVIDIA או Cloudflare, השירות החינמי נותן תמונה בערך כל 45 שניות.'}`), isCancelled: () => stop.current });
       await repo.updateDocument(db, id, JSON.stringify(r.storyboard));
       setState(r.added ? `נוספו ${r.added} תמונות.${r.failed.length ? ` ${r.failed[0]}` : ''}` : `לא נוספו תמונות. ${r.failed[0] ?? ''}`);
       emitChange();
@@ -96,9 +102,19 @@ function NewVideo({ folder }: { folder: number | null }) {
     try {
       const { storyboard, note: n } = await planVideo(aiEngine(), text.trim(), secs);
       const db = await initServices();
-      await repo.createDocument(db, storyboard.title, 'video', JSON.stringify(storyboard), folder);
+      const doc = await repo.createDocument(db, storyboard.title, 'video', JSON.stringify(storyboard), folder);
       await repo.logActivity(db, 'docs', `נוצר סרטון: ${storyboard.title}`);
       setNote(`הסרטון "${storyboard.title}" נוסף למטה. ${n}.`); setText(''); emitChange();
+      if (await fastImages()) {
+        setNote(`הסרטון "${storyboard.title}" נוסף למטה. עכשיו יוצר תמונה אמיתית לכל סצנה…`);
+        const r = await addScenePictures(storyboard, async (prompt) => {
+          const img = await generateImage(prompt, { width: 720, height: 1280 });
+          return (await repo.createDocument(db, `${storyboard.title}: ${prompt.slice(0, 40)}`, 'image', img.dataUrl, folder)).id;
+        }, { waitMs: 1500, onProgress: (k, t) => setNote(`יוצר תמונות לסצנות: ${k} מתוך ${t}…`) });
+        await repo.updateDocument(db, doc.id, JSON.stringify(r.storyboard));
+        setNote(`הסרטון "${storyboard.title}" מוכן עם ${r.added} תמונות אמיתיות.${r.failed.length ? ` ${r.failed[0]}` : ''}`);
+        emitChange();
+      }
     } catch (e: any) { setNote(`יצירת הסרטון נכשלה: ${e?.message ?? e}`); } finally { setBusy(false); }
   };
   return <Card title="סרטון קצר מתיאור">
