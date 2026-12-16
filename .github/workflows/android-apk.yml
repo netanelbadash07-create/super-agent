@@ -86,7 +86,7 @@ jobs:
           for k in [b"expo/modules/phonecontrol/PhoneControlService", b"expo/modules/phonecontrol/PhoneNotificationService", b"openUsageAccessSettings", b"recentNotifications", b"readScreen", b"pinShortcut", b"expo/modules/backgroundtask"]:
               if k not in dex: sys.exit("missing class: " + k.decode())
           PY
-          LIST=$(grep -rl "phonecontrol.PhoneControlModule" --include=ExpoModulesPackageList.java android node_modules/expo 2>/dev/null | head -1)
+          LIST=$(grep -rl "phonecontrol.PhoneControlModule" --include="ExpoModulesPackageList.*" android node_modules/expo 2>/dev/null | head -1)
           [ -n "$LIST" ] || { echo "::error::phone control is missing from the app's module list"; exit 1; }
           echo "module list: $LIST"
           python3 - <<'PY'
