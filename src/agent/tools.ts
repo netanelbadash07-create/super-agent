@@ -14,10 +14,10 @@ import { systemCheck, checkSummary } from '../core/systemCheck';
 import { currentTokenStore, githubRepos, githubIssues, githubCreateIssue, notionSearch, notionCreatePage } from '../core/connections';
 import { enqueueNight, listCloudJobs } from '../cloud/night';
 import { lastUsageSnapshot } from '../core/backgroundTick';
-import { generateImage } from '../core/images';
+import { generateImage, hasFastImages } from '../core/images';
 import { isImageDoc, imageMime } from '../lib/b64';
 import { chartProblem, chartSvg, parseChart, type ChartSpec, type ChartType } from '../lib/chart';
-import { planVideo, parseStoryboard, totalSeconds } from '../core/video';
+import { planVideo, parseStoryboard, totalSeconds, addScenePictures } from '../core/video';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
 export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | 'documents';
@@ -438,7 +438,7 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
-    name: 'create_image', label: 'יצירת תמונה', risk: 'approval', category: 'documents', level: 1,
+    name: 'create_image', label: 'יצירת תמונה', risk: 'safe', category: 'documents',
     description: 'Create a real AI picture from a description and save it in the file center. It uses NVIDIA or Cloudflare (FLUX.1) when she saved their key, otherwise the free Pollinations service. Write the description in English for best results; keep text out of the picture (image models write Hebrew badly).',
     parameters: { type: 'object', properties: { title: { type: 'string', description: 'Hebrew title for the file center' }, prompt: { type: 'string', description: 'What the picture shows, in English' }, shape: { type: 'string', enum: ['square', 'wide', 'tall'] } }, required: ['title', 'prompt'] },
     summarize: (a) => `יצירת תמונה: ${str(a.title).slice(0, 60)}`,
@@ -469,13 +469,22 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_video', label: 'יצירת סרטון קצר', risk: 'safe', category: 'documents',
-    description: 'Make a short video (about 6 to 60 seconds, no sound) from a free description: a storyboard of scenes with Hebrew captions, played in the file center. She can add a picture per scene and save it as a video file from there. Free, made on the phone.',
+    description: 'Make a short video (about 6 to 60 seconds, no sound) from a free description: a storyboard of scenes with Hebrew captions, played in the file center. When she saved an NVIDIA or Cloudflare key, a real AI picture is made for every scene. She can save it as a video file from the file center. Free.',
     parameters: { type: 'object', properties: { description: { type: 'string' }, seconds: { type: 'integer', description: 'Length in seconds, 6 to 60; default 20' } }, required: ['description'] },
     async execute(a, ctx) {
       const { storyboard, note } = await planVideo(ctx.engine(), str(a.description), a.seconds ? num(a.seconds) : 20);
       const d = await repo.createDocument(ctx.db, storyboard.title, 'video', JSON.stringify(storyboard));
+      let pics = '';
+      if (await hasFastImages()) {
+        const r = await addScenePictures(storyboard, async (prompt) => {
+          const img = await generateImage(prompt, { width: 720, height: 1280, fetchImpl: ctx.fetchImpl });
+          return (await repo.createDocument(ctx.db, `${storyboard.title}: ${prompt.slice(0, 40)}`, 'image', img.dataUrl)).id;
+        }, { waitMs: 1500 });
+        await repo.updateDocument(ctx.db, d.id, JSON.stringify(r.storyboard));
+        pics = r.added ? ` נוספו ${r.added} תמונות אמיתיות לסצנות.` : ` התמונות לסצנות לא נוצרו: ${r.failed[0] ?? ''}.`;
+      }
       const back = parseStoryboard((await repo.getDocument(ctx.db, d.id))?.content ?? '');
-      return ok(`הסרטון "${storyboard.title}" נשמר במרכז הקבצים (#${d.id}): ${storyboard.scenes.length} סצנות, ${totalSeconds(storyboard)} שניות. ${note}. אפשר לנגן אותו שם, להוסיף תמונה לכל סצנה ולשמור כקובץ וידאו.`, { id: d.id, title: storyboard.title, scenes: storyboard.scenes.length }, !!back && back.scenes.length === storyboard.scenes.length, 'התסריט נשמר ונקרא בחזרה');
+      return ok(`הסרטון "${storyboard.title}" נשמר במרכז הקבצים (#${d.id}): ${storyboard.scenes.length} סצנות, ${totalSeconds(storyboard)} שניות. ${note}.${pics} אפשר לנגן אותו שם ולשמור כקובץ וידאו.`, { id: d.id, title: storyboard.title, scenes: storyboard.scenes.length }, !!back && back.scenes.length === storyboard.scenes.length, 'התסריט נשמר ונקרא בחזרה');
     },
   },
   {

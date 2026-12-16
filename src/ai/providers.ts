@@ -8,7 +8,7 @@ export type ProviderKind = 'gemini' | 'openai' | 'anthropic';
 export type Cost = 'free' | 'free_limited' | 'paid' | 'local';
 export interface ProviderInfo {
   id: string; name: string; kind: ProviderKind; baseUrl: string; cost: Cost; costNote: string;
-  needsKey: boolean; keyUrl?: string; keyHint?: string; keyPattern?: RegExp; defaultModel: string; jsonMode?: boolean;
+  needsKey: boolean; keyUrl?: string; keyHint?: string; keyPattern?: RegExp; defaultModel: string; /** Models tried after the default one when it fails, while she has chosen none herself. */ fallbackModels?: string[]; jsonMode?: boolean;
   /** Works with no key and no account: turned on by itself as a last backup. */
   keyless?: boolean;
   /** The service refuses calls from a web page (no CORS), so on the website it is left out; the phone app uses it as usual. */
@@ -25,11 +25,10 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: 'openrouter', name: 'OpenRouter', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', cost: 'free_limited', costNote: 'חינמי רק במודלים שהשם שלהם נגמר ב־:free', needsKey: true, keyUrl: 'https://openrouter.ai/keys', keyHint: 'sk-or-…', keyPattern: /^sk-or-[0-9A-Za-z-]{20,}$/, defaultModel: 'meta-llama/llama-3.3-70b-instruct:free' },
   { id: 'mistral', name: 'Mistral', kind: 'openai', baseUrl: 'https://api.mistral.ai/v1', cost: 'free_limited', costNote: 'מסלול ניסיון חינמי עם מגבלת בקשות', needsKey: true, keyUrl: 'https://console.mistral.ai/api-keys', keyHint: 'מפתח מ־Mistral', defaultModel: 'mistral-small-latest', jsonMode: true },
   { id: 'cerebras', name: 'Cerebras', kind: 'openai', baseUrl: 'https://api.cerebras.ai/v1', cost: 'free_limited', costNote: 'מסלול חינמי מהיר עם מגבלת בקשות ליום', needsKey: true, keyUrl: 'https://cloud.cerebras.ai/', keyHint: 'csk-…', keyPattern: /^csk-[0-9A-Za-z]{20,}$/, defaultModel: 'llama-3.3-70b' },
-  { id: 'github', name: 'GitHub Models', kind: 'openai', baseUrl: 'https://models.github.ai/inference', cost: 'free_limited', costNote: 'חינמי עם מגבלת בקשות. המפתח הוא Personal access token עם הרשאת models', needsKey: true, keyUrl: 'https://github.com/settings/personal-access-tokens', keyHint: 'github_pat_… או ghp_…', keyPattern: /^(github_pat_|ghp_)[0-9A-Za-z_]{20,}$/, defaultModel: 'openai/gpt-4o-mini' },
   { id: 'sambanova', name: 'SambaNova', kind: 'openai', baseUrl: 'https://api.sambanova.ai/v1', cost: 'free_limited', costNote: 'מסלול חינמי עם מגבלת בקשות', needsKey: true, keyUrl: 'https://cloud.sambanova.ai/apis', keyHint: 'מפתח מ־SambaNova', defaultModel: 'Meta-Llama-3.3-70B-Instruct' },
   { id: 'nvidia', name: 'NVIDIA NIM', kind: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', cost: 'free_limited', costNote: 'קרדיטים חינמיים לניסיון; כשנגמרים מקבלים שגיאה ולא חיוב', needsKey: true, keyUrl: 'https://build.nvidia.com/', keyHint: 'nvapi-…', keyPattern: /^nvapi-[0-9A-Za-z_-]{20,}$/, defaultModel: 'meta/llama-3.3-70b-instruct' },
   { id: 'huggingface', name: 'Hugging Face', kind: 'openai', baseUrl: 'https://router.huggingface.co/v1', cost: 'free_limited', costNote: 'קרדיט חינמי קטן בכל חודש; כשנגמר מקבלים שגיאה ולא חיוב, כל עוד לא הוספת אמצעי תשלום', needsKey: true, keyUrl: 'https://huggingface.co/settings/tokens', keyHint: 'hf_…', keyPattern: /^hf_[0-9A-Za-z]{20,}$/, defaultModel: 'meta-llama/Llama-3.1-8B-Instruct' },
-  { id: 'cloudflare', name: 'Cloudflare Workers AI', kind: 'openai', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1', cost: 'free_limited', costNote: 'מכסה חינמית יומית. בכתובת צריך להחליף את ACCOUNT_ID במזהה החשבון שלך', needsKey: true, keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', keyHint: 'API token מ־Cloudflare', defaultModel: '@cf/meta/llama-3.1-8b-instruct', noBrowser: true },
+  { id: 'cloudflare', name: 'Cloudflare Workers AI', kind: 'openai', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1', cost: 'free_limited', costNote: 'מכסה חינמית יומית. בכתובת צריך להחליף את ACCOUNT_ID במזהה החשבון שלך', needsKey: true, keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', keyHint: 'API token מ־Cloudflare', defaultModel: '@cf/openai/gpt-oss-120b', fallbackModels: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct'], noBrowser: true },
   { id: 'kilo', name: 'Kilo Gateway (בלי מפתח)', kind: 'openai', baseUrl: 'https://ai-gateway.kilo.ai/api/v1', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון, רק במודלים החינמיים, עד 200 בקשות בשעה. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'kilo-auto/free' },
   { id: 'pollinations', name: 'Pollinations (בלי מפתח)', kind: 'openai', baseUrl: 'https://text.pollinations.ai/openai', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון: בקשה אחת בכל 45 שניות ועד 100 ביום, ובקשות קצרות בלבד. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'openai-fast', maxPromptChars: 15000, minIntervalMs: 45000 },
   { id: 'ollama', name: 'Ollama (מחשב בבית)', kind: 'openai', baseUrl: 'http://192.168.1.10:11434/v1', cost: 'local', costNote: 'חינמי, רץ על מחשב שלך באותה רשת Wi-Fi', needsKey: false, defaultModel: 'llama3.2' },
@@ -277,7 +276,7 @@ export function makeEngine(c: ProviderConfig, o: EngineOpts = {}): AiEngine {
   const p = providerInfo(c.id);
   if (!p) throw new AiError('unknown', `unknown provider ${c.id}`, 0, 0, c.id);
   const key = sanitizeKey(c.key);
-  const models = c.models.filter(Boolean).length ? c.models.filter(Boolean) : [p.defaultModel];
+  const models = c.models.filter(Boolean).length ? c.models.filter(Boolean) : [p.defaultModel, ...(p.fallbackModels ?? [])];
   const outer = o.onCall;
   o = { ...o, onCall: outer ? (m) => outer({ ...m, provider: c.id }) : undefined };
   if (p.kind === 'gemini') return new GeminiEngine({ apiKey: key, models, timeoutMs: o.timeoutMs, fetchImpl: o.fetchImpl, signal: o.signal, onCall: o.onCall });
