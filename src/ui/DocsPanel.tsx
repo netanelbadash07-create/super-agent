@@ -15,11 +15,12 @@ import { SvgView } from './SvgView';
 import { VideoPlayer } from './VideoPlayer';
 import { parseStoryboard, videoPlayerHtml, addScenePictures, planVideo, totalSeconds } from '../core/video';
 import { generateImage } from '../core/images';
+import { isBrowserApp } from '../ai/providers';
 import { engine as aiEngine, loadSettings } from '../core/services';
 
 /** True when a fast picture service has a key (NVIDIA or Cloudflare), so pictures can come one after another. */
 async function fastImages(): Promise<boolean> {
-  try { return (await loadSettings()).providers.some((p) => (p.id === 'nvidia' || p.id === 'cloudflare') && !!p.key); } catch { return false; }
+  try { return (await loadSettings()).providers.some((p) => (p.id === 'nvidia' || (p.id === 'cloudflare' && !isBrowserApp())) && !!p.key); } catch { return false; }
 }
 
 /** A chart from the file center, drawn from its numbers. */

@@ -22,7 +22,15 @@ export function guessProvider(key: string): { provider: string | null; candidate
       return { provider: id, candidates: [id] };
     }
   }
-  const keyed = PROVIDERS.filter((p) => p.needsKey && !p.keyPattern).map((p) => p.id);
+  // Forms that point to one service, though she can still pick another.
+  const others = PROVIDERS.filter((p) => p.needsKey && !p.keyPattern).map((p) => p.id);
+  const lean = (id: string) => ({ provider: id, candidates: [id, ...others.filter((x) => x !== id)] });
+  if (/^[A-Za-z0-9_-]{40}$/.test(key)) return lean('cloudflare');
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)) return lean('sambanova');
+  if (/^[A-Za-z0-9]{32}$/.test(key) && /[A-Z]/.test(key)) return lean('mistral');
+  if (/^[0-9a-f]{64}$/.test(key)) return lean('together');
+  // A key with no telling prefix: Cloudflare's 40-character token is the most likely, so it comes first.
+  const keyed = PROVIDERS.filter((p) => p.needsKey && !p.keyPattern).map((p) => p.id).sort((a, b) => (a === 'cloudflare' ? -1 : b === 'cloudflare' ? 1 : 0));
   return { provider: null, candidates: keyed };
 }
 
@@ -40,7 +48,8 @@ export function findKeys(text: string): { keys: FoundKey[]; cloudflareAccount: s
     for (const tok of body.split(/[\s,;]+/)) {
       const key = sanitizeKey(tok.replace(/^["'`]+|["'`]+$/g, ''));
       if (key.length < 20 || seen.has(key) || /^https?:/i.test(key)) continue;
-      if (/^[0-9a-f]{32}$/i.test(key) && (label === 'cloudflare' || /cloudflare|account|חשבון/i.test(line))) { cloudflareAccount = key.toLowerCase(); continue; }
+      // A Cloudflare account ID is 32 hex characters; no AI key has that form.
+      if (/^[0-9a-f]{32}$/.test(key) || (/^[0-9a-f]{32}$/i.test(key) && (label === 'cloudflare' || /cloudflare|account|חשבון/i.test(line)))) { cloudflareAccount = key.toLowerCase(); continue; }
       seen.add(key);
       if (label) { keys.push({ key, provider: label, candidates: [label] }); continue; }
       const g = guessProvider(key);

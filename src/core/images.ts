@@ -1,6 +1,7 @@
 // Section 31: creating pictures for free. Pollinations is a free image service that needs no account or key.
 // The picture is saved in the file center like any other file.
 import { bytesToBase64, MAX_IMAGE_BYTES } from '../lib/b64';
+import { isBrowserApp } from '../ai/providers';
 
 export const IMAGE_HOST = 'image.pollinations.ai';
 export function imageUrl(prompt: string, width = 1024, height = 1024, seed?: number): string {
@@ -71,7 +72,7 @@ async function postJson(f: typeof fetch, url: string, key: string, body: unknown
 }
 
 /** Makes a real picture from the first image service that works: NVIDIA, then Cloudflare, then Pollinations. Says which one made it, or why each failed. */
-export async function generateImage(prompt: string, opts: { width?: number; height?: number; seed?: number; fetchImpl?: typeof fetch; timeoutMs?: number; providers?: ImageKeys[] } = {}): Promise<ImageResult> {
+export async function generateImage(prompt: string, opts: { width?: number; height?: number; seed?: number; fetchImpl?: typeof fetch; timeoutMs?: number; providers?: ImageKeys[]; browser?: boolean } = {}): Promise<ImageResult> {
   if (!prompt.trim()) throw new Error('צריך תיאור לתמונה');
   const f = opts.fetchImpl ?? fetch, ms = opts.timeoutMs ?? 90_000, w = opts.width ?? 1024, h = opts.height ?? 1024;
   let saved: ImageKeys[] = opts.providers ?? [];
@@ -89,7 +90,8 @@ export async function generateImage(prompt: string, opts: { width?: number; heig
       return b64Result(a.base64, 'NVIDIA');
     } catch (e: any) { errors.push(`NVIDIA: ${e?.message ?? e}`); }
   }
-  const cf = keyOf('cloudflare');
+  const browser = opts.browser ?? isBrowserApp();
+  const cf = browser ? undefined : keyOf('cloudflare');
   const account = cf?.baseUrl?.match(/accounts\/([0-9a-fA-F]{32})/)?.[1];
   if (cf && account) {
     try {
@@ -98,10 +100,11 @@ export async function generateImage(prompt: string, opts: { width?: number; heig
       return b64Result(j.result.image, 'Cloudflare');
     } catch (e: any) { errors.push(`Cloudflare: ${e?.message ?? e}`); }
   } else if (cf) errors.push('Cloudflare: חסר מזהה חשבון בכתובת');
+  if (browser && keyOf('cloudflare')) errors.push('Cloudflare: לא מרשה פנייה מאתר, עובד רק באפליקציה');
   try {
     const r = await pollinationsImage(prompt, { width: w, height: h, seed: opts.seed, fetchImpl: f, timeoutMs: ms });
     return { ...r, source: 'Pollinations' };
   } catch (e: any) { errors.push(`Pollinations: ${e?.message ?? e}`); }
-  const hint = nv || cf ? '' : ' כדי ליצור תמונות אמיתיות, מוסיפים מפתח NVIDIA או Cloudflare בהגדרות › כל המפתחות במקום אחד.';
+  const hint = nv || cf ? '' : browser ? ' כדי ליצור תמונות אמיתיות באתר, מוסיפים מפתח NVIDIA. מפתח Cloudflare עובד רק באפליקציה לאנדרואיד.' : ' כדי ליצור תמונות אמיתיות, מוסיפים מפתח NVIDIA או Cloudflare בהגדרות › כל המפתחות במקום אחד.';
   throw new Error(`לא הצלחתי ליצור תמונה. ${errors.join(' · ')}.${hint}`);
 }

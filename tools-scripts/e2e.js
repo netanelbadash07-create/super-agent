@@ -359,14 +359,13 @@ async function waitText(page, t, ms = 20000) {
     await waitText(page, 'נוצר גיבוי עם');
     await page.screenshot({ path: `${shots}/12-backup.png` });
   });
-  await step('כל המפתחות במקום אחד: זיהוי לבד', async () => {
+  await step('כל המפתחות במקום אחד: Cloudflare עם מזהה חשבון', async () => {
     await page.goto(URL0.replace(/\/$/, '') + '/settings', { waitUntil: 'networkidle0' }); await sleep(2500);
     await waitText(page, 'כל המפתחות במקום אחד');
-    await page.type('textarea[aria-label="המפתחות להדבקה"]', 'AIza' + 'a'.repeat(35) + '\n' + 'AIza' + 'b'.repeat(35) + '\nnvapi-' + 'd'.repeat(40));
-    await clickText(page, 'זיהוי המפתחות');
-    await waitText(page, 'שמירה ובדיקה של כל המפתחות');
-    const t = await textOf(page);
-    if ((t.match(/Google Gemini/g) || []).length < 2 || !t.includes('NVIDIA')) throw new Error('המפתחות לא זוהו');
+    await page.type('textarea[aria-label="המפתחות להדבקה"]', 'Ab_' + 'c'.repeat(37) + '\n' + '0123456789abcdef'.repeat(2));
+    await clickText(page, 'שמירה ובדיקה');
+    await waitText(page, 'לא מרשה לאף אתר לפנות אליו');
+    await waitText(page, 'מזהה החשבון של Cloudflare (Account ID)');
     await page.screenshot({ path: `${shots}/14-all-keys.png` });
   });
   await step('קישור ישיר להכנסת מפתח (superagent://settings/models?provider=groq)', async () => {

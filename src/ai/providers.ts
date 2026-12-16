@@ -11,6 +11,8 @@ export interface ProviderInfo {
   needsKey: boolean; keyUrl?: string; keyHint?: string; keyPattern?: RegExp; defaultModel: string; jsonMode?: boolean;
   /** Works with no key and no account: turned on by itself as a last backup. */
   keyless?: boolean;
+  /** The service refuses calls from a web page (no CORS), so on the website it is left out; the phone app uses it as usual. */
+  noBrowser?: boolean;
   /** Wait this long between calls instead of failing on the provider's rate limit. */
   minIntervalMs?: number;
   /** The longest request the service takes; longer ones are cut to the newest messages, without tools. */
@@ -27,7 +29,7 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: 'sambanova', name: 'SambaNova', kind: 'openai', baseUrl: 'https://api.sambanova.ai/v1', cost: 'free_limited', costNote: 'מסלול חינמי עם מגבלת בקשות', needsKey: true, keyUrl: 'https://cloud.sambanova.ai/apis', keyHint: 'מפתח מ־SambaNova', defaultModel: 'Meta-Llama-3.3-70B-Instruct' },
   { id: 'nvidia', name: 'NVIDIA NIM', kind: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', cost: 'free_limited', costNote: 'קרדיטים חינמיים לניסיון; כשנגמרים מקבלים שגיאה ולא חיוב', needsKey: true, keyUrl: 'https://build.nvidia.com/', keyHint: 'nvapi-…', keyPattern: /^nvapi-[0-9A-Za-z_-]{20,}$/, defaultModel: 'meta/llama-3.3-70b-instruct' },
   { id: 'huggingface', name: 'Hugging Face', kind: 'openai', baseUrl: 'https://router.huggingface.co/v1', cost: 'free_limited', costNote: 'קרדיט חינמי קטן בכל חודש; כשנגמר מקבלים שגיאה ולא חיוב, כל עוד לא הוספת אמצעי תשלום', needsKey: true, keyUrl: 'https://huggingface.co/settings/tokens', keyHint: 'hf_…', keyPattern: /^hf_[0-9A-Za-z]{20,}$/, defaultModel: 'meta-llama/Llama-3.1-8B-Instruct' },
-  { id: 'cloudflare', name: 'Cloudflare Workers AI', kind: 'openai', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1', cost: 'free_limited', costNote: 'מכסה חינמית יומית. בכתובת צריך להחליף את ACCOUNT_ID במזהה החשבון שלך', needsKey: true, keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', keyHint: 'API token מ־Cloudflare', defaultModel: '@cf/meta/llama-3.1-8b-instruct' },
+  { id: 'cloudflare', name: 'Cloudflare Workers AI', kind: 'openai', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1', cost: 'free_limited', costNote: 'מכסה חינמית יומית. בכתובת צריך להחליף את ACCOUNT_ID במזהה החשבון שלך', needsKey: true, keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', keyHint: 'API token מ־Cloudflare', defaultModel: '@cf/meta/llama-3.1-8b-instruct', noBrowser: true },
   { id: 'kilo', name: 'Kilo Gateway (בלי מפתח)', kind: 'openai', baseUrl: 'https://ai-gateway.kilo.ai/api/v1', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון, רק במודלים החינמיים, עד 200 בקשות בשעה. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'kilo-auto/free' },
   { id: 'pollinations', name: 'Pollinations (בלי מפתח)', kind: 'openai', baseUrl: 'https://text.pollinations.ai/openai', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון: בקשה אחת בכל 45 שניות ועד 100 ביום, ובקשות קצרות בלבד. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'openai-fast', maxPromptChars: 15000, minIntervalMs: 45000 },
   { id: 'ollama', name: 'Ollama (מחשב בבית)', kind: 'openai', baseUrl: 'http://192.168.1.10:11434/v1', cost: 'local', costNote: 'חינמי, רץ על מחשב שלך באותה רשת Wi-Fi', needsKey: false, defaultModel: 'llama3.2' },
@@ -285,8 +287,13 @@ const FALLBACK_KINDS: AiErrorKind[] = ['quota', 'overloaded', 'timeout', 'networ
 
 /** The failover chain: primary first, then every provider she turned on, in the order she set.
  *  A paid provider is a backup only if she turned on "paid backup" for it herself; otherwise never. */
+let browserApp = false;
+/** Set once by the app: true when it runs as a website, where services that refuse web pages are skipped. */
+export function setBrowserApp(on: boolean) { browserApp = on; }
+export function isBrowserApp() { return browserApp; }
+
 export function orderProviders(list: ProviderConfig[], primaryId: string): ProviderConfig[] {
-  const usable = list.filter((c) => c.enabled && (!providerInfo(c.id)?.needsKey || !!c.key));
+  const usable = list.filter((c) => c.enabled && (!providerInfo(c.id)?.needsKey || !!c.key) && !(browserApp && providerInfo(c.id)?.noBrowser));
   const primary = usable.find((c) => c.id === primaryId) ?? usable[0];
   if (!primary) return [];
   const backups = usable.filter((c) => c !== primary && (providerInfo(c.id)?.cost !== 'paid' || c.paidBackup === true));

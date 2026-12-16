@@ -13,7 +13,9 @@ test('pasted keys are recognised by their form, two of one service included', ()
   const r = findKeys(`${G1}\n${G2}, ${GROQ}\nnvidia: ${NV}\n${OR} ${ANT}\n${G1}\nhttps://example.com/very/long/address/here`);
   expect(r.keys.map((k) => k.provider)).toEqual(['gemini', 'gemini', 'groq', 'nvidia', 'openrouter', 'anthropic']);
   expect(guessProvider('sk-' + '0'.repeat(32)).candidates).toEqual(['deepseek', 'openai']);
-  expect(guessProvider('x'.repeat(32)).provider).toBeNull();
+  expect(guessProvider('x'.repeat(33)).provider).toBeNull();
+  expect(guessProvider('Ab_' + 'c'.repeat(37)).provider).toBe('cloudflare');
+  expect(findKeys('Ab_' + 'c'.repeat(37) + '\n' + '0123456789abcdef'.repeat(2)).cloudflareAccount).toBe('0123456789abcdef'.repeat(2));
   expect(maskKey(G1)).toBe('AIzaaa…aaaa');
 });
 
@@ -84,4 +86,15 @@ test('the agent goes on by itself when it stops to ask "continue?" with plan ste
   expect(out.status).toBe('done');
   expect((await repo.listTasks(db)).map((t) => t.title).sort()).toEqual(['ראשונה', 'שנייה']);
   expect(out.text.startsWith('שתי המשימות נפתחו.')).toBe(true);
+});
+
+test('on the website, Cloudflare is left out of the chain and of pictures, and says why', async () => {
+  const { setBrowserApp } = require('../src/ai/providers');
+  setBrowserApp(true);
+  try {
+    const chain = orderProviders([{ id: 'cloudflare', enabled: true, models: [], key: 'k'.repeat(40) }, { id: 'groq', enabled: true, models: [], key: GROQ }], 'cloudflare');
+    expect(chain.map((c) => c.id)).toEqual(['groq']);
+    const f = (async () => res('<html>x</html>', 200, 'text/html')) as any;
+    await expect(generateImage('cat', { fetchImpl: f, providers: [{ id: 'cloudflare', key: 'k'.repeat(40), baseUrl: 'https://api.cloudflare.com/client/v4/accounts/' + '0'.repeat(32) + '/ai/v1' }] })).rejects.toThrow(/עובד רק באפליקציה/);
+  } finally { setBrowserApp(false); }
 });
