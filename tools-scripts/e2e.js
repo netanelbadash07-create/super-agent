@@ -1,6 +1,6 @@
 // End-to-end UI test of the web build with a scripted fake Gemini (no real key available here).
 const puppeteer = require('/home/user/browser/node_modules/puppeteer-core');
-const URL0 = process.argv[2] || 'http://localhost:8765/';
+const URL0 = process.argv[2] || 'http://localhost:8765/super-agent/';
 const shots = '/tmp/e2e';
 require('fs').mkdirSync(shots, { recursive: true });
 

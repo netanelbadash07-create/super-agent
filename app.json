@@ -69,7 +69,8 @@
       "./plugins/withLocalNetworkAi"
     ],
     "experiments": {
-      "typedRoutes": false
+      "typedRoutes": false,
+      "baseUrl": "/super-agent"
     },
     "web": {
       "favicon": "./assets/favicon.png",

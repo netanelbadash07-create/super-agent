@@ -3,10 +3,10 @@ const puppeteer = require('/home/user/browser/node_modules/puppeteer-core');
 (async () => {
   const b = await puppeteer.launch({ executablePath: '/tmp/chromium', args: ['--no-sandbox', '--disable-gpu', '--single-process', '--no-zygote', '--disable-dev-shm-usage'], defaultViewport: { width: 412, height: 860 } });
   const p = await b.newPage();
-  await p.goto('http://localhost:8765/', { waitUntil: 'networkidle0' }); await new Promise((r) => setTimeout(r, 3000));
+  await p.goto('http://localhost:8765/super-agent/', { waitUntil: 'networkidle0' }); await new Promise((r) => setTimeout(r, 3000));
   const tabs = ['/', '/chat', '/studio', '/control', '/settings'];
   for (const t of tabs) {
-    await p.goto('http://localhost:8765' + t, { waitUntil: 'networkidle0' }); await new Promise((r) => setTimeout(r, 2500));
+    await p.goto('http://localhost:8765/super-agent' + t, { waitUntil: 'networkidle0' }); await new Promise((r) => setTimeout(r, 2500));
     const title = await p.evaluate(() => document.body.innerText.slice(0, 60).replace(/\s+/g, ' '));
     console.log('PAGE', t, title);
     await p.evaluate(async () => { for (let y = 0; y < 20000; y += 800) { window.scrollTo(0, y); document.querySelectorAll('*').forEach((e) => { if (e.scrollHeight > e.clientHeight + 50) e.scrollTop = y; }); await new Promise((r) => setTimeout(r, 50)); } });
