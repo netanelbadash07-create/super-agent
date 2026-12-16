@@ -1,7 +1,7 @@
 // Section 31: creating pictures for free. Pollinations is a free image service that needs no account or key.
 // The picture is saved in the file center like any other file.
 import { bytesToBase64, MAX_IMAGE_BYTES } from '../lib/b64';
-import { isBrowserApp } from '../ai/providers';
+import { isBrowserApp, cloudflareRelayOn, cloudflareRelayUrl } from '../ai/providers';
 
 export const IMAGE_HOST = 'image.pollinations.ai';
 export function imageUrl(prompt: string, width = 1024, height = 1024, seed?: number): string {
@@ -55,10 +55,10 @@ const b64Result = (b64: string, source: string, mime = 'image/jpeg'): ImageResul
   if (bytes > MAX_IMAGE_BYTES) throw new Error('התמונה גדולה מדי');
   return { dataUrl: `data:${mime};base64,${b64}`, bytes, mime, source };
 };
-async function postJson(f: typeof fetch, url: string, key: string, body: unknown, ms: number): Promise<any> {
+async function postJson(f: typeof fetch, url: string, key: string, body: unknown, ms: number, relay = false): Promise<any> {
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
   try {
-    const res = await f(url, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
+    const res = await f(url, { method: 'POST', headers: { ...(relay ? { 'x-cf-token': key } : { Authorization: `Bearer ${key}` }), 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
     const text = await res.text();
     if (res.status === 401 || res.status === 403) throw new Error('המפתח נדחה');
     if (res.status === 429 || res.status === 402) throw new Error('נגמרה המכסה החינמית לזמן הזה');
@@ -91,16 +91,18 @@ export async function generateImage(prompt: string, opts: { width?: number; heig
     } catch (e: any) { errors.push(`NVIDIA: ${e?.message ?? e}`); }
   }
   const browser = opts.browser ?? isBrowserApp();
-  const cf = browser ? undefined : keyOf('cloudflare');
+  const cf = browser && !cloudflareRelayOn() ? undefined : keyOf('cloudflare');
   const account = cf?.baseUrl?.match(/accounts\/([0-9a-fA-F]{32})/)?.[1];
   if (cf && account) {
     try {
-      const j = await postJson(f, `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/@cf/black-forest-labs/flux-1-schnell`, cf.key, { prompt: prompt.trim().slice(0, 2000), steps: 4 }, ms);
+      const model = '@cf/black-forest-labs/flux-1-schnell';
+      const relay = cloudflareRelayUrl(cf.baseUrl ?? '', 'run', model);
+      const j = await postJson(f, relay ?? `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`, cf.key, { prompt: prompt.trim().slice(0, 2000), steps: 4 }, ms, !!relay);
       if (!j?.result?.image) throw new Error('לא חזרה תמונה');
       return b64Result(j.result.image, 'Cloudflare');
     } catch (e: any) { errors.push(`Cloudflare: ${e?.message ?? e}`); }
   } else if (cf) errors.push('Cloudflare: חסר מזהה חשבון בכתובת');
-  if (browser && keyOf('cloudflare')) errors.push('Cloudflare: לא מרשה פנייה מאתר, עובד רק באפליקציה');
+  if (browser && !cloudflareRelayOn() && keyOf('cloudflare')) errors.push('Cloudflare: הרשת הזו לא מגיעה ל־Cloudflare, אז באתר הוא לא בשימוש');
   try {
     const r = await pollinationsImage(prompt, { width: w, height: h, seed: opts.seed, fetchImpl: f, timeoutMs: ms });
     return { ...r, source: 'Pollinations' };

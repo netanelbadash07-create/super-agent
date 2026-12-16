@@ -11,7 +11,7 @@ import { sanitizeKey } from '../ai/gemini';
 import * as repo from '../db/repo';
 import { roleById } from '../agent/roles';
 
-const ERR_SHORT: Record<string, string> = { quota: 'הגיע למגבלת הבקשות', auth: 'המפתח נדחה', network: 'אין חיבור לשרת', timeout: 'לא ענה בזמן', overloaded: 'השרת עמוס', payment: 'אין יתרה או מסלול חינמי', model_not_found: 'מודל לא קיים', no_key: 'אין מפתח', empty: 'תשובה ריקה', blocked: 'נחסם לפי מדיניות', bad_request: 'בקשה לא תקינה', unsupported: 'לא נתמך', unknown: 'שגיאה לא מוכרת' };
+const ERR_SHORT: Record<string, string> = { quota: 'הגיע למגבלת הבקשות', auth: 'המפתח נדחה', network: 'השירות לא ענה', timeout: 'לא ענה בזמן', overloaded: 'השרת עמוס', payment: 'אין יתרה או מסלול חינמי', model_not_found: 'מודל לא קיים', no_key: 'אין מפתח', empty: 'תשובה ריקה', blocked: 'נחסם לפי מדיניות', bad_request: 'בקשה לא תקינה', unsupported: 'לא נתמך', unknown: 'שגיאה לא מוכרת' };
 import { confirmAsk } from './confirm';
 
 const tone = (c: string) => (c === 'paid' ? 'warn' : c === 'local' ? 'info' : 'good');

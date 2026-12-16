@@ -19,7 +19,7 @@ export function NetworkCheckCard() {
     <Card title="אילו שירותים פתוחים ברשת שלי">
       <P dim>בודק בבת אחת את כל ספקי ה־AI החינמיים, את שירות התמונות ואת הענן, ומראה מה הסינון (למשל רימון) מאפשר. הבדיקה לא שולחת שום מידע שלך.</P>
       <Button title={res ? 'לבדוק שוב' : 'לבדוק עכשיו'} busy={busy} onPress={run} />
-      {res && !res.internet ? <P style={{ color: C.danger }}>האפליקציה לא מגיעה לאף שירות. כדאי לבדוק את החיבור לאינטרנט, או שהסינון חוסם את האפליקציה כולה.</P> : null}
+      {res && !res.internet ? <P style={{ color: C.danger }}>לא הגעתי לאף שירות. אם אתרים אחרים נפתחים, הסינון חוסם את כל השירותים האלה.</P> : null}
       {res ? <View style={{ gap: 6 }}>
         {res.services.map((s) => (
           <Row key={s.id} style={{ justifyContent: 'space-between' }}>

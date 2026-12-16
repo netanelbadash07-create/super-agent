@@ -3,8 +3,12 @@ import type { Db } from '../db/types';
 import { getDb } from '../db/expoDb';
 import * as repo from '../db/repo';
 import { DEFAULT_MODELS, sanitizeKey, type AiEngine } from '../ai/gemini';
-import { ChainEngine, orderProviders, providerInfo, PROVIDERS, setBrowserApp, type ProviderConfig } from '../ai/providers';
+import { ChainEngine, orderProviders, providerInfo, PROVIDERS, setBrowserApp, setCloudflareRelay, probeHost, type ProviderConfig } from '../ai/providers';
 setBrowserApp(Platform.OS === 'web');
+// On the website, Cloudflare goes through the relay only when this network reaches Cloudflare by itself, so the relay never gets around a block.
+if (Platform.OS === 'web' && typeof fetch === 'function') {
+  probeHost('https://api.cloudflare.com/client/v4/ips').then((r) => setCloudflareRelay(r.ok && r.reason === 'ok')).catch(() => setCloudflareRelay(false));
+}
 import { device } from '../agent/deviceImpl';
 import type { PhoneMode } from '../agent/device';
 import type { AgentDeps } from '../agent/agent';

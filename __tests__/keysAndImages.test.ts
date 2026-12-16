@@ -98,3 +98,26 @@ test('on the website, Cloudflare is left out of the chain and of pictures, and s
     await expect(generateImage('cat', { fetchImpl: f, providers: [{ id: 'cloudflare', key: 'k'.repeat(40), baseUrl: 'https://api.cloudflare.com/client/v4/accounts/' + '0'.repeat(32) + '/ai/v1' }] })).rejects.toThrow(/עובד רק באפליקציה/);
   } finally { setBrowserApp(false); }
 });
+
+test('on the website, when the network reaches Cloudflare, chat and pictures go through the Cloudflare-only relay', async () => {
+  const { setBrowserApp, setCloudflareRelay, cloudflareRelayUrl, makeEngine } = require('../src/ai/providers');
+  const acct = 'abcdef0123456789'.repeat(2);
+  const base = `https://api.cloudflare.com/client/v4/accounts/${acct}/ai/v1`;
+  setBrowserApp(true); setCloudflareRelay(true);
+  try {
+    expect(cloudflareRelayUrl(base, 'run', '@cf/black-forest-labs/flux-1-schnell')).toBe(`https://buvsncngflediiunrkoa.supabase.co/functions/v1/cf-relay?account=${acct}&op=run&model=%40cf%2Fblack-forest-labs%2Fflux-1-schnell`);
+    expect(orderProviders([{ id: 'cloudflare', enabled: true, models: [], key: 't'.repeat(40), baseUrl: base }], 'cloudflare').map((c) => c.id)).toEqual(['cloudflare']);
+    const calls: any[] = [];
+    const f = (async (url: string, init: any) => { calls.push({ url, headers: init.headers }); return { ok: true, status: 200, json: async () => ({ model: 'm', choices: [{ message: { content: 'תקין' } }] }) }; }) as any;
+    const eng = makeEngine({ id: 'cloudflare', enabled: true, models: ['@cf/meta/llama-3.1-8b-instruct'], key: 't'.repeat(40), baseUrl: base }, { fetchImpl: f });
+    const r = await eng.generate({ contents: [{ role: 'user', parts: [{ text: 'hi' }] }] });
+    expect(r.text).toBe('תקין');
+    expect(calls[0].url).toContain('/functions/v1/cf-relay?account=' + acct + '&op=chat');
+    expect(calls[0].headers['x-cf-token']).toBe('t'.repeat(40));
+    expect(calls[0].headers.Authorization).toBeUndefined();
+    const g = (async (url: string, init: any) => { calls.push({ url, headers: init.headers }); return res({ success: true, result: { image: 'C'.repeat(4000) } }); }) as any;
+    const img = await generateImage('cat', { fetchImpl: g, providers: [{ id: 'cloudflare', key: 't'.repeat(40), baseUrl: base }] });
+    expect(img.source).toBe('Cloudflare');
+    expect(calls[calls.length - 1].url).toContain('op=run');
+  } finally { setCloudflareRelay(false); setBrowserApp(false); }
+});

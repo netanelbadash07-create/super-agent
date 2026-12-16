@@ -4,7 +4,7 @@ import { Card, P, Button, Field, Badge, Row, Chip } from './kit';
 import { C } from './theme';
 import { loadSettings, saveProvider } from '../core/services';
 import { findKeys, maskKey, type FoundKey } from '../core/keyDetect';
-import { PROVIDERS, providerInfo, testProvider } from '../ai/providers';
+import { PROVIDERS, providerInfo, testProvider, cloudflareRelayOn } from '../ai/providers';
 import { IMAGE_SOURCES } from '../core/images';
 
 type Status = { tone: 'good' | 'warn' | 'bad' | 'info'; text: string };
@@ -16,7 +16,7 @@ const toneColor = (t: Status['tone']) => (t === 'good' ? C.success : t === 'bad'
 export function explainTest(res: { ok: boolean; text: string; network?: string }, onWeb: boolean): Status {
   if (res.ok) return { tone: 'good', text: `עובד. ${res.text}` };
   if (onWeb && (res.network !== undefined || /network|failed to fetch|אין חיבור|לא ענה/i.test(res.text))) {
-    return { tone: 'warn', text: 'המפתח נשמר. השירות הזה לא מרשה לבדוק אותו מתוך אתר, או שהסינון חוסם אותו, אז מכאן אי אפשר לדעת אם הוא תקין. באפליקציה לאנדרואיד הוא נבדק ועובד כרגיל.' };
+    return { tone: 'warn', text: 'המפתח נשמר. האינטרנט שלך עובד, אבל השירות הזה לא ענה לאתר: או שהוא לא מרשה לאתרים לפנות אליו, או שהסינון חוסם אותו. באפליקציה לאנדרואיד הוא נבדק כרגיל.' };
   }
   return { tone: 'bad', text: `המפתח נשמר, אבל הבדיקה נכשלה: ${res.text}` };
 }
@@ -75,7 +75,7 @@ export function AllKeysCard() {
         else if (baseUrl) await saveProvider(r.provider, { baseUrl });
         saved++;
         if (r.provider === 'cloudflare' && !baseUrl) { setOne(list, i, { tone: 'warn', text: 'המפתח נשמר. חסר מזהה החשבון של Cloudflare: 32 אותיות וספרות, מופיע ב־Cloudflare בדף Workers AI ← Use REST API. מדביקים אותו כאן בשורה משלו ולוחצים שוב.' }); continue; }
-        if (onWeb && p.noBrowser) { setOne(list, i, { tone: 'warn', text: `המפתח נשמר${r.provider === 'cloudflare' ? ' עם מזהה החשבון' : ''}. ${p.name} לא מרשה לאף אתר לפנות אליו ישירות, ולכן באתר הוא לא ייבדק ולא ישמש. באפליקציה לאנדרואיד הוא עובד גם לצ'אט וגם לתמונות. לתמונות באתר צריך מפתח NVIDIA.` }); continue; }
+        if (onWeb && p.noBrowser && !(r.provider === 'cloudflare' && cloudflareRelayOn())) { setOne(list, i, { tone: 'warn', text: `המפתח נשמר${r.provider === 'cloudflare' ? ' עם מזהה החשבון' : ''}. ${p.name} לא מרשה לאף אתר לפנות אליו ישירות, והרשת שלך לא מגיעה אליו, ולכן באתר הוא לא ייבדק ולא ישמש. באפליקציה לאנדרואיד הוא עובד גם לצ'אט וגם לתמונות. לתמונות באתר צריך מפתח NVIDIA.` }); continue; }
         const after = (await loadSettings()).providers.find((c) => c.id === r.provider)!;
         const res = await testProvider({ ...after, key: r.key });
         const st = explainTest(res, onWeb);

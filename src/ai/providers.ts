@@ -195,7 +195,10 @@ export class OpenAICompatEngine implements AiEngine {
     const headers: Record<string, string> = this.cfg.apiKey ? { Authorization: `Bearer ${this.cfg.apiKey}` } : {};
     if (p.id === 'openrouter') { headers['HTTP-Referer'] = 'https://superagent.app'; headers['X-Title'] = 'SUPER AGENT'; }
     await pace(p);
-    const json = await post(this.cfg, `${this.cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`, headers, body, model);
+    const relay = p.id === 'cloudflare' ? cloudflareRelayUrl(this.cfg.baseUrl, 'chat') : null;
+    const json = relay
+      ? await post(this.cfg, relay, { 'x-cf-token': this.cfg.apiKey ?? '' }, body, model)
+      : await post(this.cfg, `${this.cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`, headers, body, model);
     const msg = json?.choices?.[0]?.message ?? {};
     const text = typeof msg.content === 'string' ? msg.content.trim() : Array.isArray(msg.content) ? msg.content.map((x: any) => x?.text ?? '').join('').trim() : '';
     const calls = (msg.tool_calls ?? []).map((t: any) => ({ id: String(t.id ?? ''), name: String(t.function?.name ?? ''), args: parseArgs(t.function?.arguments) })).filter((c: any) => c.name);
@@ -288,12 +291,25 @@ const FALLBACK_KINDS: AiErrorKind[] = ['quota', 'overloaded', 'timeout', 'networ
 /** The failover chain: primary first, then every provider she turned on, in the order she set.
  *  A paid provider is a backup only if she turned on "paid backup" for it herself; otherwise never. */
 let browserApp = false;
+let cfRelay = false;
+/** The Cloudflare-only relay in her cloud. Cloudflare refuses web pages, so on the website its calls go through this; nothing else does. */
+export const CF_RELAY = 'https://buvsncngflediiunrkoa.supabase.co/functions/v1/cf-relay';
+/** Set by the app once it has seen that this network reaches Cloudflare itself; the relay is used only then, so it never gets around a block. */
+export function setCloudflareRelay(on: boolean) { cfRelay = on; }
+export function cloudflareRelayOn() { return browserApp && cfRelay; }
+/** The relay address for one Cloudflare call, or null when the call goes straight to Cloudflare. */
+export function cloudflareRelayUrl(baseUrl: string, op: 'chat' | 'run', model?: string): string | null {
+  if (!cloudflareRelayOn()) return null;
+  const acct = baseUrl.match(/accounts\/([0-9a-f]{32})\//i)?.[1];
+  if (!acct) return null;
+  return `${CF_RELAY}?account=${acct.toLowerCase()}&op=${op}${model ? `&model=${encodeURIComponent(model)}` : ''}`;
+}
 /** Set once by the app: true when it runs as a website, where services that refuse web pages are skipped. */
 export function setBrowserApp(on: boolean) { browserApp = on; }
 export function isBrowserApp() { return browserApp; }
 
 export function orderProviders(list: ProviderConfig[], primaryId: string): ProviderConfig[] {
-  const usable = list.filter((c) => c.enabled && (!providerInfo(c.id)?.needsKey || !!c.key) && !(browserApp && providerInfo(c.id)?.noBrowser));
+  const usable = list.filter((c) => c.enabled && (!providerInfo(c.id)?.needsKey || !!c.key) && !(browserApp && providerInfo(c.id)?.noBrowser && !(c.id === 'cloudflare' && cfRelay)));
   const primary = usable.find((c) => c.id === primaryId) ?? usable[0];
   if (!primary) return [];
   const backups = usable.filter((c) => c !== primary && (providerInfo(c.id)?.cost !== 'paid' || c.paidBackup === true));
@@ -350,6 +366,7 @@ export async function listProviderModels(c: ProviderConfig, fetchImpl: typeof fe
   const p = providerInfo(c.id)!;
   const key = sanitizeKey(c.key);
   const base = (c.baseUrl || p.baseUrl).replace(/\/+$/, '');
+  if (browserApp && p.noBrowser) throw new AiError('unsupported', 'model list from a web page', 0, 0, p.name);
   let res: Response;
   try {
     if (p.kind === 'gemini') res = await fetchImpl(`${base}/models?pageSize=200`, { headers: { 'x-goog-api-key': key } });
@@ -386,7 +403,7 @@ export async function testProvider(c: ProviderConfig, fetchImpl?: typeof fetch):
 }
 
 /** Tells apart "no internet" from "this service is blocked on this network". */
-export type ProbeResult = { host: string; ok: boolean; reason: 'ok' | 'filter_page' | 'unreachable' | 'timeout'; status?: number; detail?: string };
+export type ProbeResult = { host: string; ok: boolean; reason: 'ok' | 'filter_page' | 'unreachable' | 'timeout'; status?: number; detail?: string; /** Reachable, but the service refuses to answer web pages. */ noCors?: boolean };
 
 /** One request to a host, telling apart a filter's block page, no answer and a slow answer. */
 export async function probeHost(url: string, fetchImpl: typeof fetch = (i: any, o?: any) => fetch(i, o), ms = 8000): Promise<ProbeResult> {
@@ -407,6 +424,10 @@ export async function probeHost(url: string, fetchImpl: typeof fetch = (i: any, 
     }
     return { host, ok: true, reason: 'ok', status: res.status };
   } catch (e: any) {
+    // On a web page a service that refuses web pages looks the same as no connection. An opaque request tells them apart.
+    if (!timedOut && browserApp) {
+      try { await fetchImpl(url, { method: 'GET', mode: 'no-cors', signal: ctrl.signal } as any); return { host, ok: true, reason: 'ok', noCors: true }; } catch { /* really unreachable */ }
+    }
     return { host, ok: false, reason: timedOut ? 'timeout' : 'unreachable', detail: String(e?.message ?? e).slice(0, 160) };
   } finally { clearTimeout(t); }
 }
@@ -422,10 +443,12 @@ export function explainProbe(p: ProbeResult): string {
 export async function diagnoseNetwork(serviceUrl: string, fetchImpl: typeof fetch = (i: any, o?: any) => fetch(i, o)): Promise<string> {
   const g = await probeHost('https://www.google.com/generate_204', fetchImpl);
   const internet = g.ok || (await probeHost('https://www.cloudflare.com/cdn-cgi/trace', fetchImpl)).ok;
+  if (!internet && browserApp) return 'בדיקת רשת: הדף לא הצליח להגיע לשום שירות. אם אתרים אחרים נפתחים, כנראה הסינון חוסם את השירות הזה.';
   if (!internet) return 'בדיקת רשת: האפליקציה לא מגיעה לאף אתר. אם Chrome כן עובד בטלפון, כנראה יש סינון אינטרנט (כמו נטפרי או רימון) או VPN שחוסם אפליקציות: צריך לבקש מספק הסינון לאשר את האפליקציה, או לוודא שתעודת הסינון מותקנת בטלפון. אם גם Chrome לא עובד, כדאי לבדוק Wi-Fi או נתונים.';
   let origin = serviceUrl;
   try { origin = new URL(serviceUrl).origin; } catch { /* keep */ }
   const p = await probeHost(origin, fetchImpl);
+  if (p.ok && p.noCors) return `בדיקת רשת: יש אינטרנט ו־${p.host} זמין, אבל הוא לא מרשה לאתרים לפנות אליו. באפליקציה לאנדרואיד הוא עובד.`;
   return p.ok
     ? 'בדיקת רשת: יש אינטרנט והשרת זמין, אז הבעיה כנראה בבקשה עצמה. כדאי להעתיק את המפתח שוב ולנסות.'
     : `בדיקת רשת: יש אינטרנט, אבל ${explainProbe(p)}`;
