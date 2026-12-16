@@ -60,7 +60,7 @@ test('when NVIDIA fails, Cloudflare is tried, then the free service, and each re
   const img = await generateImage('cat', { fetchImpl: f, providers: [{ id: 'nvidia', key: NV }, { id: 'cloudflare', key: 't'.repeat(40), baseUrl: `https://api.cloudflare.com/client/v4/accounts/${acct}/ai/v1` }] });
   expect(img.source).toBe('Cloudflare');
   const g = (async () => res('<html>blocked</html>', 200, 'text/html')) as any;
-  await expect(generateImage('cat', { fetchImpl: g, providers: [] })).rejects.toThrow(/Pollinations: .*מוסיפים מפתח NVIDIA או Cloudflare/);
+  await expect(generateImage('cat', { fetchImpl: g, providers: [] })).rejects.toThrow(/Pollinations: .*מפתח חינמי של Pollinations \(sk_\) או NVIDIA/);
 });
 
 test('open plan steps are found, and a "should I continue?" answer is recognised', () => {
@@ -95,7 +95,7 @@ test('on the website, Cloudflare is left out of the chain and of pictures, and s
     const chain = orderProviders([{ id: 'cloudflare', enabled: true, models: [], key: 'k'.repeat(40) }, { id: 'groq', enabled: true, models: [], key: GROQ }], 'cloudflare');
     expect(chain.map((c) => c.id)).toEqual(['groq']);
     const f = (async () => res('<html>x</html>', 200, 'text/html')) as any;
-    await expect(generateImage('cat', { fetchImpl: f, providers: [{ id: 'cloudflare', key: 'k'.repeat(40), baseUrl: 'https://api.cloudflare.com/client/v4/accounts/' + '0'.repeat(32) + '/ai/v1' }] })).rejects.toThrow(/עובד רק באפליקציה/);
+    await expect(generateImage('cat', { fetchImpl: f, providers: [{ id: 'cloudflare', key: 'k'.repeat(40), baseUrl: 'https://api.cloudflare.com/client/v4/accounts/' + '0'.repeat(32) + '/ai/v1' }] })).rejects.toThrow(/לא מגיעה ל־Cloudflare/);
   } finally { setBrowserApp(false); }
 });
 
@@ -120,4 +120,49 @@ test('on the website, when the network reaches Cloudflare, chat and pictures go 
     expect(img.source).toBe('Cloudflare');
     expect(calls[calls.length - 1].url).toContain('op=run');
   } finally { setCloudflareRelay(false); setBrowserApp(false); }
+});
+
+describe('system check: phone control row', () => {
+  const { systemCheck } = require('../src/core/systemCheck');
+  const fakeDb: any = { get: async (q: string) => (q.includes('schema_version') ? { v: 1 } : q.includes('integrity') ? { integrity_check: 'ok' } : { n: 0 }), all: async () => [] };
+  jest.spyOn(require('../src/db/repo'), 'aiStatsToday').mockResolvedValue({ total: 0, ok: 0 } as any);
+  jest.spyOn(require('../src/db/repo'), 'listConnections').mockResolvedValue([] as any);
+  jest.spyOn(require('../src/db/repo'), 'listApprovals').mockResolvedValue([] as any);
+  it('says plainly when the component is missing', async () => {
+    const items = await systemCheck(fakeDb, { hasAiKey: false, phone: () => ({ present: false, enabled: false }) });
+    const row = items.find((i: any) => i.name === 'שליטה בטלפון');
+    expect(row.ok).toBe(false);
+    expect(row.detail).toContain('לא נמצא');
+  });
+  it('shows off but present as not set up', async () => {
+    const items = await systemCheck(fakeDb, { hasAiKey: false, phone: () => ({ present: true, enabled: false }) });
+    expect(items.find((i: any) => i.name === 'שליטה בטלפון').ok).toBeNull();
+  });
+});
+
+describe('Pollinations with an sk_ key', () => {
+  const { generateImage } = require('../src/core/images');
+  const { guessProvider } = require('../src/core/keyDetect');
+  it('recognises the sk_ key', () => {
+    expect(guessProvider('sk_abcdefghijklmnop1234').provider).toBe('pollinations_key');
+    expect(guessProvider('sk-' + 'a'.repeat(32)).provider).toBeNull();
+  });
+  it('makes the picture on gen.pollinations.ai with the key in the header', async () => {
+    const calls: any[] = [];
+    const jpeg = new Uint8Array(5000).fill(7);
+    const f: any = async (url: string, init: any) => { calls.push({ url, init }); return { ok: true, status: 200, headers: { get: () => 'image/jpeg' }, arrayBuffer: async () => jpeg.buffer }; };
+    const r = await generateImage('חתול בחלל', { fetchImpl: f, providers: [{ id: 'pollinations_key', key: 'sk_abcdefghijklmnop1234' }], browser: true });
+    expect(r.source).toBe('Pollinations');
+    expect(calls[0].url).toContain('https://gen.pollinations.ai/image/');
+    expect(calls[0].url).toContain('model=flux');
+    expect(calls[0].init.headers.Authorization).toBe('Bearer sk_abcdefghijklmnop1234');
+  });
+  it('falls back to the keyless service when the key is refused', async () => {
+    const jpeg = new Uint8Array(5000).fill(7);
+    const f: any = async (url: string) => url.includes('gen.pollinations.ai')
+      ? { ok: false, status: 401, headers: { get: () => 'application/json' }, arrayBuffer: async () => new ArrayBuffer(0) }
+      : { ok: true, status: 200, headers: { get: () => 'image/jpeg' }, arrayBuffer: async () => jpeg.buffer };
+    const r = await generateImage('חתול', { fetchImpl: f, providers: [{ id: 'pollinations_key', key: 'sk_abcdefghijklmnop1234' }], browser: true });
+    expect(r.source).toBe('Pollinations');
+  });
 });

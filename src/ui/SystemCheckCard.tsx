@@ -7,6 +7,7 @@ import { cloudOverview, cloudSetup, connectCloud, syncCloud } from '../core/clou
 import { diagnoseNetwork, providerInfo } from '../ai/providers';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { device } from '../agent/deviceImpl';
 
 /** "בדיקת מערכת": checks everything the app relies on, right now. */
 export function SystemCheckCard() {
@@ -29,6 +30,7 @@ export function SystemCheckCard() {
           }
         },
         cloud: async () => { if (!(await cloudSetup()).enabled) return null; const o = await cloudOverview(); if (o.error) throw Object.assign(new Error(o.error), { hebrew: o.error }); return `${o.status?.records ?? 0} רשומות בענן, ${o.status?.jobs_queued ?? 0} עבודות בתור`; },
+        phone: Platform.OS === 'android' ? () => ({ present: !!device.control?.available, enabled: !!device.control?.enabled() }) : undefined,
         notifications: Platform.OS === 'web' ? undefined : async () => (await Notifications.getPermissionsAsync()).granted,
       }));
     } finally { setBusy(false); }

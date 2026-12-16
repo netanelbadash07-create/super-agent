@@ -5,7 +5,7 @@ import { SYNCED_TABLES } from '../db/schema';
 export interface CheckItem { name: string; ok: boolean | null; detail: string }
 
 /** A health check of everything the app relies on. ok=null means "not set up", not a failure. */
-export async function systemCheck(db: Db, opts: { hasAiKey: boolean; pingAi?: () => Promise<string>; cloud?: () => Promise<string | null>; notifications?: () => Promise<boolean> }): Promise<CheckItem[]> {
+export async function systemCheck(db: Db, opts: { hasAiKey: boolean; pingAi?: () => Promise<string>; cloud?: () => Promise<string | null>; notifications?: () => Promise<boolean>; phone?: () => { present: boolean; enabled: boolean } }): Promise<CheckItem[]> {
   const out: CheckItem[] = [];
   try {
     const ver = await db.get<{ v: number }>('SELECT v FROM schema_version');
@@ -30,6 +30,15 @@ export async function systemCheck(db: Db, opts: { hasAiKey: boolean; pingAi?: ()
   const pending = await repo.listApprovals(db, 'pending');
   out.push({ name: 'אישורים ממתינים', ok: pending.length === 0 ? true : null, detail: pending.length ? `${pending.length} פעולות מחכות לך` : 'אין' });
   if (opts.notifications) { try { const n = await opts.notifications(); out.push({ name: 'התראות', ok: n, detail: n ? 'מותרות' : 'לא מאושרות בהגדרות הטלפון' }); } catch { out.push({ name: 'התראות', ok: null, detail: 'לא נבדק' }); } }
+  if (opts.phone) {
+    try {
+      const p = opts.phone();
+      out.push(!p.present
+        ? { name: 'שליטה בטלפון', ok: false, detail: 'הרכיב של שליטה בטלפון לא נמצא בגרסה המותקנת. צריך להתקין את הגרסה האחרונה מהקישור, מעל הקיימת, בלי למחוק.' }
+        : p.enabled ? { name: 'שליטה בטלפון', ok: true, detail: 'מופעלת' }
+          : { name: 'שליטה בטלפון', ok: null, detail: 'הרכיב קיים, והשירות כבוי. מפעילים בהגדרות › שליטה בטלפון › "להפעלה בהגדרות הנגישות".' });
+    } catch (e: any) { out.push({ name: 'שליטה בטלפון', ok: false, detail: String(e?.message ?? e) }); }
+  }
   return out;
 }
 

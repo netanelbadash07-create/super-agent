@@ -40,6 +40,12 @@ jobs:
         run: npx expo prebuild --platform android --no-install --clean
         env:
           EXPO_NO_TELEMETRY: 1
+      - name: Check the app registers phone control (so the app finds it at run time)
+        run: |
+          set -e
+          npx expo-modules-autolinking resolve --platform android --json > autolink.json
+          grep -q "expo.modules.phonecontrol.PhoneControlModule" autolink.json || { echo "::error::phone control is not registered with the app"; exit 1; }
+          echo "phone control is registered with the app"
       - name: Signing key (the app's permanent key from Supabase Vault, or the default key)
         if: ${{ inputs.signing == 'permanent' }}
         run: |
@@ -79,6 +85,11 @@ jobs:
           # Module classes may be renamed by R8, so look for the services (kept by the manifest) and the function names JS calls.
           for k in [b"expo/modules/phonecontrol/PhoneControlService", b"expo/modules/phonecontrol/PhoneNotificationService", b"openUsageAccessSettings", b"recentNotifications", b"readScreen", b"pinShortcut", b"expo/modules/backgroundtask"]:
               if k not in dex: sys.exit("missing class: " + k.decode())
+          PY
+          LIST=$(grep -rl "phonecontrol.PhoneControlModule" --include=ExpoModulesPackageList.java android node_modules/expo 2>/dev/null | head -1)
+          [ -n "$LIST" ] || { echo "::error::phone control is missing from the app's module list"; exit 1; }
+          echo "module list: $LIST"
+          python3 - <<'PY'
           print("phone control, notifications and background task are in the APK")
           PY
       - name: Direct download link (Supabase Storage, no sign-in needed)

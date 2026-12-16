@@ -10,8 +10,8 @@ export interface FoundKey {
 }
 
 // Specific prefixes first, so sk-or- and sk-ant- are not taken for OpenAI.
-const ORDER = ['anthropic', 'openrouter', 'gemini', 'groq', 'cerebras', 'nvidia', 'huggingface', 'openai'];
-const NAMES: Record<string, string> = { google: 'gemini', gemini: 'gemini', 'ג׳מיני': 'gemini', "ג'מיני": 'gemini', groq: 'groq', openrouter: 'openrouter', cerebras: 'cerebras', nvidia: 'nvidia', huggingface: 'huggingface', hf: 'huggingface', mistral: 'mistral', sambanova: 'sambanova', cloudflare: 'cloudflare', together: 'together', deepseek: 'deepseek', openai: 'openai', anthropic: 'anthropic', claude: 'anthropic' };
+const ORDER = ['anthropic', 'openrouter', 'pollinations_key', 'gemini', 'groq', 'cerebras', 'nvidia', 'huggingface', 'openai'];
+const NAMES: Record<string, string> = { google: 'gemini', gemini: 'gemini', 'ג׳מיני': 'gemini', "ג'מיני": 'gemini', groq: 'groq', openrouter: 'openrouter', cerebras: 'cerebras', nvidia: 'nvidia', huggingface: 'huggingface', hf: 'huggingface', mistral: 'mistral', sambanova: 'sambanova', cloudflare: 'cloudflare', pollinations: 'pollinations_key', together: 'together', deepseek: 'deepseek', openai: 'openai', anthropic: 'anthropic', claude: 'anthropic' };
 
 /** Services whose form of key nobody else shares; the rest need a word from her. */
 export function guessProvider(key: string): { provider: string | null; candidates: string[] } {

@@ -9,12 +9,14 @@ export function imageUrl(prompt: string, width = 1024, height = 1024, seed?: num
   return `https://${IMAGE_HOST}/prompt/${encodeURIComponent(prompt.trim().slice(0, 900))}?${q}`;
 }
 
-export async function pollinationsImage(prompt: string, opts: { width?: number; height?: number; seed?: number; fetchImpl?: typeof fetch; timeoutMs?: number } = {}): Promise<{ dataUrl: string; bytes: number; mime: string }> {
+export async function pollinationsImage(prompt: string, opts: { width?: number; height?: number; seed?: number; fetchImpl?: typeof fetch; timeoutMs?: number; url?: string; key?: string } = {}): Promise<{ dataUrl: string; bytes: number; mime: string }> {
   if (!prompt.trim()) throw new Error('צריך תיאור לתמונה');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 90_000);
   try {
-    const res = await (opts.fetchImpl ?? fetch)(imageUrl(prompt, opts.width, opts.height, opts.seed), { signal: ctrl.signal });
+    const res = await (opts.fetchImpl ?? fetch)(opts.url ?? imageUrl(prompt, opts.width, opts.height, opts.seed), { signal: ctrl.signal, ...(opts.key ? { headers: { Authorization: `Bearer ${opts.key}` } } : {}) });
+    if (res.status === 401 || res.status === 403) throw new Error('המפתח נדחה');
+    if (res.status === 402 || res.status === 429) throw new Error('נגמרה היתרה או המכסה החינמית לזמן הזה');
     const mime = (res.headers.get('content-type') ?? '').split(';')[0].trim();
     if (!res.ok) throw new Error(`שירות התמונות החזיר שגיאה ${res.status}`);
     if (!mime.startsWith('image/')) throw new Error(mime.includes('html') ? `שירות התמונות חסום כנראה בסינון. אפשר לבקש מרימון לפתוח את ${IMAGE_HOST}.` : 'שירות התמונות לא החזיר תמונה');
@@ -34,7 +36,7 @@ let keySource: () => Promise<ImageKeys[]> = async () => [];
 export function setImageKeySource(f: () => Promise<ImageKeys[]>) { keySource = f; }
 /** True when a fast picture service has a saved key, so a picture per scene can be made right away. */
 export async function hasFastImages(): Promise<boolean> {
-  try { const k = await keySource(); return k.some((p) => !!p.key && (p.id === 'nvidia' || (p.id === 'cloudflare' && (!isBrowserApp() || cloudflareRelayOn())))); } catch { return false; }
+  try { const k = await keySource(); return k.some((p) => !!p.key && (p.id === 'nvidia' || p.id === 'pollinations_key' || (p.id === 'cloudflare' && (!isBrowserApp() || cloudflareRelayOn())))); } catch { return false; }
 }
 
 export interface ImageKeys { id: string; key: string; enabled?: boolean; baseUrl?: string }
@@ -44,7 +46,8 @@ export interface ImageResult { dataUrl: string; bytes: number; mime: string; sou
 export const IMAGE_SOURCES = [
   { id: 'nvidia', name: 'NVIDIA (FLUX.1)', needs: 'מפתח NVIDIA (nvapi-…), חינמי לניסיון' },
   { id: 'cloudflare', name: 'Cloudflare Workers AI (FLUX.1)', needs: 'מפתח Cloudflare ומזהה חשבון, מכסה חינמית יומית' },
-  { id: 'pollinations', name: 'Pollinations', needs: 'בלי מפתח, אם השירות פתוח' },
+  { id: 'pollinations_key', name: 'Pollinations עם מפתח (FLUX)', needs: 'מפתח sk_ חינמי מ־Pollinations, עובד גם מהאתר' },
+  { id: 'pollinations', name: 'Pollinations בלי מפתח', needs: 'בלי מפתח: תמונה אחת בכל 45 שניות, עם סימן מים קטן' },
 ];
 
 const NV_SIZES: [number, number][] = [[1024, 1024], [768, 1344], [1344, 768], [896, 1152], [1152, 896], [832, 1216], [1216, 832]];
@@ -75,7 +78,7 @@ async function postJson(f: typeof fetch, url: string, key: string, body: unknown
   } finally { clearTimeout(t); }
 }
 
-/** Makes a real picture from the first image service that works: NVIDIA, then Cloudflare, then Pollinations. Says which one made it, or why each failed. */
+/** Makes a real picture from the first image service that works: NVIDIA, Cloudflare, Pollinations with a key, then Pollinations with none. Says which one made it, or why each failed. */
 export async function generateImage(prompt: string, opts: { width?: number; height?: number; seed?: number; fetchImpl?: typeof fetch; timeoutMs?: number; providers?: ImageKeys[]; browser?: boolean } = {}): Promise<ImageResult> {
   if (!prompt.trim()) throw new Error('צריך תיאור לתמונה');
   const f = opts.fetchImpl ?? fetch, ms = opts.timeoutMs ?? 90_000, w = opts.width ?? 1024, h = opts.height ?? 1024;
@@ -107,10 +110,18 @@ export async function generateImage(prompt: string, opts: { width?: number; heig
     } catch (e: any) { errors.push(`Cloudflare: ${e?.message ?? e}`); }
   } else if (cf) errors.push('Cloudflare: חסר מזהה חשבון בכתובת');
   if (browser && !cloudflareRelayOn() && keyOf('cloudflare')) errors.push('Cloudflare: הרשת הזו לא מגיעה ל־Cloudflare, אז באתר הוא לא בשימוש');
+  const pk = keyOf('pollinations_key');
+  if (pk) {
+    try {
+      const q = new URLSearchParams({ model: 'flux', width: String(w), height: String(h), nologo: 'true', ...(opts.seed != null ? { seed: String(opts.seed) } : {}) });
+      const r = await pollinationsImage(prompt, { fetchImpl: f, timeoutMs: ms, url: `https://gen.pollinations.ai/image/${encodeURIComponent(prompt.trim().slice(0, 900))}?${q}`, key: pk.key });
+      return { ...r, source: 'Pollinations' };
+    } catch (e: any) { errors.push(`Pollinations עם מפתח: ${e?.message ?? e}`); }
+  }
   try {
     const r = await pollinationsImage(prompt, { width: w, height: h, seed: opts.seed, fetchImpl: f, timeoutMs: ms });
     return { ...r, source: 'Pollinations' };
   } catch (e: any) { errors.push(`Pollinations: ${e?.message ?? e}`); }
-  const hint = nv || cf ? '' : browser ? ' כדי ליצור תמונות אמיתיות באתר, מוסיפים מפתח NVIDIA. מפתח Cloudflare עובד רק באפליקציה לאנדרואיד.' : ' כדי ליצור תמונות אמיתיות, מוסיפים מפתח NVIDIA או Cloudflare בהגדרות › כל המפתחות במקום אחד.';
-  throw new Error(`לא הצלחתי ליצור תמונה. ${errors.join(' · ')}.${hint}`);
+  const hint = nv || cf || pk ? '' : ' כדי ליצור תמונות אמיתיות, מוסיפים מפתח חינמי של Pollinations (sk_) או NVIDIA בהגדרות › כל המפתחות במקום אחד.';
+  throw new Error(`לא הצלחתי ליצור תמונה. ${errors.map((x) => x.replace(/[.\s]+$/, '')).join(' · ')}.${hint}`);
 }
