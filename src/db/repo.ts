@@ -349,7 +349,7 @@ export async function updateDocument(db: Db, id: number, content: string): Promi
 export const listDocumentVersions = (db: Db, id: number) =>
   db.all<{ version: number; created_at: string; content: string }>('SELECT version, created_at, content FROM document_versions WHERE document_id = ? ORDER BY version DESC', [id]);
 export const searchDocuments = (db: Db, q: string) =>
-  db.all<DocumentRow>("SELECT id, title, format, substr(content,1,200) AS content, created_at, project_id, version FROM documents WHERE title LIKE ? OR (format != 'image' AND content LIKE ?) ORDER BY id DESC LIMIT 50", [`%${q}%`, `%${q}%`]);
+  db.all<DocumentRow>("SELECT id, title, format, substr(content,1,200) AS content, created_at, project_id, version FROM documents WHERE title LIKE ? OR (format NOT IN ('image', 'audio') AND content LIKE ?) ORDER BY id DESC LIMIT 50", [`%${q}%`, `%${q}%`]);
 export async function setDocumentProject(db: Db, id: number, project_id: number | null) { await db.run('UPDATE documents SET project_id = ? WHERE id = ?', [project_id, id]); }
 export const getDocument = (db: Db, id: number) => db.get<DocumentRow>('SELECT * FROM documents WHERE id = ?', [id]);
 /** The picture stored as document #id, or null when it isn't a picture. */

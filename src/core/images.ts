@@ -34,6 +34,8 @@ export async function pollinationsImage(prompt: string, opts: { width?: number; 
 let keySource: () => Promise<ImageKeys[]> = async () => [];
 /** The app tells the image code where the saved keys are (the model manager). */
 export function setImageKeySource(f: () => Promise<ImageKeys[]>) { keySource = f; }
+/** The keys saved in the model manager, as the image and voice code sees them. */
+export const getImageKeys = () => keySource();
 /** True when a fast picture service has a saved key, so a picture per scene can be made right away. */
 export async function hasFastImages(): Promise<boolean> {
   try { const k = await keySource(); return k.some((p) => !!p.key && (p.id === 'nvidia' || p.id === 'pollinations_key' || (p.id === 'cloudflare' && (!isBrowserApp() || cloudflareRelayOn())))); } catch { return false; }

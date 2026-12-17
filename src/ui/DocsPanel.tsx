@@ -13,7 +13,8 @@ import { isImageDoc, imageMime } from '../lib/b64';
 import { chartSvg, parseChart } from '../lib/chart';
 import { SvgView } from './SvgView';
 import { VideoPlayer } from './VideoPlayer';
-import { parseStoryboard, videoPlayerHtml, addScenePictures, planVideo, totalSeconds } from '../core/video';
+import { parseStoryboard, videoPlayerHtml, addScenePictures, addSceneVoices, planVideo, totalSeconds, type Storyboard } from '../core/video';
+import { narrate, hasVoice } from '../core/speech';
 import { generateImage } from '../core/images';
 import { isBrowserApp } from '../ai/providers';
 import { engine as aiEngine, loadSettings } from '../core/services';
@@ -38,6 +39,15 @@ function DocImage({ id }: { id: number }) {
   return <Image source={{ uri: d.content }} style={{ width: '100%', aspectRatio: 1, borderRadius: 8, backgroundColor: C.surface }} resizeMode="contain" accessibilityLabel={d.title} />;
 }
 
+/** A spoken line for every scene, saved in the file center, when a Pollinations key is saved. */
+async function voiceScenes(sb: Storyboard, folder: number | null, onProgress?: (k: number, t: number) => void, isCancelled?: () => boolean) {
+  const db = await initServices();
+  return addSceneVoices(sb, async (text) => {
+    const a = await narrate(text);
+    return (await repo.createDocument(db, `${sb.title}: קול`, 'audio', a.dataUrl, folder)).id;
+  }, { onProgress, isCancelled });
+}
+
 /** A short video from the file center: plays from its storyboard, gets a picture per scene, saves as a video file. */
 function DocVideo({ id }: { id: number }) {
   const [d] = useData(async (db) => {
@@ -45,7 +55,9 @@ function DocVideo({ id }: { id: number }) {
     const sb = doc ? parseStoryboard(doc.content) : null;
     const images: Record<number, string> = {};
     if (sb) for (const s of sb.scenes) if (s.imageId != null && !images[s.imageId]) { const im = await repo.getDocument(db, s.imageId); if (im && isImageDoc(im.format)) images[s.imageId] = im.content; }
-    return { doc, sb, images };
+    const audios: Record<number, string> = {};
+    if (sb) for (const s of sb.scenes) if (s.audioId != null && !audios[s.audioId]) { const au = await repo.getDocument(db, s.audioId); if (au && au.format === 'audio') audios[s.audioId] = au.content; }
+    return { doc, sb, images, audios, voice: await hasVoice() };
   }, [id]);
   const [rec, setRec] = useState(0);
   const [replay, setReplay] = useState(0);
@@ -57,6 +69,18 @@ function DocVideo({ id }: { id: number }) {
   if (!d.sb) return <P dim>תסריט הסרטון פגום.</P>;
   const sb = d.sb;
   const missing = sb.scenes.filter((s) => s.imageId == null).length;
+  const voiced = sb.scenes.filter((s) => s.audioId != null && d.audios[s.audioId]).length;
+  const silent = sb.scenes.filter((s) => s.text && s.audioId == null).length;
+  const voices = async () => {
+    setBusy(true); stop.current = false;
+    try {
+      const r = await voiceScenes(sb, d.doc?.project_id ?? null, (n, t) => setState(`מקליט קול לסצנות: ${n} מתוך ${t}.`), () => stop.current);
+      const db = await initServices();
+      await repo.updateDocument(db, id, JSON.stringify(r.storyboard));
+      setState(r.added ? `נוסף קול ל־${r.added} סצנות.${r.failed.length ? ` ${r.failed[0]}` : ''}` : `לא נוסף קול. ${r.failed[0] ?? ''}`);
+      emitChange();
+    } catch (e: any) { setState(`לא הצלחתי להוסיף קול: ${e?.message ?? e}`); } finally { setBusy(false); }
+  };
   const save = async (b64: string, mime: string) => {
     try {
       const uri = await device.writeFile(`${sb.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 60) || 'video'}.webm`, b64, 'base64');
@@ -80,13 +104,14 @@ function DocVideo({ id }: { id: number }) {
     } catch (e: any) { setState(`לא הצלחתי להוסיף תמונות: ${e?.message ?? e}`); } finally { setBusy(false); }
   };
   return <View style={{ gap: 6 }}>
-    <VideoPlayer key={replay} html={videoPlayerHtml(sb, d.images)} recordToken={rec}
+    <VideoPlayer key={replay} html={videoPlayerHtml(sb, d.images, d.audios)} recordToken={rec}
       onProgress={(p) => setState(`מקליט לקובץ: ${Math.round(p * 100)}%`)} onFile={save} onError={(m) => { setBusy(false); setState(m); }} />
-    <P dim>{sb.scenes.length} סצנות · {totalSeconds(sb)} שניות · בלי קול{missing ? ` · ${missing} סצנות בצבע, בלי תמונה` : ''}</P>
+    <P dim>{sb.scenes.length} סצנות · בערך {totalSeconds(sb)} שניות · {voiced ? `עם קול ב־${voiced} סצנות` : 'בלי קול'}{missing ? ` · ${missing} סצנות בצבע, בלי תמונה` : ''}</P>
     <Row style={{ flexWrap: 'wrap' }}>
       <Button small kind="quiet" title="לנגן שוב" onPress={() => setReplay(replay + 1)} />
       <Button small kind="quiet" title="שמירה כקובץ וידאו" busy={busy && (state ?? '').startsWith('מקליט')} disabled={busy} onPress={() => { setBusy(true); setState('מקליט לקובץ…'); setRec(rec + 1); }} />
       {missing ? <Button small kind="quiet" title="תמונה לכל סצנה" disabled={busy} onPress={pictures} /> : null}
+      {silent && d.voice ? <Button small kind="quiet" title="קול לכל סצנה" disabled={busy} onPress={voices} /> : null}
     </Row>
     {state ? <P dim>{state}</P> : null}
   </View>;
@@ -114,6 +139,14 @@ function NewVideo({ folder }: { folder: number | null }) {
         }, { waitMs: 1500, onProgress: (k, t) => setNote(`יוצר תמונות לסצנות: ${k} מתוך ${t}…`) });
         await repo.updateDocument(db, doc.id, JSON.stringify(r.storyboard));
         setNote(`הסרטון "${storyboard.title}" מוכן עם ${r.added} תמונות אמיתיות.${r.failed.length ? ` ${r.failed[0]}` : ''}`);
+        emitChange();
+      }
+      if (await hasVoice()) {
+        const cur = parseStoryboard((await repo.getDocument(db, doc.id))?.content ?? '') ?? storyboard;
+        setNote(`מקליט קול בעברית לסצנות…`);
+        const v = await voiceScenes(cur, folder, (k, t) => setNote(`מקליט קול לסצנות: ${k} מתוך ${t}…`));
+        await repo.updateDocument(db, doc.id, JSON.stringify(v.storyboard));
+        setNote(`הסרטון "${storyboard.title}" מוכן${v.added ? `, עם קול ב־${v.added} סצנות` : ''}.${v.failed.length ? ` ${v.failed[0]}` : ''}`);
         emitChange();
       }
     } catch (e: any) { setNote(`יצירת הסרטון נכשלה: ${e?.message ?? e}`); } finally { setBusy(false); }
@@ -212,7 +245,7 @@ export function DocsPanel() {
           <Button small kind="danger" title="מחיקה" onPress={async () => { if (await confirmAsk('מחיקת מסמך', `למחוק את "${d.title}" וכל הגרסאות שלו?`)) { await repo.deleteDocument(await initServices(), d.id); if (openId === d.id) setOpenId(null); emitChange(); } }} />
         </Row>
         {openId === d.id && open?.d ? <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8 }}>
-          {isImageDoc(open.d.format) || open.d.format === 'chart' || open.d.format === 'video' ? null : <P selectable>{open.d.content.slice(0, 4000)}{open.d.content.length > 4000 ? '…' : ''}</P>}
+          {open.d.format === 'audio' ? <P dim>קטע קול לסרטון. הוא מתנגן בתוך הסרטון.</P> : isImageDoc(open.d.format) || open.d.format === 'chart' || open.d.format === 'video' ? null : <P selectable>{open.d.content.slice(0, 4000)}{open.d.content.length > 4000 ? '…' : ''}</P>}
           {projects?.length ? <Row><P dim>תיקייה:</P><Chip text="בלי פרויקט" active={open.d.project_id == null} onPress={async () => { await repo.setDocumentProject(await initServices(), d.id, null); emitChange(); }} />{projects.map((p) => <Chip key={p.id} text={p.name} active={open.d!.project_id === p.id} onPress={async () => { await repo.setDocumentProject(await initServices(), d.id, p.id); emitChange(); }} />)}</Row> : null}
           <P style={{ fontWeight: '700' }}>גרסאות ({open.versions.length})</P>
           {open.versions.map((v) => (

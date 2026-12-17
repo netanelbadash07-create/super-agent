@@ -166,3 +166,36 @@ describe('Pollinations with an sk_ key', () => {
     expect(r.source).toBe('Pollinations');
   });
 });
+
+describe('spoken narration for videos', () => {
+  const { narrate } = require('../src/core/speech');
+  const { addSceneVoices, parseStoryboard, videoPlayerHtml } = require('../src/core/video');
+  const mp3 = new Uint8Array(3000).fill(1);
+  it('asks Pollinations for speech with the key and returns an mp3', async () => {
+    const calls: any[] = [];
+    const f: any = async (url: string, init: any) => { calls.push({ url, init }); return { ok: true, status: 200, headers: { get: () => 'audio/mpeg' }, arrayBuffer: async () => mp3.buffer }; };
+    const r = await narrate('שלום לכולם', { key: 'sk_abcdefghijklmnop1234', fetchImpl: f });
+    expect(r.dataUrl.startsWith('data:audio/mpeg;base64,')).toBe(true);
+    expect(calls[0].url).toContain('https://gen.pollinations.ai/audio/');
+    expect(calls[0].init.headers.Authorization).toBe('Bearer sk_abcdefghijklmnop1234');
+  });
+  it('says how to get a voice when no key is saved', async () => {
+    await expect(narrate('שלום', { fetchImpl: (async () => { throw new Error('no'); }) as any })).rejects.toThrow(/Pollinations/);
+  });
+  it('gives each captioned scene a voice and stops at a refused key', async () => {
+    const sb = parseStoryboard(JSON.stringify({ title: 't', scenes: [{ text: 'א', imagePrompt: 'a' }, { text: 'ב', imagePrompt: 'b' }, { text: 'ג', imagePrompt: 'c' }] }));
+    let n = 0;
+    const r = await addSceneVoices(sb, async () => { n++; if (n === 2) throw new Error('המפתח של Pollinations נדחה'); return 100 + n; });
+    expect(r.added).toBe(1);
+    expect(n).toBe(2);
+    expect(r.storyboard.scenes[0].audioId).toBe(101);
+    expect(parseStoryboard(JSON.stringify(r.storyboard)).scenes[0].audioId).toBe(101);
+  });
+  it('the player carries the sound and records it with the video', () => {
+    const sb = parseStoryboard(JSON.stringify({ title: 't', scenes: [{ text: 'א', imagePrompt: 'a', audioId: 7 }] }));
+    const html = videoPlayerHtml(sb, {}, { 7: 'data:audio/mpeg;base64,AAAA' });
+    expect(html).toContain('data:audio/mpeg;base64,AAAA');
+    expect(html).toContain('createMediaStreamDestination');
+    expect(html).toContain('codecs=vp8,opus');
+  });
+});

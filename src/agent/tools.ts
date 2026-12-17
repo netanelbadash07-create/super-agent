@@ -17,7 +17,8 @@ import { lastUsageSnapshot } from '../core/backgroundTick';
 import { generateImage, hasFastImages } from '../core/images';
 import { isImageDoc, imageMime } from '../lib/b64';
 import { chartProblem, chartSvg, parseChart, type ChartSpec, type ChartType } from '../lib/chart';
-import { planVideo, parseStoryboard, totalSeconds, addScenePictures } from '../core/video';
+import { planVideo, parseStoryboard, totalSeconds, addScenePictures, addSceneVoices } from '../core/video';
+import { narrate, hasVoice } from '../core/speech';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
 export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | 'documents';
@@ -469,7 +470,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_video', label: 'יצירת סרטון קצר', risk: 'safe', category: 'documents',
-    description: 'Make a short video (about 6 to 60 seconds, no sound) from a free description: a storyboard of scenes with Hebrew captions, played in the file center. When she saved an NVIDIA or Cloudflare key, a real AI picture is made for every scene. She can save it as a video file from the file center. Free.',
+    description: 'Make a short video (about 6 to 60 seconds) from a free description: a storyboard of scenes with Hebrew captions, played in the file center. When she saved an NVIDIA, Cloudflare or Pollinations key, a real AI picture is made for every scene; with a Pollinations key every caption is also spoken aloud in Hebrew. She can save it as a video file from the file center. Free.',
     parameters: { type: 'object', properties: { description: { type: 'string' }, seconds: { type: 'integer', description: 'Length in seconds, 6 to 60; default 20' } }, required: ['description'] },
     async execute(a, ctx) {
       const { storyboard, note } = await planVideo(ctx.engine(), str(a.description), a.seconds ? num(a.seconds) : 20);
@@ -483,8 +484,15 @@ export const TOOLS: ToolDef[] = [
         await repo.updateDocument(ctx.db, d.id, JSON.stringify(r.storyboard));
         pics = r.added ? ` נוספו ${r.added} תמונות אמיתיות לסצנות.` : ` התמונות לסצנות לא נוצרו: ${r.failed[0] ?? ''}.`;
       }
+      let voice = '';
+      if (await hasVoice()) {
+        const cur = parseStoryboard((await repo.getDocument(ctx.db, d.id))?.content ?? '') ?? storyboard;
+        const v = await addSceneVoices(cur, async (text) => (await repo.createDocument(ctx.db, `${storyboard.title}: קול`, 'audio', (await narrate(text, { fetchImpl: ctx.fetchImpl })).dataUrl)).id);
+        await repo.updateDocument(ctx.db, d.id, JSON.stringify(v.storyboard));
+        voice = v.added ? ` נוסף קול בעברית ל־${v.added} סצנות.` : ` הקול לא נוצר: ${v.failed[0] ?? ''}.`;
+      }
       const back = parseStoryboard((await repo.getDocument(ctx.db, d.id))?.content ?? '');
-      return ok(`הסרטון "${storyboard.title}" נשמר במרכז הקבצים (#${d.id}): ${storyboard.scenes.length} סצנות, ${totalSeconds(storyboard)} שניות. ${note}.${pics} אפשר לנגן אותו שם ולשמור כקובץ וידאו.`, { id: d.id, title: storyboard.title, scenes: storyboard.scenes.length }, !!back && back.scenes.length === storyboard.scenes.length, 'התסריט נשמר ונקרא בחזרה');
+      return ok(`הסרטון "${storyboard.title}" נשמר במרכז הקבצים (#${d.id}): ${storyboard.scenes.length} סצנות, ${totalSeconds(storyboard)} שניות. ${note}.${pics}${voice} אפשר לנגן אותו שם ולשמור כקובץ וידאו.`, { id: d.id, title: storyboard.title, scenes: storyboard.scenes.length }, !!back && back.scenes.length === storyboard.scenes.length, 'התסריט נשמר ונקרא בחזרה');
     },
   },
   {

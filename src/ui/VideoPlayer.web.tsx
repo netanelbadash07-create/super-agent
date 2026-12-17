@@ -21,5 +21,5 @@ export function VideoPlayer({ html, recordToken, ...ev }: { html: string; record
     return () => window.removeEventListener('message', on);
   }, []);
   useEffect(() => { if (recordToken) { try { ref.current?.scrollIntoView?.({ block: 'center' }); } catch {} } if (recordToken) ref.current?.contentWindow?.postMessage(JSON.stringify({ cmd: 'record' }), '*'); }, [recordToken]);
-  return React.createElement('iframe', { ref, srcDoc: html, sandbox: 'allow-scripts', title: 'סרטון', style: { width: '100%', aspectRatio: '9 / 16', maxHeight: 520, border: 0, background: '#000', borderRadius: 12 } });
+  return React.createElement('iframe', { ref, srcDoc: html, sandbox: 'allow-scripts', allow: 'autoplay', title: 'סרטון', style: { width: '100%', aspectRatio: '9 / 16', maxHeight: 520, border: 0, background: '#000', borderRadius: 12 } });
 }
