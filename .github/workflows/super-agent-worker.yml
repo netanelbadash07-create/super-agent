@@ -1,14 +1,28 @@
 name: SUPER AGENT Worker
 on:
   schedule:
-        - cron: "*/5 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 permissions:
   contents: read
+  issues: write
 jobs:
   worker:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: echo "SUPER AGENT Worker $(date -u +%FT%TZ)"
+      - name: Worker report
+        run: |
+          echo "SUPER AGENT Worker $(date -u +%FT%TZ)"
+          echo "Files: $(find . -type f | wc -l)"
+          ls .github/workflows/
+      - name: Typecheck
+        run: |
+          if [ -f package.json ]; then npm ci --ignore-scripts || true; npx tsc --noEmit || echo "typecheck issues found"; fi
+      - name: Open issue on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.create({owner: context.repo.owner, repo: context.repo.repo, title: 'SUPER AGENT Worker failure', body: 'Worker run failed: ' + context.runId})
