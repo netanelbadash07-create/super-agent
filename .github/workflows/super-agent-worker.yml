@@ -1,7 +1,7 @@
 name: SUPER AGENT Worker
 on:
   schedule:
-    - cron: "0 * * * *"
+        - cron: "*/5 * * * *"
   workflow_dispatch:
 permissions:
   contents: read
