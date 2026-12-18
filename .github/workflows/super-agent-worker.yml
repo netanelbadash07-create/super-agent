@@ -1,0 +1,14 @@
+name: SUPER AGENT Worker
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "SUPER AGENT Worker $(date -u +%FT%TZ)"
