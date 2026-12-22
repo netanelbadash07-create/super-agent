@@ -360,7 +360,13 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'search_memory', label: 'חיפוש בזיכרון', risk: 'safe', category: 'internal',
     description: 'Search saved memories.', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
-    async execute(a, ctx) { const l = await repo.searchMemories(ctx.db, str(a.query)); return ok(`${l.length} תוצאות`, l, true, 'נקרא מהזיכרון'); },
+    async execute(a, ctx) {
+      const run = ctx.runId != null ? await repo.getRun(ctx.db, ctx.runId) : null;
+      const conversation = run?.conversation_id != null ? await repo.getConversation(ctx.db, run.conversation_id) : null;
+      const projectId = conversation?.project_id ?? null;
+      const l = await repo.searchMemories(ctx.db, str(a.query), 8, projectId);
+      return ok(`${l.length} תוצאות`, l, true, 'נקרא מהזיכרון במסגרת הפרויקט הנוכחי');
+    },
   },
 
   // ---------- web ----------
