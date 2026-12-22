@@ -223,7 +223,7 @@ test('product playbooks give different workflow guidance to major app categories
   expect(productPlaybookFor('אפליקציית לימוד')).toContain('תרגול');
   expect(productPlaybookFor('כלי AI לכתיבה')).toContain('מצב יצירה');
   expect(productPlaybookFor('מערכת ניהול פרויקטים')).toContain('תור עבודה');
-  expect(productPlaybookFor('משהו מקורי')).toContain('מוצר ייעודי');
+  expect(productPlaybookFor('משהו מקורי')).toContain('רעיון חופשי');
 });
 test('product planning rejects screens that only rename the same layout', () => {
   const repetitive = { ...SPEC, screens: [
