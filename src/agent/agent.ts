@@ -52,7 +52,7 @@ export function asksToContinue(text: string): boolean {
   // to continue. Mentioning a next step or saying "I'll continue" is not a question.
   const normalized = (text || '').trim().replace(/[\s.!。]+$/g, '');
   if (!normalized) return false;
-  return /(?:רוצה שאמשיך|האם להמשיך|האם לבצע את השלב הבא|להמשיך|שאמשיך)\s*[?؟]?$|(?:shall i continue|should i continue|would you like me to continue|continue\\?)$/i.test(normalized);
+  return /(?:רוצה שאמשיך|האם להמשיך|האם לבצע את השלב הבא|להמשיך(?:\s+לשלב הבא)?|שאמשיך)\s*[?؟]?$|(?:shall i continue|should i continue|would you like me to continue)$/i.test(normalized);
 }
 
 /** Plan steps that are not finished yet. */
