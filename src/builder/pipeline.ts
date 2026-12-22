@@ -23,11 +23,12 @@ export interface Spec {
   flows: string[];
   product_type?: string; core_value?: string; primary_workflow?: string; navigation?: string; interaction_model?: string; visual_direction?: string; avoid_patterns?: string[];
   design: { primary: string; background: string; style: string; text?: string; accent?: string; font?: string; radius?: number; components?: string[]; screens?: { name: string; layout: string }[]; visual_direction?: string; layout_principles?: string[]; signature_elements?: string[]; navigation?: string; interaction_model?: string; avoid_patterns?: string[] };
+  external_requirements?: string[];
   success_criteria: string[]; assumptions: string[];
 }
 
 export interface Checkpoint { stage?: 'spec' | 'code' | 'qa' | 'done'; version?: number; fixRounds?: number; report?: QaReport }
-export interface QaReport { passed: boolean; issues: StaticIssue[]; runtime: RuntimeReport | null; review: string }
+export interface QaReport { passed: boolean; productionReady: boolean; integrationGaps: string[]; issues: StaticIssue[]; runtime: RuntimeReport | null; review: string }
 
 const FILE_FORMAT = `החזר את כל הקבצים בפורמט הזה בדיוק, בלי שום טקסט אחר:
 === FILE: index.html ===
@@ -156,6 +157,7 @@ ${problems.length ? `התוכנית הקודמת לא עברה בדיקת איכ
         navigation: String(s.navigation), interaction_model: String(s.interaction_model), visual_direction: String(s.visual_direction),
         avoid_patterns: Array.isArray(s.avoid_patterns) ? s.avoid_patterns.map(String).slice(0, 10) : [],
         design: s.design ?? { primary: '#2563eb', background: '#ffffff', style: '' },
+        external_requirements: Array.isArray(s.external_requirements) ? s.external_requirements.map(String).filter(Boolean).slice(0, 12) : [],
         success_criteria: s.success_criteria.map(String), assumptions: Array.isArray(s.assumptions) ? s.assumptions.map(String) : [],
       };
     } catch (e: any) {
@@ -303,7 +305,8 @@ ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
   review = `${review}${review ? ' · ' : ''}בדיקת אבטחה: ${security.length ? `${security.length} ממצאים` : 'לא נמצאו בעיות'}`;
   const qaCompleted = !review.startsWith('סקירת ה־QA לא הושלמה');
   const passed = qaCompleted && !issues.some((i) => i.severity === 'critical' || i.severity === 'major') && !!runtime?.done;
-  return { passed, issues, runtime, review };
+  const integrationGaps = (spec.external_requirements ?? []).map(String).filter(Boolean);
+  return { passed, productionReady: passed && integrationGaps.length === 0, integrationGaps, issues, runtime, review };
 }
 
 const MAX_FIX_ROUNDS = 2;
@@ -357,7 +360,7 @@ export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpo
   const out = await testAndFix(deps, projectId, spec, files, cp);
   files = out.files;
   await repo.saveBuilderFiles(deps.db, projectId, version, files);
-  await repo.updateBuilderProject(deps.db, projectId, { status: out.report.passed ? 'ready' : 'needs_fix', current_version: version });
+  await repo.updateBuilderProject(deps.db, projectId, { status: out.report.passed ? (out.report.productionReady ? 'ready' : 'needs_integration') : 'needs_fix', current_version: version });
   await deps.saveCheckpoint({ stage: 'done', version, report: out.report });
   return out.report;
 }
