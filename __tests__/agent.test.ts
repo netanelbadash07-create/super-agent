@@ -381,3 +381,29 @@ test('main chat prompt prioritizes natural answers, context and truthful executi
   expect(system).toContain('הקשר אישי ושיחתי');
   expect(system).toContain('גבול אמון למידע חיצוני');
 });
+
+test('memory retrieval uses recent user context as well as the current request', async () => {
+  const { db, deps, f } = await setup([textReply('ממשיך מההקשר הקודם.')]);
+  const conv = await repo.createConversation(db, 'בניית אפליקציה');
+  await repo.addMessage(db, conv.id, 'user', 'אני בונה אפליקציה לניהול תורים למספרה.');
+  await repo.addMessage(db, conv.id, 'assistant', 'הבנתי, נבנה מערכת תורים.');
+  await repo.addMemory(db, 'החלטה: באפליקציית ניהול תורים יש לכלול בחירת שירות, עובד, תאריך ושעה.', 'decision');
+  await startRun(deps as any, conv.id, 'תכנן את מסך הבית');
+  const prompt = f.calls[0].body.systemInstruction.parts[0].text;
+  expect(prompt).toContain('בחירת שירות, עובד, תאריך ושעה');
+});
+
+test('conversation-aware memory retrieval never crosses project boundaries', async () => {
+  const { db, deps, f } = await setup([textReply('בסדר')]);
+  const projectA = await repo.createProject(db, 'פרויקט א');
+  const projectB = await repo.createProject(db, 'פרויקט ב');
+  await repo.addMemory(db, 'PROJECT_A_CONTEXT_MEMORY', 'fact', projectA.id);
+  await repo.addMemory(db, 'PROJECT_B_SECRET_MEMORY', 'fact', projectB.id);
+  const conv = await repo.createConversation(db, 'שיחה בפרויקט א', projectA.id);
+  await repo.addMessage(db, conv.id, 'user', 'המשך את העבודה בפרויקט א');
+  await startRun(deps as any, conv.id, 'המשך');
+  const prompt = f.calls[0].body.systemInstruction.parts[0].text;
+  expect(prompt).toContain('PROJECT_A_CONTEXT_MEMORY');
+  expect(prompt).not.toContain('PROJECT_B_SECRET_MEMORY');
+});
+
