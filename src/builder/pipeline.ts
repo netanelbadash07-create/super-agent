@@ -210,11 +210,11 @@ export function implementationContractToken(value: string): string {
 /** A contract marker must belong to a real, non-hidden opening tag, never a comment or hidden placeholder. */
 function hasVisibleContractMarker(html: string, attribute: string, token: string): boolean {
   const source = html.replace(/<!--[\\s\\S]*?-->/g, '');
-  // Tokens come from implementationContractToken and contain only safe word characters and hyphens.
-  const match = new RegExp('<[a-z][\\\\w:-]*\\\\b(?=[^>]*\\\\b' + attribute + '="' + token + '")([^>]*)>', 'i').exec(source);
-  if (!match) return false;
-  const attrs = match[1];
-  return !/\\\\bhidden\\\\b|\\\\baria-hidden\\\\s*=\\\\s*["']true["']|\\\\bstyle\\\\s*=\\\\s*["'][^"']*display\\\\s*:\\\\s*none/i.test(attrs);
+  const tags = source.match(/<[a-z][^>]*>/gi) ?? [];
+  return tags.some((tag) =>
+    tag.includes(attribute + '="' + token + '"') &&
+    !/\\bhidden\\b|\\baria-hidden\\s*=\\s*["']true["']|\\bstyle\\s*=\\s*["'][^"']*display\\s*:\\s*none/i.test(tag)
+  );
 }
 
 /** Require explicit implementation markers on visible elements in the actual HTML. */
