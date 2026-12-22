@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -16,7 +16,7 @@ const BAD_JS = `document.getElementById('missing').addEventListener('click', fun
 const files = (js: string) => `=== FILE: index.html ===\n${GOOD_HTML}\n=== END FILE ===\n=== FILE: styles.css ===\nbody{font-family:sans-serif}\n=== END FILE ===\n=== FILE: app.js ===\n${js}\n=== END FILE ===`;
 const DESIGN_OBJECT = { primary: '#0f766e', background: '#ffffff', text: '#111827', accent: '#f59e0b', font: 'Rubik', radius: 14, style: 'אולפן יצירה עם היררכיה טיפוגרפית דרמטית', visual_direction: 'שפת עיצוב ייחודית עם אזור עבודה מרכזי, טיפוגרפיה חזקה, משטחים כהים ונקודות צבע מדודות שמכוונות את המשתמש לפעולה.', layout_principles: ['אזור עבודה מרכזי רחב', 'כלים מופיעים בהקשר לפעולה', 'היררכיה טיפוגרפית ברורה'], signature_elements: ['ציר זמן מודגש', 'מד עוצמה גרפי', 'סרגל כלים צף'], navigation: 'ניווט פרויקטים ואזור עבודה', interaction_model: 'פעולות ישירות בתוך סביבת העבודה עם משוב מיידי', avoid_patterns: ['גריד כרטיסים גנרי'], components: ['ציר זמן אינטראקטיבי', 'מד עוצמה', 'סרגל כלים צף', 'חלונית פרויקט'], screens: [{ name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי, מסלולי שמע וסרגל כלים צף.' }] };
 const DESIGN = JSON.stringify(DESIGN_OBJECT);
-const SPEC = { name: 'לקוחות', summary: 's', users: [], screens: [{ name: 'ראשי', purpose: 'p' }], data: [], flows: [], design: { primary: '#000', background: '#fff', style: '' }, success_criteria: ['אפשר להוסיף לקוח'], assumptions: [] };
+const SPEC = { name: 'לקוחות', summary: 'מערכת לניהול קשרי לקוחות לעסק קטן', product_type: 'מערכת CRM לעסק קטן', core_value: 'לרכז את כל הלקוחות והמעקבים במקום אחד', primary_workflow: 'פתיחת כרטיס לקוח, תיעוד שיחה וקביעת מעקב הבא', users: ['בעל עסק קטן ונציגי שירות'], navigation: 'ניווט צדדי בין לקוחות, משימות ודוחות', interaction_model: 'חיפוש לקוח, פתיחת כרטיס ועדכון היסטוריית קשר', visual_direction: 'סביבת עבודה עסקית צפופה ומאורגנת עם טיפוגרפיה ברורה', screens: [{ name: 'ראשי', purpose: 'סקירת לקוחות ומעקב יומי', layout: 'רשימת עבודה ממוקדת עם אזור חיפוש ופעולות מהירות', primary_action: 'פתיחת לקוח חדש', elements: ['חיפוש', 'רשימת לקוחות'] }], data: [{ entity: 'לקוח', fields: ['שם', 'טלפון', 'סטטוס'] }], flows: ['יצירת לקוח ועדכון פרטי קשר'], design: { primary: '#000', background: '#fff', style: '' }, success_criteria: ['אפשר להוסיף לקוח', 'אפשר לחפש לקוח קיים'], assumptions: [] };
 
 test('parses file blocks, including fenced content', () => {
   const f = parseFileBlocks('=== FILE: app.js ===\n```js\nx=1\n```\n=== END FILE ===');
@@ -168,6 +168,25 @@ test('clarifying questions are asked before building and the answers go into the
 });
 
 
+test('product planning rejects screens that only rename the same layout', () => {
+  const repetitive = { ...SPEC, screens: [
+    { name: 'לקוחות', purpose: 'ניהול לקוחות וחיפוש', layout: 'רשימת לקוחות עם חיפוש מהיר וסרגל פעולות קבוע בראש המסך', primary_action: 'פתיחת לקוח חדש' },
+    { name: 'משימות', purpose: 'מעקב משימות וחיפוש', layout: 'רשימת משימות עם חיפוש מהיר וסרגל פעולות קבוע בראש המסך', primary_action: 'יצירת משימה חדשה' },
+  ] };
+  expect(specQualityIssues(repetitive).some((x) => x.includes('דומות מדי מבחינה מבנית'))).toBe(true);
+});
+
+test('product planning rejects generic specs and retries with concrete feedback', async () => {
+  const shallow = { ...SPEC, product_type: '', core_value: 'ניהול', primary_workflow: '', users: [], navigation: '', interaction_model: '', visual_direction: '', flows: [], success_criteria: [], screens: [{ name: 'ראשי', purpose: 'מסך', layout: 'כרטיסים', primary_action: '' }] };
+  expect(specQualityIssues(shallow).length).toBeGreaterThan(5);
+  const f = fakeGemini([textReply(JSON.stringify(shallow)), textReply(JSON.stringify(SPEC))]);
+  const deps = { engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} }) } as any;
+  const planned = await makeSpec(deps, 'מערכת CRM לעסק קטן');
+  expect(planned.product_type).toBe('מערכת CRM לעסק קטן');
+  expect(f.calls).toHaveLength(2);
+  expect(f.calls[1].body.contents[0].parts[0].text).toContain('לא עברה בדיקת איכות');
+});
+
 test('designer step requires a complete original design and fixes unreadable text', async () => {
   const mk = (r: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(r).impl, sleep: async () => {} }) }) as any;
   const good = await designUi(mk([textReply(DESIGN)]), SPEC as any);
@@ -206,6 +225,29 @@ test('developer receives a concrete design contract and must implement every sig
   expect(prompt).toContain('אייקונים/איורים מקוריים ב־SVG');
 });
 
+test('a locally tested prototype with external requirements is not marked production-ready', async () => {
+  const { db, deps } = await builderDeps([textReply(JSON.stringify({ summary: 'הבדיקות המקומיות עברו', issues: [] }))]);
+  const p = await repo.createBuilderProject(db, 'CRM', 'מערכת CRM');
+  const spec = { ...SPEC, external_requirements: ['אימות משתמשים אמיתי', 'מסד נתונים משותף בענן'] };
+  const report = await runQa(deps as any, p.id, spec as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(true);
+  expect(report.productionReady).toBe(false);
+  expect(report.integrationGaps).toEqual(spec.external_requirements);
+});
+
+test('build status stays needs_integration when external services are required', async () => {
+  const spec = { ...SPEC, external_requirements: ['אימות משתמשים אמיתי', 'מסד נתונים משותף בענן'] };
+  const { db, deps } = await builderDeps([
+    textReply(JSON.stringify(spec)), textReply(DESIGN), textReply(files(GOOD_JS)),
+    textReply(JSON.stringify({ summary: 'הקוד המקומי תקין', issues: [] })),
+  ]);
+  const p = await repo.createBuilderProject(db, 'מערכת CRM', 'מערכת CRM עם משתמשים');
+  const report = await buildApp(deps as any, p.id, {});
+  expect(report.passed).toBe(true);
+  expect(report.productionReady).toBe(false);
+  expect((await repo.getBuilderProject(db, p.id))!.status).toBe('needs_integration');
+});
+
 test('each role can have its own model: planner, designer, developer and QA each ask their own engine', async () => {
   const asked: string[] = [];
   const replies: Record<string, string[]> = {
@@ -230,7 +272,7 @@ test('planner produces a product-specific spec instead of a generic dashboard', 
     interaction_model: 'ציר זמן וכלי עריכה',
     visual_direction: 'אולפן יצירה כהה עם ציר זמן בולט',
     avoid_patterns: ['Dashboard עסקי עם כרטיסי KPI'],
-    screens: [{ name: 'אולפן', purpose: 'יצירה', elements: ['ציר זמן'], layout: 'ציר זמן מרכזי עם מסלולי שמע', primary_action: 'הקלטה', unique_elements: ['פסי שמע'] }],
+    screens: [{ name: 'אולפן', purpose: 'יצירת מוזיקה ועריכת רצועות שמע', elements: ['ציר זמן'], layout: 'ציר זמן מרכזי עם מסלולי שמע', primary_action: 'הקלטת רצועה', unique_elements: ['פסי שמע'] }],
   };
   const f = fakeGemini([textReply(JSON.stringify(planned))]);
   const engine = new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} });

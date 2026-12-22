@@ -23,11 +23,12 @@ export interface Spec {
   flows: string[];
   product_type?: string; core_value?: string; primary_workflow?: string; navigation?: string; interaction_model?: string; visual_direction?: string; avoid_patterns?: string[];
   design: { primary: string; background: string; style: string; text?: string; accent?: string; font?: string; radius?: number; components?: string[]; screens?: { name: string; layout: string }[]; visual_direction?: string; layout_principles?: string[]; signature_elements?: string[]; navigation?: string; interaction_model?: string; avoid_patterns?: string[] };
+  external_requirements?: string[];
   success_criteria: string[]; assumptions: string[];
 }
 
 export interface Checkpoint { stage?: 'spec' | 'code' | 'qa' | 'done'; version?: number; fixRounds?: number; report?: QaReport }
-export interface QaReport { passed: boolean; issues: StaticIssue[]; runtime: RuntimeReport | null; review: string }
+export interface QaReport { passed: boolean; productionReady: boolean; integrationGaps: string[]; issues: StaticIssue[]; runtime: RuntimeReport | null; review: string }
 
 const FILE_FORMAT = `החזר את כל הקבצים בפורמט הזה בדיוק, בלי שום טקסט אחר:
 === FILE: index.html ===
@@ -80,29 +81,91 @@ export function withAnswers(description: string, qa: { q: string; a: string }[])
 
 const roleEng = (deps: BuilderDeps, role: string) => deps.engineFor?.(role) ?? deps.engine();
 
+function layoutSimilarity(a: string, b: string): number {
+  const stop = new Set(['מסך', 'אזור', 'המסך', 'רכיב', 'כולל', 'מרכזי', 'ראשי', 'משני', 'עם', 'של', 'על', 'את', 'לפי', 'המשתמש']);
+  const tokens = (v: string) => new Set(v.toLowerCase().replace(/[^א-תa-z0-9]+/gi, ' ').split(/\s+/).filter((x) => x.length > 2 && !stop.has(x)));
+  const x = tokens(a), y = tokens(b);
+  if (!x.size || !y.size) return 0;
+  const common = [...x].filter((v) => y.has(v)).length;
+  return common / (x.size + y.size - common);
+}
+
+/** Reject shallow or template-like product plans before any code is generated. */
+export function specQualityIssues(s: any): string[] {
+  const issues: string[] = [];
+  if (typeof s?.product_type !== 'string' || s.product_type.trim().length < 3) issues.push('סוג מוצר מדויק חסר');
+  if (typeof s?.core_value !== 'string' || s.core_value.trim().length < 12) issues.push('הערך המרכזי למשתמש לא מוגדר מספיק');
+  if (typeof s?.primary_workflow !== 'string' || s.primary_workflow.trim().length < 20) issues.push('הזרימה המרכזית לא מתוארת מתחילתה ועד סופה');
+  if (!Array.isArray(s?.users) || !s.users.some((x: any) => String(x).trim().length > 3)) issues.push('קהל היעד חסר');
+  if (!Array.isArray(s?.screens) || !s.screens.length) issues.push('לא הוגדרו מסכים');
+  else {
+    const names = new Set<string>();
+    for (const screen of s.screens) {
+      if (!String(screen?.name ?? '').trim()) issues.push('יש מסך בלי שם');
+      else if (names.has(String(screen.name).trim())) issues.push(`שם המסך "${screen.name}" חוזר`);
+      else names.add(String(screen.name).trim());
+      if (String(screen?.purpose ?? '').trim().length < 8) issues.push(`מטרת המסך "${screen?.name ?? '?'}" לא ברורה`);
+      if (String(screen?.layout ?? '').trim().length < 20) issues.push(`הפריסה של המסך "${screen?.name ?? '?'}" כללית או חסרה`);
+      if (String(screen?.primary_action ?? '').trim().length < 5) issues.push(`הפעולה המרכזית במסך "${screen?.name ?? '?'}" חסרה`);
+    }
+    if (s.screens.length > 1) {
+      const layouts = s.screens.map((x: any) => String(x?.layout ?? ''));
+      if (new Set(layouts.map((x: string) => x.toLowerCase().replace(/[^א-תa-z0-9]+/gi, ' ').trim())).size < 2) issues.push('כל המסכים משתמשים באותה פריסה');
+      else {
+        for (let i = 0; i < layouts.length; i++) for (let j = i + 1; j < layouts.length; j++) {
+          if (layoutSimilarity(layouts[i], layouts[j]) >= 0.72) issues.push('הפריסות של ' + s.screens[i].name + ' ו־' + s.screens[j].name + ' דומות מדי מבחינה מבנית');
+        }
+      }
+    }
+  }
+  if (typeof s?.navigation !== 'string' || s.navigation.trim().length < 12) issues.push('לא נבחר מבנה ניווט שמתאים למוצר');
+  if (typeof s?.interaction_model !== 'string' || s.interaction_model.trim().length < 18) issues.push('מודל האינטראקציה לא מוגדר');
+  if (typeof s?.visual_direction !== 'string' || s.visual_direction.trim().length < 25) issues.push('חסרה שפה חזותית קונקרטית');
+  if (!Array.isArray(s?.flows) || !s.flows.length) issues.push('לא הוגדרו זרימות משתמש');
+  if (!Array.isArray(s?.success_criteria) || s.success_criteria.length < 2) issues.push('נדרשים לפחות שני קריטריוני הצלחה');
+  return issues;
+}
+
 export async function makeSpec(deps: BuilderDeps, description: string): Promise<Spec> {
   const planner = roleById('planner')!, designer = roleById('designer')!;
-  const res = await roleEng(deps, 'planner').generate({
-    system: `${planner.system}\n${designer.system}`,
-    json: true, temperature: 0.4, maxOutputTokens: 8000,
-    contents: [{ role: 'user', parts: [{ text: `תכנן מוצר אמיתי ומובחן לפי הבקשה. אל תתחיל מתבנית מוכנה ואל תניח שכל מוצר הוא Dashboard. קודם זהה את סוג המוצר, המשתמשים, הפעולה המרכזית והחוויה המתאימה לו.
+  let problems: string[] = [];
+  let lastError = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await roleEng(deps, 'planner').generate({
+        system: `${planner.system}\\n${designer.system}`,
+        json: true, temperature: attempt === 0 ? 0.35 : 0.25, maxOutputTokens: 10000,
+        contents: [{ role: 'user', parts: [{ text: `תכנן מוצר אמיתי ומובחן לפי הבקשה. אל תתחיל מתבנית מוכנה ואל תניח שכל מוצר הוא Dashboard. קודם זהה את סוג המוצר, המשתמשים, הפעולה המרכזית והחוויה המתאימה לו.
 
 הבקשה: ${description}
 
-חשוב על המוצר עצמו: האם זו חנות, כלי יצירה, מערכת ניהול, קהילה, לימוד, בריאות, פיננסים, משחק, כלי עבודה, מערכת הזמנות או משהו אחר? בחר מבנה ומודל אינטראקציה שמתאימים דווקא אליו. תן לכל מסך תפקיד שונה, פעולה ראשית ורכיבים ייחודיים. אל תחזור על אותו מבנה בכל המסכים.
+חשוב על המוצר עצמו: האם זו חנות, כלי יצירה, מערכת ניהול, קהילה, לימוד, בריאות, פיננסים, משחק, כלי עבודה, מערכת הזמנות או משהו אחר? בחר מבנה ומודל אינטראקציה שמתאימים דווקא אליו. תן לכל מסך תפקיד שונה, פעולה ראשית, פריסה מפורטת ורכיבים ייחודיים. הגדר מודל נתונים וזרימות עסקיות רלוונטיות; אל תוסיף התחברות, תשלומים או שרת אם אינם נחוצים. אל תחזור על אותו מבנה בכל המסכים.
+
+${problems.length ? `התוכנית הקודמת לא עברה בדיקת איכות. תקן את כל הנקודות הבאות: ${problems.join('; ')}. אל תשמיט שדות ואל תחזיר טקסט כללי.` : ''}
 
 החזר JSON בלבד במבנה:
-{"name":"...","summary":"...","product_type":"סוג המוצר המדויק","core_value":"הערך המרכזי למשתמש","primary_workflow":"המסלול המרכזי מתחילתו ועד סופו","users":["..."],"navigation":"סוג הניווט והסיבה לבחירה","interaction_model":"איך המשתמש עובד עם המוצר","visual_direction":"כיוון עיצוב מקורי וקונקרטי: אווירה, קומפוזיציה, היררכיה, טיפוגרפיה ושימוש בצבע","avoid_patterns":["תבניות גנריות שאסור להשתמש בהן כאן"],"screens":[{"name":"...","purpose":"...","elements":["..."],"layout":"פריסת המסך הספציפית","primary_action":"הפעולה החשובה במסך","unique_elements":["רכיבים ייחודיים למסך"]}],"data":[{"entity":"...","fields":["..."]}],"flows":["..."],"design":{"primary":"#hex","background":"#hex","style":"כיוון חזותי קצר"},"success_criteria":["קריטריון שאפשר לבדוק"],"assumptions":["..."]}
-עד 7 מסכים ועד 10 קריטריונים. אל תמלא שדות במילים כלליות כמו 'מודרני', 'נקי' או 'יפה'; פרט החלטות אמיתיות.` }] }],
-  });
-  const s = extractJson(res.text);
-  if (!s?.name || !Array.isArray(s.screens) || !s.screens.length) throw new Error('התוכנית שהתקבלה חסרה שם או מסכים');
-  return {
-    name: String(s.name), summary: String(s.summary ?? ''), users: s.users ?? [], screens: s.screens, data: s.data ?? [],
-    flows: s.flows ?? [], product_type: String(s.product_type ?? ''), core_value: String(s.core_value ?? ''), primary_workflow: String(s.primary_workflow ?? ''), navigation: String(s.navigation ?? ''), interaction_model: String(s.interaction_model ?? ''), visual_direction: String(s.visual_direction ?? ''), avoid_patterns: Array.isArray(s.avoid_patterns) ? s.avoid_patterns.map(String).slice(0, 10) : [],
-    design: s.design ?? { primary: '#2563eb', background: '#ffffff', style: '' },
-    success_criteria: s.success_criteria ?? [], assumptions: s.assumptions ?? [],
-  };
+{"name":"...","summary":"...","product_type":"סוג המוצר המדויק","core_value":"הערך המרכזי למשתמש","primary_workflow":"המסלול המרכזי מתחילתו ועד סופו","users":["..."],"navigation":"סוג הניווט והסיבה לבחירה","interaction_model":"איך המשתמש עובד עם המוצר בפועל","visual_direction":"כיוון עיצוב מקורי וקונקרטי: אווירה, קומפוזיציה, היררכיה, טיפוגרפיה ושימוש בצבע","avoid_patterns":["תבניות גנריות שאסור להשתמש בהן כאן"],"screens":[{"name":"...","purpose":"...","elements":["..."],"layout":"פריסת המסך הספציפית, כולל אזורים והיררכיה","primary_action":"הפעולה החשובה במסך","unique_elements":["רכיבים ייחודיים למסך"]}],"data":[{"entity":"...","fields":["..."]}],"flows":["..."],"design":{"primary":"#hex","background":"#hex","style":"כיוון חזותי קצר"},"external_requirements":["רק שירותים חיצוניים שבאמת נדרשים למוצר: התחברות, מסד נתונים משותף, תשלומים, דוא״ל וכו׳; מערך ריק אם אין צורך"],"success_criteria":["קריטריון שאפשר לבדוק"],"assumptions":["..."]}
+עד 8 מסכים ועד 12 קריטריונים. אל תמלא שדות במילים כלליות כמו 'מודרני', 'נקי' או 'יפה'; פרט החלטות אמיתיות.` }] }],
+      });
+      const s = extractJson(res.text);
+      problems = specQualityIssues(s);
+      if (problems.length) continue;
+      return {
+        name: String(s.name), summary: String(s.summary ?? ''), users: s.users.map(String), screens: s.screens,
+        data: Array.isArray(s.data) ? s.data : [], flows: s.flows.map(String),
+        product_type: String(s.product_type), core_value: String(s.core_value), primary_workflow: String(s.primary_workflow),
+        navigation: String(s.navigation), interaction_model: String(s.interaction_model), visual_direction: String(s.visual_direction),
+        avoid_patterns: Array.isArray(s.avoid_patterns) ? s.avoid_patterns.map(String).slice(0, 10) : [],
+        design: s.design ?? { primary: '#2563eb', background: '#ffffff', style: '' },
+        external_requirements: Array.isArray(s.external_requirements) ? s.external_requirements.map(String).filter(Boolean).slice(0, 12) : [],
+        success_criteria: s.success_criteria.map(String), assumptions: Array.isArray(s.assumptions) ? s.assumptions.map(String) : [],
+      };
+    } catch (e: any) {
+      lastError = String(e?.message ?? e).slice(0, 160);
+      problems = [`תשובת התכנון לא תקינה: ${lastError}`];
+    }
+  }
+  throw new Error(`תכנון המוצר לא עבר בדיקת איכות גם אחרי ניסיון תיקון: ${problems.join('; ')}`);
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -127,6 +190,9 @@ function designQualityIssues(d: any, spec: Spec): string[] {
   if (missing.length) problems.push(`חסרה קומפוזיציה מפורטת למסכים: ${missing.join(', ')}`);
   const uniqueLayouts = new Set(layouts.map((s: any) => String(s.layout).toLowerCase().replace(/[^א-תa-z0-9]+/gi, ' ').trim()));
   if (spec.screens.length > 1 && uniqueLayouts.size < Math.min(2, spec.screens.length)) problems.push('הפריסות חוזרות על עצמן במקום להתאים לתפקיד של כל מסך');
+  for (let i = 0; i < layouts.length; i++) for (let j = i + 1; j < layouts.length; j++) {
+    if (layoutSimilarity(String(layouts[i].layout), String(layouts[j].layout)) >= 0.72) problems.push('הפריסות של ' + layouts[i].name + ' ו־' + layouts[j].name + ' דומות מדי מבחינה מבנית');
+  }
   if (typeof d?.navigation !== 'string' || d.navigation.trim().length < 8) problems.push('חסר הסבר על מבנה הניווט');
   if (typeof d?.interaction_model !== 'string' || d.interaction_model.trim().length < 12) problems.push('חסר מודל אינטראקציה שמסביר איך משתמשים במוצר');
   return problems;
@@ -182,7 +248,7 @@ export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFi
   const dev = roleById('developer')!, arch = roleById('architect')!;
   const res = await roleEng(deps, 'developer').generate({
     system: `${arch.system}\n${dev.system}`, temperature: 0.35, maxOutputTokens: 60000,
-    contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nחוזה מימוש העיצוב — חובה:\n1. קרא את כל אובייקט האפיון והעיצוב שמופיע למעלה. אל תתייחס אליו כהשראה כללית: תרגם בפועל את visual_direction, layout_principles, signature_elements, components, navigation, interaction_model ואת screens[].layout ל־HTML, CSS ו־JavaScript.\n2. לכל מסך באפיון בנה קומפוזיציה ייחודית לפי layout שלו. אל תסתפק בשינוי כותרת או צבע.\n3. כל signature_element חייב להופיע כרכיב ממשי ומזוהה בממשק, עם התנהגות או תוכן מתאים. אל תכתוב אותו רק כהערה או טקסט.\n4. צור זהות מוצרית שלמה: היררכיית טיפוגרפיה, מערכת ריווח, צבעי תפקיד, צורות, משטחים, אייקונים/איורים מקוריים ב־SVG ופרטי מיקרו־אינטראקציה. אל תשתמש בהם כקישוט ללא תפקיד.\n5. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור. משתמש חדש צריך להבין מה לעשות תוך שניות.\n6. אל תשתמש בפריסת Dashboard, כרטיסים, רשימות או טאבים כברירת מחדל. השתמש בהם רק אם הם הממשק הטבעי של סוג המוצר.\n7. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/שגיאה/הצלחה היכן שרלוונטי ואינטראקציות עובדות. אין כפתורי דמה.\n8. לפני סיום, בדוק בעצמך שכל מסך, רכיב חתימה וזרימה מרכזית מהאפיון אכן ממומשים בקוד.\n9. אל תשתמש בעיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
+    contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nגבול יכולות מחייב: המנוע הנוכחי בונה אפליקציית ווב מקומית ללא שרת, ללא מסד נתונים מרוחק וללא ספקי צד שלישי. אם external_requirements אינו ריק, אל תעמיד פנים שחיבור כזה קיים ואל תשמור סודות או תשלומים מקומית. בנה הדגמת זרימה מקומית בטוחה בלבד, הצג בבירור מה דורש חיבור חיצוני, ואל תציג את המוצר כמוכן לייצור.\n\nחוזה מימוש העיצוב — חובה:\n1. קרא את כל אובייקט האפיון והעיצוב שמופיע למעלה. אל תתייחס אליו כהשראה כללית: תרגם בפועל את visual_direction, layout_principles, signature_elements, components, navigation, interaction_model ואת screens[].layout ל־HTML, CSS ו־JavaScript.\n2. לכל מסך באפיון בנה קומפוזיציה ייחודית לפי layout שלו. אל תסתפק בשינוי כותרת או צבע.\n3. כל signature_element חייב להופיע כרכיב ממשי ומזוהה בממשק, עם התנהגות או תוכן מתאים. אל תכתוב אותו רק כהערה או טקסט.\n4. צור זהות מוצרית שלמה: היררכיית טיפוגרפיה, מערכת ריווח, צבעי תפקיד, צורות, משטחים, אייקונים/איורים מקוריים ב־SVG ופרטי מיקרו־אינטראקציה. אל תשתמש בהם כקישוט ללא תפקיד.\n5. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור. משתמש חדש צריך להבין מה לעשות תוך שניות.\n6. אל תשתמש בפריסת Dashboard, כרטיסים, רשימות או טאבים כברירת מחדל. השתמש בהם רק אם הם הממשק הטבעי של סוג המוצר.\n7. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/שגיאה/הצלחה היכן שרלוונטי ואינטראקציות עובדות. אין כפתורי דמה.\n8. לפני סיום, בדוק בעצמך שכל מסך, רכיב חתימה וזרימה מרכזית מהאפיון אכן ממומשים בקוד.\n9. אל תשתמש בעיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
   });
   const files = parseFileBlocks(res.text);
   if (!files.length) throw new Error('המודל לא החזיר קבצים בפורמט הנדרש');
@@ -223,7 +289,7 @@ export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, fi
     const res = await roleEng(deps, 'qa').generate({
       system: qa.system, json: true, temperature: 0.1, maxOutputTokens: 4000,
       contents: [{ role: 'user', parts: [{ text: `בדוק את הקוד מול קריטריוני ההצלחה וגם בצע ביקורת מוצר ועיצוב. בדוק שהאפליקציה באמת ייחודית לסוג המוצר, שהמסכים אינם וריאציות של אותה תבנית, ושיש בה זרימות ופעולות אמיתיות. בדוק אחד-אחד שכל layout ו־signature_element שהוגדרו באפיון קיבלו מימוש חזותי והתנהגותי בקוד. זהה פער בין העיצוב שהובטח לבין מה שבאמת נבנה. דווח על בעיות קונקרטיות ולא על העדפות אישיות.
-אפיון מוצר: ${JSON.stringify({ product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, visual_direction: spec.visual_direction, screens: spec.screens, design: spec.design })}\nקריטריוני הצלחה: ${JSON.stringify(spec.success_criteria)}
+אפיון מוצר: ${JSON.stringify({ product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, visual_direction: spec.visual_direction, screens: spec.screens, design: spec.design, external_requirements: spec.external_requirements ?? [] })}\nקריטריוני הצלחה: ${JSON.stringify(spec.success_criteria)}
 קבצים:
 ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
 החזר JSON: {"summary":"...","issues":[{"severity":"critical|major|minor","file":"...","message":"..."}]}. אם המסכים נראים גנריים, זהה בדיוק מה חסר ואיזה שינוי יפתור זאת.` }] }],
@@ -239,7 +305,8 @@ ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
   review = `${review}${review ? ' · ' : ''}בדיקת אבטחה: ${security.length ? `${security.length} ממצאים` : 'לא נמצאו בעיות'}`;
   const qaCompleted = !review.startsWith('סקירת ה־QA לא הושלמה');
   const passed = qaCompleted && !issues.some((i) => i.severity === 'critical' || i.severity === 'major') && !!runtime?.done;
-  return { passed, issues, runtime, review };
+  const integrationGaps = (spec.external_requirements ?? []).map(String).filter(Boolean);
+  return { passed, productionReady: passed && integrationGaps.length === 0, integrationGaps, issues, runtime, review };
 }
 
 const MAX_FIX_ROUNDS = 2;
@@ -293,7 +360,7 @@ export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpo
   const out = await testAndFix(deps, projectId, spec, files, cp);
   files = out.files;
   await repo.saveBuilderFiles(deps.db, projectId, version, files);
-  await repo.updateBuilderProject(deps.db, projectId, { status: out.report.passed ? 'ready' : 'needs_fix', current_version: version });
+  await repo.updateBuilderProject(deps.db, projectId, { status: out.report.passed ? (out.report.productionReady ? 'ready' : 'needs_integration') : 'needs_fix', current_version: version });
   await deps.saveCheckpoint({ stage: 'done', version, report: out.report });
   return out.report;
 }
@@ -313,7 +380,7 @@ export async function modifyApp(deps: BuilderDeps, projectId: number, request: s
   const out = await testAndFix(deps, projectId, spec, next, { stage: 'qa', version });
   next = out.files;
   await repo.saveBuilderFiles(deps.db, projectId, version, next);
-  await repo.updateBuilderProject(deps.db, projectId, { status: out.report.passed ? 'ready' : 'needs_fix', current_version: version });
+  await repo.updateBuilderProject(deps.db, projectId, { status: out.report.passed ? (out.report.productionReady ? 'ready' : 'needs_integration') : 'needs_fix', current_version: version });
   await deps.saveCheckpoint({ stage: 'done', version, report: out.report });
   return out.report;
 }

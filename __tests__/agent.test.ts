@@ -44,6 +44,39 @@ test('plans, runs real tools with verification, then answers', async () => {
   expect(fr[1].functionResponse.response.verified).toBe(true);
 });
 
+test('chat receives recent verified execution history and a larger conversation window', async () => {
+  const { db, deps, f } = await setup([textReply('המשכתי לפי ההחלטה הקודמת.')]);
+  const conv = await repo.createConversation(db, 'פרויקט מתמשך');
+  const previous = await repo.createRun(db, 'הקמת סביבת פיתוח', conv.id);
+  await repo.addStep(db, { run_id: previous.id, kind: 'tool', tool: 'create_project', input: '{}', output: 'נוצר פרויקט SUPER AGENT', ok: 1, verified: 1, detail: 'נבדק' });
+  await repo.updateRun(db, previous.id, { status: 'done' });
+  await repo.addMessage(db, conv.id, 'user', 'תמשיך מההתקדמות הקודמת');
+  const out = await startRun(deps as any, conv.id, 'תמשיך מההתקדמות הקודמת');
+  expect(out.status).toBe('done');
+  const request = f.calls[0].body;
+  expect(request.systemInstruction.parts[0].text).toContain('היסטוריית ביצוע רלוונטית');
+  expect(request.systemInstruction.parts[0].text).toContain('הקמת סביבת פיתוח');
+  expect(request.systemInstruction.parts[0].text).toContain('נוצר פרויקט SUPER AGENT');
+});
+
+test('chat context does not leak memories or tasks from another project', async () => {
+  const { db, deps, f } = await setup([textReply('קיבלתי.')]);
+  const privateProject = await repo.createProject(db, 'פרויקט פרטי', 'מידע מבודד');
+  await repo.addMemory(db, 'PROJECT_ONLY_SECRET_FACT', 'preference', privateProject.id);
+  await repo.addMemory(db, 'GENERAL_USER_PREFERENCE', 'preference', null);
+  await repo.createTask(db, { title: 'PROJECT_ONLY_TASK', project_id: privateProject.id });
+  await repo.createTask(db, { title: 'GENERAL_TASK', project_id: null });
+  const conv = await repo.createConversation(db, 'שיחה כללית');
+  await repo.addMessage(db, conv.id, 'user', 'שלום');
+  await startRun(deps as any, conv.id, 'שלום');
+  const prompt = f.calls[0].body.systemInstruction.parts[0].text;
+  expect(prompt).toContain('GENERAL_USER_PREFERENCE');
+  expect(prompt).toContain('GENERAL_TASK');
+  expect(prompt).not.toContain('PROJECT_ONLY_SECRET_FACT');
+  expect(prompt).not.toContain('PROJECT_ONLY_TASK');
+  expect(prompt).not.toContain('פרויקט פרטי');
+});
+
 test('sensitive action waits for approval and runs only after approval', async () => {
   const { db, deps, device } = await setup([
     callReply('share_text', { text: 'הצעת מחיר' }),
@@ -158,17 +191,19 @@ test('business tools compute a real finance report', async () => {
 
 test('team_review runs specialists in parallel and merges with the chief manager', async () => {
   const { db, deps, f } = await setup([
-    callReply('team_review', { task: 'תכנן אפליקציית תורים', roles: ['planner', 'designer', 'qa'] }),
-    textReply('תוכנית מתכנן'), textReply('עיצוב'), textReply('בדיקות'), textReply('החלטה מאוחדת'),
+    callReply('team_review', { task: 'תכנן אפליקציית תורים', roles: ['planner', 'designer', 'ai_engineer', 'qa'] }),
+    textReply('תוכנית מתכנן'), textReply('עיצוב'), textReply('תכנון AI'), textReply('בדיקות'), textReply('החלטה מאוחדת'),
     textReply('הצוות סיים.'),
   ]);
   const out = await startRun(deps as any, null, 'תכנן');
   const step = (await repo.listSteps(db, out.runId)).find((s) => s.tool === 'team_review')!;
   expect(step.ok).toBe(1);
   expect(step.verified).toBe(1);
-  const systems = f.calls.slice(1, 4).map((c) => c.body.systemInstruction.parts[0].text);
+  const systems = f.calls.slice(1, 5).map((c) => c.body.systemInstruction.parts[0].text);
   expect(systems.some((t: string) => t.includes('מעצב'))).toBe(true);
-  expect(f.calls[4].body.contents[0].parts[0].text).toContain('תשובות המומחים');
+  expect(systems.some((t: string) => t.includes('מהנדס AI'))).toBe(true);
+  expect(f.calls[5].body.contents[0].parts[0].text).toContain('תשובות המומחים');
+  expect(f.calls[5].body.contents[0].parts[0].text).toContain('קריטריון הקבלה');
 });
 
 test('a change request does not run the action and asks the agent to prepare it again', async () => {
