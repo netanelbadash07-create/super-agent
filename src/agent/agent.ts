@@ -200,6 +200,7 @@ export async function decideApproval(deps: AgentDeps, approvalId: number, approv
   if (!ap || ap.status !== 'pending') return null;
   const tool = TOOL_MAP[ap.tool];
   let note: string;
+  // Claim the pending approval with a conditional DB update before running any side effect.
   if (!approve || !tool) {
     const change = (changeRequest ?? '').trim();
     const claimed = await repo.transitionApprovalStatus(db, approvalId, 'pending', 'rejected', change ? `ביקשה שינוי: ${change}` : undefined, decidedBy);
