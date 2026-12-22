@@ -214,7 +214,7 @@ export const listMessages = (db: Db, conversation_id: number, limit = 200) =>
 export async function earlierConversationDigest(db: Db, conversation_id: number, keep = 30): Promise<string> {
   const older = await db.all<Message>('SELECT * FROM messages WHERE conversation_id = ? AND id < (SELECT COALESCE(MIN(id), 0) FROM (SELECT id FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?)) ORDER BY id ASC', [conversation_id, conversation_id, keep]);
   if (!older.length) return '';
-  const compact = (value: string, max: number) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const compact = (value: string, max: number) => String(value ?? '').replace(/\s+/g, ' ').slice(0, max);
   const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean)));
   const userTurns = older.filter((m) => m.role === 'user').map((m) => compact(m.text, 240));
   const decisionPattern = /מאשר|אישרתי|בחרתי|החלטתי|חשוב לי|אני רוצה|אני לא רוצה|אל ת|בלי חיוב|ללא חיוב|ללא תשלום|תקציב|from now on|going forward|do not|don't/i;
