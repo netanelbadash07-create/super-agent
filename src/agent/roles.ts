@@ -40,11 +40,14 @@ export function roleForGoal(goal: string): RoleId | null {
   if (/\b(security|privacy|vulnerability|exploit|permission|authentication|authorization)\b|אבטח|פרטיות|הרשאות|התחברות|אימות משתמש/.test(q)) return 'security';
   if (/\b(research|investigate|latest|sources|compare|benchmark|market research)\b|מחקר|חקור|בדוק לעומק|מקורות|השוואת ספקים|מה חדש/.test(q)) return 'researcher';
   if (/\b(ai|llm|rag|agent|agents|model|prompt|embedding|inference|gemini|claude|gpt)\b|בינה מלאכותית|סוכן ai|סוכני ai|מודל שפה|בחירת מודל|מערכת ai/.test(q)) return 'ai_engineer';
+  if (/\b(ux|ui|visual design|interface design|wireframe|design system|branding)\b|עיצוב ממשק|חוויית משתמש|חווית משתמש|עיצוב מסכים|שפה חזותית|מערכת עיצוב|מיתוג/.test(q)) return 'designer';
+  if (/\b(automation|automate|reminder|schedule|recurring task|workflow automation)\b|אוטומציה|אוטומציות|תזכורת|תזכורות|תזמן|תזמון|משימה חוזרת|פעולה חוזרת/.test(q)) return 'automation';
+  if (/\b(project status|project tracking|task management|kanban|sprint|milestone tracking)\b|ניהול משימות|מעקב משימות|סטטוס פרויקט|התקדמות פרויקט|לוח משימות|ספרינט|חסמים בפרויקט/.test(q)) return 'pm';
   if (/\b(app|application|website|web app|mobile app|product architecture|build an app)\b|בנה אפליקציה|תיצור אפליקציה|פיתוח אפליקציה|בונה אפליקציות|ארכיטקטורת מוצר/.test(q)) return 'architect';
   if (/\b(code|coding|debug|bug|typescript|javascript|python|sql|api|repository|repo|github|build|compile|test)\b|קוד|תכנות|תכנת|באג|תקלה בקוד|שגיאה בקוד|typescript|javascript|מסד נתונים/.test(q)) return 'developer';
   if (/\b(business|startup|pricing|revenue|market|customers|strategy|pitch|funding)\b|עסק|סטארטאפ|תמחור|הכנסות|לקוחות|אסטרטגיה|משקיעים|תוכנית עסקית/.test(q)) return 'business';
   if (/\b(write|rewrite|translate|copy|content|email|article|post|document)\b|כתוב|נסח|שכתב|תרגם|תוכן|מייל|מאמר|פוסט/.test(q)) return 'content';
-  if (/\b(plan|roadmap|project|milestone|workflow|architecture)\b|תוכנית|תכנן|תכנון|פרויקט|מפת דרכים|ארכיטקטורה|שלבים/.test(q)) return 'planner';
+  if (/\b(plan|roadmap|project|milestone|workflow|architecture)\b|תוכנית|תכנן|תכנון|פרויקט|מפת דרכים|ארכיטקטורה|שלבים/.test(q));
   return null;
 }
 
