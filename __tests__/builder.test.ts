@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -233,4 +233,21 @@ test('designer stores a distinct visual language, signature elements and screen 
   expect(result.design.visual_direction).toContain('קונסולת אולפן');
   expect(result.design.signature_elements).toEqual(['פסי שמע', 'מד עוצמה']);
   expect(result.design.screens?.[0].layout).toContain('ציר זמן רחב');
+});
+
+
+test('QA rejects a generic repetitive UI even when the code runs', async () => {
+  const f = fakeGemini([textReply(JSON.stringify({
+    summary: 'הקוד עובד אבל העיצוב גנרי',
+    issues: [{ severity: 'major', file: 'styles.css', message: 'כל המסכים משתמשים באותו גריד כרטיסים; אין רכיבים או היררכיה ייחודיים למוצר.' }],
+  }))]);
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} });
+  const db = await testDb();
+  const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, {
+    ...SPEC, product_type: 'כלי יצירה', visual_direction: 'קנבס עבודה ייחודי',
+    screens: [{ name: 'אולפן', purpose: 'יצירה', layout: 'קנבס ציר זמן' }],
+  } as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.issues.some((i) => i.severity === 'major' && i.message.includes('גריד כרטיסים'))).toBe(true);
 });
