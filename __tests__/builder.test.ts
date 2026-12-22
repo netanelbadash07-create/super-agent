@@ -168,6 +168,14 @@ test('clarifying questions are asked before building and the answers go into the
 });
 
 
+test('product planning rejects screens that only rename the same layout', () => {
+  const repetitive = { ...SPEC, screens: [
+    { name: 'לקוחות', purpose: 'ניהול לקוחות וחיפוש', layout: 'רשימת לקוחות עם חיפוש מהיר וסרגל פעולות קבוע בראש המסך', primary_action: 'פתיחת לקוח חדש' },
+    { name: 'משימות', purpose: 'מעקב משימות וחיפוש', layout: 'רשימת משימות עם חיפוש מהיר וסרגל פעולות קבוע בראש המסך', primary_action: 'יצירת משימה חדשה' },
+  ] };
+  expect(specQualityIssues(repetitive).some((x) => x.includes('דומות מדי מבחינה מבנית'))).toBe(true);
+});
+
 test('product planning rejects generic specs and retries with concrete feedback', async () => {
   const shallow = { ...SPEC, product_type: '', core_value: 'ניהול', primary_workflow: '', users: [], navigation: '', interaction_model: '', visual_direction: '', flows: [], success_criteria: [], screens: [{ name: 'ראשי', purpose: 'מסך', layout: 'כרטיסים', primary_action: '' }] };
   expect(specQualityIssues(shallow).length).toBeGreaterThan(5);
