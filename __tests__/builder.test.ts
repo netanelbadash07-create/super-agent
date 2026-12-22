@@ -14,7 +14,7 @@ function render(){var l=document.getElementById('l');l.textContent='';load().for
 document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var v=document.getElementById('n').value.trim();if(!v)return;var a=load();a.push(v);localStorage.setItem(KEY,JSON.stringify(a));render();});render();`;
 const BAD_JS = `document.getElementById('missing').addEventListener('click', function(){});`;
 const files = (js: string) => `=== FILE: index.html ===\n${GOOD_HTML}\n=== END FILE ===\n=== FILE: styles.css ===\nbody{font-family:sans-serif}\n=== END FILE ===\n=== FILE: app.js ===\n${js}\n=== END FILE ===`;
-const DESIGN = JSON.stringify({ primary: '#0f766e', background: '#ffffff', text: '#111827', accent: '#f59e0b', font: 'Rubik', radius: 14, style: 'נקי', components: ['כרטיס'], screens: [{ name: 'ראשי', layout: 'כותרת, טופס, רשימה' }] });
+const DESIGN_OBJECT = { primary: '#0f766e', background: '#ffffff', text: '#111827', accent: '#f59e0b', font: 'Rubik', radius: 14, style: 'אולפן יצירה עם היררכיה טיפוגרפית דרמטית', visual_direction: 'שפת עיצוב ייחודית עם אזור עבודה מרכזי, טיפוגרפיה חזקה, משטחים כהים ונקודות צבע מדודות שמכוונות את המשתמש לפעולה.', layout_principles: ['אזור עבודה מרכזי רחב', 'כלים מופיעים בהקשר לפעולה', 'היררכיה טיפוגרפית ברורה'], signature_elements: ['ציר זמן מודגש', 'מד עוצמה גרפי', 'סרגל כלים צף'], navigation: 'ניווט פרויקטים ואזור עבודה', interaction_model: 'פעולות ישירות בתוך סביבת העבודה עם משוב מיידי', avoid_patterns: ['גריד כרטיסים גנרי'], components: ['ציר זמן אינטראקטיבי', 'מד עוצמה', 'סרגל כלים צף', 'חלונית פרויקט'], screens: [{ name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי, מסלולי שמע וסרגל כלים צף.' }] };\nconst DESIGN = JSON.stringify(DESIGN_OBJECT);
 const SPEC = { name: 'לקוחות', summary: 's', users: [], screens: [{ name: 'ראשי', purpose: 'p' }], data: [], flows: [], design: { primary: '#000', background: '#fff', style: '' }, success_criteria: ['אפשר להוסיף לקוח'], assumptions: [] };
 
 test('parses file blocks, including fenced content', () => {
@@ -172,7 +172,7 @@ test('designer step: own colors and layout, unreadable text color fixed, bad ans
   const good = await designUi(mk([textReply(DESIGN)]), SPEC as any);
   expect(good.design.primary).toBe('#0f766e');
   expect(good.design.screens).toEqual([{ name: 'ראשי', layout: 'כותרת, טופס, רשימה' }]);
-  const pale = await designUi(mk([textReply(JSON.stringify({ primary: '#2563eb', background: '#ffffff', text: '#eeeeee' }))]), SPEC as any);
+  const pale = await designUi(mk([textReply(JSON.stringify({ ...DESIGN_OBJECT, primary: '#2563eb', background: '#ffffff', text: '#eeeeee' }))]), SPEC as any);
   expect(contrast(pale.design.text!, '#ffffff')).toBeGreaterThanOrEqual(4.5);
   expect(pale.note).toContain('קריא');
   const bad = await designUi(mk([textReply('לא JSON')]), SPEC as any);
@@ -225,7 +225,7 @@ test('designer stores a distinct visual language, signature elements and screen 
     signature_elements: ['פסי שמע', 'מד עוצמה'],
     navigation: 'פרויקטים ואולפן', interaction_model: 'עריכה על ציר זמן',
     avoid_patterns: ['כרטיסי KPI'],
-    components: ['פס שמע', 'מד עוצמה'],
+    components: ['פס שמע', 'מד עוצמה', 'סרגל כלים', 'חלונית פרויקט'],
     screens: [{ name: 'אולפן', layout: 'ציר זמן רחב, מסלולי שמע וסרגל כלים צף' }],
   };
   const mk = (responses: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(responses).impl, sleep: async () => {} }) }) as any;
