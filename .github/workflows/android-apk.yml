@@ -1,20 +1,20 @@
-# Builds the SUPER AGENT Android APK on GitHub's free runners. Runs only when started by hand.
+# Builds the SUPER AGENT Android APK on GitHub-hosted runners. Runs only when started by hand.
 name: Android APK
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version name, e.g. 1.0.0"
+        description: "Version name (defaults to the app version)"
         required: true
-        default: "1.0.0"
+        default: "1.7.4"
       signing:
-        description: "permanent = the app's own key from Supabase Vault (needs one reinstall the first time); default = the key the installed app already has"
+        description: "Use the permanent app signing key from Supabase Vault. First install may require replacing a debug-signed build."
         required: true
-        default: "default"
+        default: "permanent"
         type: choice
         options:
-          - default
           - permanent
+          - default
 permissions:
   contents: write
   id-token: write
@@ -82,16 +82,12 @@ jobs:
           import sys, zipfile
           z = zipfile.ZipFile(sys.argv[1])
           dex = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
-          # Module classes may be renamed by R8, so look for the services (kept by the manifest) and the function names JS calls.
           for k in [b"expo/modules/phonecontrol/PhoneControlService", b"expo/modules/phonecontrol/PhoneNotificationService", b"openUsageAccessSettings", b"recentNotifications", b"readScreen", b"pinShortcut", b"expo/modules/backgroundtask"]:
               if k not in dex: sys.exit("missing class: " + k.decode())
           PY
           LIST=$(grep -rl "phonecontrol.PhoneControlModule" --include="ExpoModulesPackageList.*" android node_modules/expo 2>/dev/null | head -1)
           [ -n "$LIST" ] || { echo "::error::phone control is missing from the app's module list"; exit 1; }
           echo "module list: $LIST"
-          python3 - <<'PY'
-          print("phone control, notifications and background task are in the APK")
-          PY
       - name: Direct download link (Supabase Storage, no sign-in needed)
         run: |
           set -e
