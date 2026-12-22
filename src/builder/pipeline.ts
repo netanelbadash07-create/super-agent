@@ -208,7 +208,7 @@ ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
     review = `סקירת ה־QA לא הושלמה: ${e?.message ?? e}`;
   }
   review = `${review}${review ? ' · ' : ''}בדיקת אבטחה: ${security.length ? `${security.length} ממצאים` : 'לא נמצאו בעיות'}`;
-  const passed = !issues.some((i) => i.severity === 'critical' || i.severity === 'major') && !!runtime?.done;
+  const qaCompleted = !review.startsWith('סקירת ה־QA לא הושלמה');\n  const passed = qaCompleted && !issues.some((i) => i.severity === 'critical' || i.severity === 'major') && !!runtime?.done;
   return { passed, issues, runtime, review };
 }
 
