@@ -361,7 +361,7 @@ export const TOOLS: ToolDef[] = [
           Array.isArray(turn?.parts) && turn.parts.some((part: any) =>
             part?.functionResponse && ['web_research', 'fetch_url'].includes(part.functionResponse.name)));
       } catch { /* malformed history is not treated as proof of an external source */ }
-      const explicitSaveRequest = /זכור|תזכור|שמור(?:י)?(?:\\s+לי)?(?:\\s+בזיכרון)?|תשמור|remember|save.{0,20}memory/i.test(run?.goal ?? '');
+      const explicitSaveRequest = /זכור|תזכור|שמור(?:י)?(?:\s+לי)?(?:\s+בזיכרון)?|תשמור|remember|save.{0,20}memory/i.test(run?.goal ?? '');
       if (hasExternalResult && !explicitSaveRequest) {
         return fail('לא נשמר זיכרון: התוכן הגיע ממקור חיצוני, ולא ביקשת במפורש לשמור אותו.');
       }
