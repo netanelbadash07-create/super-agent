@@ -18,7 +18,14 @@ async function systemPrompt(db: Db, goal: string, conversationId: number | null 
   const conv = conversationId != null ? await repo.getConversation(db, conversationId) : null;
   const projectId = conv?.project_id ?? null;
   const project = projectId != null ? await repo.getProject(db, projectId) : null;
-  const mems = await repo.searchMemories(db, goal, 8, projectId);
+  // Retrieve memory using both the immediate request and recent user-authored context.
+  // This helps recover decisions/preferences mentioned earlier without widening project scope.
+  const recentUserContext = conversationId == null ? [] : (await repo.listMessages(db, conversationId, 20))
+    .filter((m) => m.role === 'user')
+    .slice(-8)
+    .map((m) => m.text.slice(0, 300));
+  const memoryQuery = [goal, ...recentUserContext].join(' ').slice(0, 2400);
+  const mems = await repo.searchMemories(db, memoryQuery, 8, projectId);
   const prefs = (await repo.listMemories(db)).filter((m) => m.kind === 'preference' && (m.project_id == null || (projectId != null && m.project_id === projectId))).slice(0, 10);
   const all = [...new Map([...prefs, ...mems].map((m) => [m.id, m])).values()];
   const openTasks = (await repo.listTasks(db, { status: 'open', project_id: projectId })).slice(0, 15);
