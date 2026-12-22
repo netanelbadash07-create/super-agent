@@ -289,7 +289,7 @@ export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, fi
     const res = await roleEng(deps, 'qa').generate({
       system: qa.system, json: true, temperature: 0.1, maxOutputTokens: 4000,
       contents: [{ role: 'user', parts: [{ text: `בדוק את הקוד מול קריטריוני ההצלחה וגם בצע ביקורת מוצר ועיצוב. בדוק שהאפליקציה באמת ייחודית לסוג המוצר, שהמסכים אינם וריאציות של אותה תבנית, ושיש בה זרימות ופעולות אמיתיות. בדוק אחד-אחד שכל layout ו־signature_element שהוגדרו באפיון קיבלו מימוש חזותי והתנהגותי בקוד. זהה פער בין העיצוב שהובטח לבין מה שבאמת נבנה. דווח על בעיות קונקרטיות ולא על העדפות אישיות.
-אפיון מוצר: ${JSON.stringify({ product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, visual_direction: spec.visual_direction, screens: spec.screens, design: spec.design })}\nקריטריוני הצלחה: ${JSON.stringify(spec.success_criteria)}
+אפיון מוצר: ${JSON.stringify({ product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, visual_direction: spec.visual_direction, screens: spec.screens, design: spec.design, external_requirements: spec.external_requirements ?? [] })}\nקריטריוני הצלחה: ${JSON.stringify(spec.success_criteria)}
 קבצים:
 ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
 החזר JSON: {"summary":"...","issues":[{"severity":"critical|major|minor","file":"...","message":"..."}]}. אם המסכים נראים גנריים, זהה בדיוק מה חסר ואיזה שינוי יפתור זאת.` }] }],
@@ -380,7 +380,7 @@ export async function modifyApp(deps: BuilderDeps, projectId: number, request: s
   const out = await testAndFix(deps, projectId, spec, next, { stage: 'qa', version });
   next = out.files;
   await repo.saveBuilderFiles(deps.db, projectId, version, next);
-  await repo.updateBuilderProject(deps.db, projectId, { status: out.report.passed ? 'ready' : 'needs_fix', current_version: version });
+  await repo.updateBuilderProject(deps.db, projectId, { status: out.report.passed ? (out.report.productionReady ? 'ready' : 'needs_integration') : 'needs_fix', current_version: version });
   await deps.saveCheckpoint({ stage: 'done', version, report: out.report });
   return out.report;
 }
