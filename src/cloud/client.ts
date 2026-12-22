@@ -22,7 +22,10 @@ export class CloudClient {
 
   get configured() { return !!(this.cfg.url && this.cfg.anonKey && this.cfg.accountKey); }
 
-  async rpc<T = any>(fn: string, args: Record<string, unknown>): Promise<T> {
+  async rpc<T = any>(fn: AppCloudRpc, args: Record<string, unknown>): Promise<T> {
+    if (!(APP_CLOUD_RPCS as readonly string[]).includes(fn)) {
+      throw new CloudError('config', 'unsupported cloud rpc', 'הפעולה הזו אינה מורשית דרך חיבור הענן של האפליקציה.');
+    }
     if (!this.configured) throw new CloudError('config', 'cloud not configured', 'הענן עוד לא הוגדר בהגדרות.');
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), this.timeoutMs) : null;
