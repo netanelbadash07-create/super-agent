@@ -56,7 +56,7 @@ test('plans, runs real tools with verification, then answers', async () => {
   expect(out.text).not.toContain('עדכון שלב בתוכנית');
   const steps = await repo.listSteps(db, out.runId);
   const toolSteps = steps.filter((s) => s.kind === 'tool');
-  expect(toolSteps.map((s) => s.tool)).toEqual(['set_plan', 'create_project', 'create_task', 'update_plan_step']);
+  expect(toolSteps.map((s) => s.tool)).toEqual(['set_plan', 'create_project', 'create_task', 'update_plan_step', 'update_plan_step']);
   expect(toolSteps.every((s) => s.ok === 1 && s.verified === 1)).toBe(true);
   expect((await repo.listTasks(db))[0].project_id).toBe(1);
   const run = await repo.getRun(db, out.runId);
