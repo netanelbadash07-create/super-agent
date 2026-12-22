@@ -251,12 +251,23 @@ export const listMemories = (db: Db) => db.all<Memory>('SELECT * FROM memories O
 /** projectId: undefined = all memories; a number = that project's memories plus general ones (other projects are left out). */
 export async function searchMemories(db: Db, query: string, limit = 8, projectId?: number | null): Promise<Memory[]> {
   const scope = projectId === undefined ? '' : projectId === null ? 'WHERE project_id IS NULL' : 'WHERE project_id IS NULL OR project_id = ' + Number(projectId);
-  const words = query.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter((w) => w.length > 1).slice(0, 8);
+  const normalize = (value: string) => value.toLocaleLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const normalizedQuery = normalize(query);
+  const words = Array.from(new Set(normalizedQuery.split(/\s+/).filter((w) => w.length > 1))).slice(0, 12);
   if (!words.length) return db.all<Memory>(`SELECT * FROM memories ${scope} ORDER BY id DESC LIMIT ?`, [limit]);
   const all = await db.all<Memory>(`SELECT * FROM memories ${scope} ORDER BY id DESC LIMIT 500`);
   return all
-    .map((m) => ({ m, score: words.reduce((s, w) => s + (m.content.includes(w) ? 1 : 0), 0) + (m.kind === 'preference' ? 0.5 : 0) }))
-    .filter((x) => x.score > 0)
+    .map((m, index) => {
+      const content = normalize(m.content);
+      const tokens = new Set(content.split(/\s+/).filter(Boolean));
+      const matched = words.filter((word) => tokens.has(word)).length;
+      const phraseBonus = normalizedQuery.length > 3 && content.includes(normalizedQuery) ? 3 : 0;
+      const kindBonus = m.kind === 'preference' ? 1.5 : m.kind === 'decision' ? 1 : 0;
+      // Stable recency tie-breaker: newer records get a small bonus, never enough to outrank a real match.
+      const recencyBonus = Math.max(0, 0.2 - index * 0.0004);
+      return { m, matched, phraseBonus, score: matched * 2 + phraseBonus + kindBonus + recencyBonus };
+    })
+    .filter((x) => x.matched > 0 || x.phraseBonus > 0 || x.m.kind === 'preference')
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((x) => x.m);

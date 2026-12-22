@@ -408,3 +408,27 @@ describe('asksToContinue detects only an explicit request for permission', () =>
   });
 });
 
+
+test('memory search ranks exact word and phrase matches above accidental substrings', async () => {
+  const db = await testDb();
+  const accidental = await repo.addMemory(db, 'המשתמש בונה מערכת ליצירת אפליקציות', 'fact');
+  const exact = await repo.addMemory(db, 'העדפה: ממשק בעברית עם תשובות קצרות', 'preference');
+  const phrase = await repo.addMemory(db, 'החלטה: תשובות קצרות בעברית כברירת מחדל', 'decision');
+  const results = await repo.searchMemories(db, 'תשובות קצרות בעברית', 5, null);
+  expect(results[0].id).toBe(phrase.id);
+  expect(results.map((x) => x.id)).toContain(exact.id);
+  expect(results.map((x) => x.id)).not.toContain(accidental.id);
+  const irrelevant = await repo.searchMemories(db, 'מילה-שאינה-קיימת', 5, null);
+  expect(irrelevant.filter((memory) => memory.kind !== 'preference')).toHaveLength(0);
+});
+
+test('memory search normalizes case and punctuation and keeps project isolation', async () => {
+  const db = await testDb();
+  const projectA = await repo.createProject(db, 'A');
+  const projectB = await repo.createProject(db, 'B');
+  const general = await repo.addMemory(db, 'Use Gemini for AI tasks', 'fact', null);
+  await repo.addMemory(db, 'Use Gemini for AI tasks in B', 'fact', projectB.id);
+  const results = await repo.searchMemories(db, 'GEMINI, AI!', 10, projectA.id);
+  expect(results.map((x) => x.id)).toContain(general.id);
+  expect(results.some((x) => x.project_id === projectB.id)).toBe(false);
+});
