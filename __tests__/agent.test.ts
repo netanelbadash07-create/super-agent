@@ -59,6 +59,24 @@ test('chat receives recent verified execution history and a larger conversation 
   expect(request.systemInstruction.parts[0].text).toContain('נוצר פרויקט SUPER AGENT');
 });
 
+test('chat context does not leak memories or tasks from another project', async () => {
+  const { db, deps, f } = await setup([textReply('קיבלתי.')]);
+  const privateProject = await repo.createProject(db, 'פרויקט פרטי', 'מידע מבודד');
+  await repo.addMemory(db, 'PROJECT_ONLY_SECRET_FACT', 'preference', privateProject.id);
+  await repo.addMemory(db, 'GENERAL_USER_PREFERENCE', 'preference', null);
+  await repo.createTask(db, { title: 'PROJECT_ONLY_TASK', project_id: privateProject.id });
+  await repo.createTask(db, { title: 'GENERAL_TASK', project_id: null });
+  const conv = await repo.createConversation(db, 'שיחה כללית');
+  await repo.addMessage(db, conv.id, 'user', 'שלום');
+  await startRun(deps as any, conv.id, 'שלום');
+  const prompt = f.calls[0].body.systemInstruction.parts[0].text;
+  expect(prompt).toContain('GENERAL_USER_PREFERENCE');
+  expect(prompt).toContain('GENERAL_TASK');
+  expect(prompt).not.toContain('PROJECT_ONLY_SECRET_FACT');
+  expect(prompt).not.toContain('PROJECT_ONLY_TASK');
+  expect(prompt).not.toContain('פרויקט פרטי');
+});
+
 test('sensitive action waits for approval and runs only after approval', async () => {
   const { db, deps, device } = await setup([
     callReply('share_text', { text: 'הצעת מחיר' }),
