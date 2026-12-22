@@ -79,7 +79,7 @@ export const device: Device = {
     return (r.status as any) === 'sent' ? 'sent' : (r.status as any) === 'saved' ? 'saved' : (r.status as any) === 'cancelled' ? 'cancelled' : 'unknown';
   },
   async scheduleNotification(title, body, at) {
-    await ensureNotificationPermission();
+    if (!(await ensureNotificationPermission())) throw new Error('אין הרשאת התראות. אשר התראות בהגדרות הטלפון ונסה שוב.');
     return Notifications.scheduleNotificationAsync({
       content: { title, body },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
