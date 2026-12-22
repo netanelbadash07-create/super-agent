@@ -6,3 +6,8 @@ web-preview/
 /ios/
 *.keystore
 *.jks
+.env
+/.env.*
+!/.env.example
+*.pem
+key.json
