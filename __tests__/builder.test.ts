@@ -235,6 +235,19 @@ test('a locally tested prototype with external requirements is not marked produc
   expect(report.integrationGaps).toEqual(spec.external_requirements);
 });
 
+test('build status stays needs_integration when external services are required', async () => {
+  const spec = { ...SPEC, external_requirements: ['אימות משתמשים אמיתי', 'מסד נתונים משותף בענן'] };
+  const { db, deps } = await builderDeps([
+    textReply(JSON.stringify(spec)), textReply(DESIGN), textReply(files(GOOD_JS)),
+    textReply(JSON.stringify({ summary: 'הקוד המקומי תקין', issues: [] })),
+  ]);
+  const p = await repo.createBuilderProject(db, 'מערכת CRM', 'מערכת CRM עם משתמשים');
+  const report = await buildApp(deps as any, p.id, {});
+  expect(report.passed).toBe(true);
+  expect(report.productionReady).toBe(false);
+  expect((await repo.getBuilderProject(db, p.id))!.status).toBe('needs_integration');
+});
+
 test('each role can have its own model: planner, designer, developer and QA each ask their own engine', async () => {
   const asked: string[] = [];
   const replies: Record<string, string[]> = {
