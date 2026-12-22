@@ -3,7 +3,8 @@ import { startRun, decideApproval, cancelRun } from '../src/agent/agent';
 import { decide, TOOL_MAP } from '../src/agent/tools';
 import * as repo from '../src/db/repo';
 import { testDb, fakeGemini, textReply, callReply, fakeDevice } from './helpers';
-import { approvalFacts } from '../src/core/approvalFacts';\nimport { roleForGoal } from '../src/agent/roles';
+import { approvalFacts } from '../src/core/approvalFacts';
+import { roleForGoal } from '../src/agent/roles';
 
 async function setup(responses: any[], phoneMode: any = 'approve', autoAllowed: string[] = []) {
   const db = await testDb();
