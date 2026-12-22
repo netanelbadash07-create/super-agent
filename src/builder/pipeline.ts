@@ -210,25 +210,11 @@ export function implementationContractToken(value: string): string {
 /** A contract marker must belong to a real, non-hidden opening tag, never a comment or hidden placeholder. */
 function hasVisibleContractMarker(html: string, attribute: string, token: string): boolean {
   const source = html.replace(/<!--[\\s\\S]*?-->/g, '');
-  const escaped = token.replace(/[.*+?^\u0024{}()|[\\]\\\\]/g, '\\/** Require explicit implementation markers in the actual HTML, not only in the design brief. */
-export function implementationContractIssues(spec: Spec, files: GenFile[]): StaticIssue[] {
-  const html = files.find((f) => f.path === 'index.html')?.content ?? '';
-  const issues: StaticIssue[] = [];
-  for (const screen of spec.screens ?? []) {
-    const token = implementationContractToken(screen.name);
-    if (token && !html.includes('data-product-screen="' + token + '"')) issues.push({ severity: 'major', file: 'index.html', message: 'מימוש חסר: המסך "' + screen.name + '" לא סומן בממשק כ־data-product-screen="' + token + '"' });
-  }
-  const signatures = spec.design?.signature_elements ?? [];
-  for (const signature of signatures) {
-    const token = implementationContractToken(signature);
-    if (token && !html.includes('data-product-signature="' + token + '"')) issues.push({ severity: 'major', file: 'index.html', message: 'מימוש חסר: רכיב החתימה "' + signature + '" לא קיים בממשק כ־data-product-signature="' + token + '"' });
-  }
-  return issues;
-}');
-  const match = source.match(new RegExp('<[a-z][\\w:-]*\\b(?=[^>]*\\b' + attribute + '="' + escaped + '")([^>]*)>', 'i'));
+  // Tokens come from implementationContractToken and contain only safe word characters and hyphens.
+  const match = new RegExp('<[a-z][\\\\w:-]*\\\\b(?=[^>]*\\\\b' + attribute + '="' + token + '")([^>]*)>', 'i').exec(source);
   if (!match) return false;
   const attrs = match[1];
-  return !/\\bhidden\\b|\\baria-hidden\\s*=\\s*["']true["']|\\bstyle\\s*=\\s*["'][^"']*display\\s*:\\s*none/i.test(attrs);
+  return !/\\\\bhidden\\\\b|\\\\baria-hidden\\\\s*=\\\\s*["']true["']|\\\\bstyle\\\\s*=\\\\s*["'][^"']*display\\\\s*:\\\\s*none/i.test(attrs);
 }
 
 /** Require explicit implementation markers on visible elements in the actual HTML. */
@@ -246,6 +232,7 @@ export function implementationContractIssues(spec: Spec, files: GenFile[]): Stat
   }
   return issues;
 }
+
 /** The designer's own step: colors, type, spacing and each screen's layout, checked for readable contrast.
  *  An incomplete design is regenerated once and then rejected; generic defaults are never substituted. */
 function designQualityIssues(d: any, spec: Spec): string[] {
