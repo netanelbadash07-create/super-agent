@@ -1,4 +1,4 @@
-import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath } from '../src/builder/files';
+import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
 import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
@@ -44,6 +44,23 @@ test('bundle inlines css and js', () => {
   expect(html).toContain("var KEY='clients'");
 });
 
+test('bundled app previews enforce a restrictive Content Security Policy', () => {
+  const html = bundle(parseFileBlocks(files(GOOD_JS)));
+  expect(html).toContain('Content-Security-Policy');
+  expect(html).toContain("connect-src 'none'");
+  expect(html).toContain("frame-src 'none'");
+  expect(html).toContain("form-action 'none'");
+});
+
+test('preview navigation is limited to the generated app origin', () => {
+  const base = 'https://p42.superagent.invalid/';
+  expect(isPreviewNavigationAllowed('https://p42.superagent.invalid/index.html', base)).toBe(true);
+  expect(isPreviewNavigationAllowed('about:blank', base)).toBe(true);
+  expect(isPreviewNavigationAllowed('https://example.com', base)).toBe(false);
+  expect(isPreviewNavigationAllowed('https://p42.superagent.invalid.evil.com/', base)).toBe(false);
+  expect(isPreviewNavigationAllowed('javascript:alert(1)', base)).toBe(false);
+  expect(isPreviewNavigationAllowed('file:///etc/passwd', base)).toBe(false);
+});
 test('runtime harness runs a working app with no errors', async () => {
   const r = await jsdomRuntimeTest(bundle(parseFileBlocks(files(GOOD_JS)), TEST_HARNESS));
   expect(r).not.toBeNull();
