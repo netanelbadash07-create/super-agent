@@ -178,7 +178,7 @@ export function contrast(a: string, b: string) { const [x, y] = [luminance(a), l
 
 /** Stable identifiers used to prove that generated UI contains every planned screen and signature component. */
 export function implementationContractToken(value: string): string {
-  return String(value).toLowerCase().normalize('NFKC').replace(/[^\\p{L}\\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+  return String(value).toLowerCase().normalize('NFKC').replace(/[^א-תa-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 64);
 }
 
 /** Require explicit implementation markers in the actual HTML, not only in the design brief. */
