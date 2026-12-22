@@ -78,6 +78,21 @@ test('chat receives recent verified execution history and a larger conversation 
   expect(request.systemInstruction.parts[0].text).toContain('נוצר פרויקט SUPER AGENT');
 });
 
+test('search_memory never returns memories from another project', async () => {
+  const db = await testDb();
+  const projectA = await repo.createProject(db, 'פרויקט א');
+  const projectB = await repo.createProject(db, 'פרויקט ב');
+  const conv = await repo.createConversation(db, 'שיחה בפרויקט א', projectA.id);
+  const run = await repo.createRun(db, 'חפש זיכרון', conv.id);
+  await repo.addMemory(db, 'העדפה כללית: עברית', 'preference', null);
+  await repo.addMemory(db, 'החלטה סודית של פרויקט א', 'decision', projectA.id);
+  await repo.addMemory(db, 'פרטי פרויקט ב שאסור לחשוף', 'fact', projectB.id);
+  const result = await TOOL_MAP.search_memory.execute({ query: 'פרויקט' }, { db, runId: run.id } as any);
+  const memories = result.data as Array<{ content: string }>;
+  expect(memories.map((m) => m.content)).toContain('העדפה כללית: עברית');
+  expect(memories.map((m) => m.content)).toContain('החלטה סודית של פרויקט א');
+  expect(memories.map((m) => m.content)).not.toContain('פרטי פרויקט ב שאסור לחשוף');
+});
 test('long conversation digest preserves user decisions separately from old requests and assistant claims', async () => {
   const db = await testDb();
   const conv = await repo.createConversation(db, 'שיחה ארוכה');
