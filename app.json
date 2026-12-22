@@ -2,7 +2,7 @@
   "expo": {
     "name": "SUPER AGENT",
     "slug": "super-agent",
-    "version": "1.7.4",
+    "version": "1.7.5",
     "orientation": "portrait",
     "scheme": "superagent",
     "userInterfaceStyle": "dark",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.meital.superagent",
-      "versionCode": 22,
+      "versionCode": 23,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#06150f"
@@ -32,46 +32,19 @@
       "cloudPublishableKey": "sb_publishable_NE24omqndbtWVbkFeQTbFg_FEgeqV9w"
     },
     "plugins": [
-      [
-        "expo-router",
-        {
-          "asyncRoutes": false
-        }
-      ],
+      ["expo-router", {"asyncRoutes": false}],
       "expo-sqlite",
-      [
-        "expo-calendar",
-        {
-          "calendarPermission": "SUPER AGENT קורא את היומן רק כשאת מבקשת, כדי לתכנן ולתזכר."
-        }
-      ],
+      ["expo-calendar", {"calendarPermission": "SUPER AGENT קורא את היומן רק לפי בקשתך, כדי לתכנן ולתזכר."}],
       "expo-secure-store",
-      [
-        "expo-localization",
-        {
-          "supportsRTL": true,
-          "forcesRTL": true
-        }
-      ],
-      [
-        "expo-notifications",
-        {
-          "color": "#39e6a0"
-        }
-      ],
-      [
-        "expo-speech-recognition",
-        {
-          "microphonePermission": "SUPER AGENT משתמש במיקרופון רק כשאת לוחצת על כפתור ההקלטה, כדי להפוך דיבור לטקסט.",
-          "speechRecognitionPermission": "SUPER AGENT הופך את הדיבור שלך לטקסט בצ׳אט."
-        }
-      ],
+      ["expo-localization", {"supportsRTL": true, "forcesRTL": true}],
+      ["expo-notifications", {"color": "#39e6a0"}],
+      ["expo-speech-recognition", {
+        "microphonePermission": "SUPER AGENT משתמש במיקרופון רק כשלוחצים על כפתור ההקלטה, כדי להפוך דיבור לטקסט.",
+        "speechRecognitionPermission": "SUPER AGENT הופך את הדיבור שלך לטקסט בצ׳אט."
+      }],
       "./plugins/withLocalNetworkAi"
     ],
-    "experiments": {
-      "typedRoutes": false,
-      "baseUrl": "/super-agent"
-    },
+    "experiments": {"typedRoutes": false, "baseUrl": "/super-agent"},
     "web": {
       "favicon": "./assets/favicon.png",
       "bundler": "metro",
