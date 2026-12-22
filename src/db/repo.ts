@@ -223,7 +223,7 @@ export async function earlierConversationDigest(db: Db, conversation_id: number,
   const priorAnswers = unique(older.filter((m) => m.role === 'assistant').slice(-4).map((m) => compact(m.text, 220)));
   const sections = [`[תקציר רציפות שיחה: ${older.length} הודעות קודמות]`];
   if (decisions.length) sections.push(`החלטות, העדפות ומגבלות שהמשתמש ציין:\n${decisions.map((x, i) => `${i + 1}. ${x}`).join('\n')}`);
-  if (requests.length) sections.push(`בקשות קודמות:\n${requests.map((x, i) => `${i + 1}. ${x}`).join('\n')}`);
+  if (requests.length) sections.push(`בקשות קודמות:\n${requests.map((x, i) => `${i + 1}. ${x}`).join(' ')}`);
   if (priorAnswers.length) sections.push(`תשובות קודמות של הסוכן (הקשר בלבד, לא הוכחה לביצוע):\n${priorAnswers.map((x, i) => `${i + 1}. ${x}`).join('\n')}`);
   return sections.join('\n\n').slice(0, 7000);
 }
