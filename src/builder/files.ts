@@ -108,6 +108,11 @@ export function bundle(files: GenFile[], injectHead = ''): string {
   return html;
 }
 
+/** Only the preview's own origin and about:blank may navigate inside the WebView. */
+export function isPreviewNavigationAllowed(requestUrl: string, baseUrl: string): boolean {
+  if (requestUrl === 'about:blank') return true;
+  try { return new URL(requestUrl).origin === new URL(baseUrl).origin; } catch { return false; }
+}
 /** Script injected first into the test run: records errors and runs a smoke test of the UI. */
 export const TEST_HARNESS = `<script>
 (function(){
