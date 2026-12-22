@@ -391,6 +391,7 @@ test('memory search ranks exact word and phrase matches above accidental substri
   expect(results[0].id).toBe(phrase.id);
   expect(results.map((x) => x.id)).toContain(exact.id);
   expect(results.map((x) => x.id)).not.toContain(accidental.id);
+  expect(await repo.searchMemories(db, 'מילה-שאינה-קיימת', 5, null)).toHaveLength(0);
 });
 
 test('memory search normalizes case and punctuation and keeps project isolation', async () => {
