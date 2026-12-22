@@ -225,6 +225,16 @@ test('developer receives a concrete design contract and must implement every sig
   expect(prompt).toContain('אייקונים/איורים מקוריים ב־SVG');
 });
 
+test('a locally tested prototype with external requirements is not marked production-ready', async () => {
+  const { db, deps } = await builderDeps([textReply(JSON.stringify({ summary: 'הבדיקות המקומיות עברו', issues: [] }))]);
+  const p = await repo.createBuilderProject(db, 'CRM', 'מערכת CRM');
+  const spec = { ...SPEC, external_requirements: ['אימות משתמשים אמיתי', 'מסד נתונים משותף בענן'] };
+  const report = await runQa(deps as any, p.id, spec as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(true);
+  expect(report.productionReady).toBe(false);
+  expect(report.integrationGaps).toEqual(spec.external_requirements);
+});
+
 test('each role can have its own model: planner, designer, developer and QA each ask their own engine', async () => {
   const asked: string[] = [];
   const replies: Record<string, string[]> = {
