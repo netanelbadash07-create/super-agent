@@ -122,7 +122,7 @@ export const TEST_HARNESS = `<script>
   function snapshot(){
     var body=document.body?document.body.innerHTML:'';var stored=[];
     try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);stored.push(k+':'+localStorage.getItem(k));}}catch(e){}
-    return body+'|'+JSON.stringify(stored);
+    return window.location.href+'|'+body+'|'+JSON.stringify(stored);
   }
   try{var originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){R.storageWrites++;return originalSetItem.call(this,k,v);};}catch(e){}
   window.addEventListener('error',function(e){R.errors.push(String(e.message||e.error||'error')+(e.lineno?(' @'+e.lineno):''));});
