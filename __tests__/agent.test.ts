@@ -44,6 +44,21 @@ test('plans, runs real tools with verification, then answers', async () => {
   expect(fr[1].functionResponse.response.verified).toBe(true);
 });
 
+test('chat receives recent verified execution history and a larger conversation window', async () => {
+  const { db, deps, f } = await setup([textReply('המשכתי לפי ההחלטה הקודמת.')]);
+  const conv = await repo.createConversation(db, 'פרויקט מתמשך');
+  const previous = await repo.createRun(db, 'הקמת סביבת פיתוח', conv.id);
+  await repo.addStep(db, { run_id: previous.id, kind: 'tool', tool: 'create_project', input: '{}', output: 'נוצר פרויקט SUPER AGENT', ok: 1, verified: 1, detail: 'נבדק' });
+  await repo.updateRun(db, previous.id, { status: 'done' });
+  await repo.addMessage(db, conv.id, 'user', 'תמשיך מההתקדמות הקודמת');
+  const out = await startRun(deps as any, conv.id, 'תמשיך מההתקדמות הקודמת');
+  expect(out.status).toBe('done');
+  const request = f.calls[0].body;
+  expect(request.systemInstruction.parts[0].text).toContain('היסטוריית ביצוע רלוונטית');
+  expect(request.systemInstruction.parts[0].text).toContain('הקמת סביבת פיתוח');
+  expect(request.systemInstruction.parts[0].text).toContain('נוצר פרויקט SUPER AGENT');
+});
+
 test('sensitive action waits for approval and runs only after approval', async () => {
   const { db, deps, device } = await setup([
     callReply('share_text', { text: 'הצעת מחיר' }),
