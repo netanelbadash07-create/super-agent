@@ -267,7 +267,7 @@ export async function searchMemories(db: Db, query: string, limit = 8, projectId
       const recencyBonus = Math.max(0, 0.2 - index * 0.0004);
       return { m, matched, phraseBonus, score: matched * 2 + phraseBonus + kindBonus + recencyBonus };
     })
-    .filter((x) => x.matched > 0 || x.phraseBonus > 0 || x.m.kind === 'preference')
+    .filter((x) => x.matched > 0 || x.phraseBonus > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((x) => x.m);
