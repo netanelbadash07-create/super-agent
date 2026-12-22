@@ -39,6 +39,7 @@ export function roleForGoal(goal: string): RoleId | null {
   const q = String(goal || '').toLowerCase();
   if (/\b(security|privacy|vulnerability|exploit|permission|authentication|authorization)\b|אבטח|פרטיות|הרשאות|התחברות|אימות משתמש/.test(q)) return 'security';
   if (/\b(ai|llm|rag|agent|agents|model|prompt|embedding|inference|gemini|claude|gpt)\b|בינה מלאכותית|סוכן ai|סוכני ai|מודל שפה|בחירת מודל|מערכת ai/.test(q)) return 'ai_engineer';
+  if (/\b(app|application|website|web app|mobile app|product architecture|build an app)\b|בנה אפליקציה|תיצור אפליקציה|פיתוח אפליקציה|בונה אפליקציות|ארכיטקטורת מוצר/.test(q)) return 'architect';
   if (/\b(code|coding|debug|bug|typescript|javascript|python|sql|api|repository|repo|github|build|compile|test)\b|קוד|תכנות|תכנת|באג|תקלה בקוד|שגיאה בקוד|typescript|javascript|מסד נתונים/.test(q)) return 'developer';
   if (/\b(research|investigate|latest|sources|compare|benchmark|market research)\b|מחקר|חקור|בדוק לעומק|מקורות|השוואת ספקים|מה חדש/.test(q)) return 'researcher';
   if (/\b(business|startup|pricing|revenue|market|customers|strategy|pitch|funding)\b|עסק|סטארטאפ|תמחור|הכנסות|לקוחות|אסטרטגיה|משקיעים|תוכנית עסקית/.test(q)) return 'business';
