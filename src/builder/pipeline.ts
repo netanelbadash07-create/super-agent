@@ -115,44 +115,73 @@ export function contrast(a: string, b: string) { const [x, y] = [luminance(a), l
 
 /** The designer's own step: colors, type, spacing and each screen's layout, checked for readable contrast.
  *  If the model's answer is unusable the plan keeps its first design, so a build never stops here. */
+function designQualityIssues(d: any, spec: Spec): string[] {
+  const problems: string[] = [];
+  if (typeof d?.visual_direction !== 'string' || d.visual_direction.trim().length < 35) problems.push('חסרה שפה חזותית מפורטת ומזוהה (לפחות 35 תווים)');
+  if (!Array.isArray(d?.layout_principles) || d.layout_principles.filter((x: any) => String(x).trim()).length < 3) problems.push('נדרשים לפחות 3 עקרונות פריסה קונקרטיים');
+  if (!Array.isArray(d?.signature_elements) || d.signature_elements.filter((x: any) => String(x).trim()).length < 3) problems.push('נדרשים לפחות 3 אלמנטים חזותיים ייחודיים למוצר');
+  if (!Array.isArray(d?.components) || d.components.filter((x: any) => String(x).trim()).length < 4) problems.push('נדרשים לפחות 4 רכיבי ממשק ייחודיים ושימושיים');
+  const layouts = Array.isArray(d?.screens) ? d.screens.filter((s: any) => s?.name && typeof s.layout === 'string' && s.layout.trim().length >= 25) : [];
+  const names = new Set(layouts.map((s: any) => String(s.name).trim()));
+  const missing = spec.screens.filter((s) => !names.has(s.name)).map((s) => s.name);
+  if (missing.length) problems.push(`חסרה קומפוזיציה מפורטת למסכים: ${missing.join(', ')}`);
+  const uniqueLayouts = new Set(layouts.map((s: any) => String(s.layout).toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim()));
+  if (spec.screens.length > 1 && uniqueLayouts.size < Math.min(2, spec.screens.length)) problems.push('הפריסות חוזרות על עצמן במקום להתאים לתפקיד של כל מסך');
+  if (typeof d?.navigation !== 'string' || d.navigation.trim().length < 8) problems.push('חסר הסבר על מבנה הניווט');
+  if (typeof d?.interaction_model !== 'string' || d.interaction_model.trim().length < 12) problems.push('חסר מודל אינטראקציה שמסביר איך משתמשים במוצר');
+  return problems;
+}
+
+/** The design stage is mandatory: an incomplete design must be regenerated, never silently replaced by generic defaults. */
 export async function designUi(deps: BuilderDeps, spec: Spec): Promise<{ design: Spec['design']; note: string }> {
   const designer = roleById('designer')!;
-  try {
-    const res = await roleEng(deps, 'designer').generate({
-      system: designer.system, json: true, temperature: 0.45, maxOutputTokens: 5000,
-      contents: [{ role: 'user', parts: [{ text: `אתה מעצב מוצר בכיר. צור שפה חזותית מקורית למוצר הזה, לא ערכת UI גנרית:
+  let problems: string[] = [];
+  let lastError = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await roleEng(deps, 'designer').generate({
+        system: designer.system, json: true, temperature: 0.55, maxOutputTokens: 6500,
+        contents: [{ role: 'user', parts: [{ text: `אתה מעצב מוצר בכיר. צור שפה חזותית מקורית למוצר הזה, לא ערכת UI גנרית:
 ${JSON.stringify({ name: spec.name, summary: spec.summary, product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, interaction_model: spec.interaction_model, visual_direction: spec.visual_direction, avoid_patterns: spec.avoid_patterns, screens: spec.screens, first_design: spec.design })}
 תכנן מערכת עיצוב שלמה ומפורטת: קומפוזיציה, היררכיית מידע, טיפוגרפיה, צבע, ריווח, צורות, משטחים, אייקונים/איורים ורכיבים. הגדר חתימה חזותית שאפשר לזהות גם בלי לראות את שם האפליקציה. כל מסך חייב לקבל קומפוזיציה שונה לפי המשימה שלו. לכל מסך הגדר אזור מרכזי, אזורים משניים, פעולה ראשית, התנהגות אינטראקטיבית ופרט חזותי ייחודי. אל תסתפק בהחלפת צבעים של אותה תבנית. אל תבחר Dashboard עם כרטיסים אם זה לא המודל הטבעי של המוצר. הימנע מכותרת עליונה + גריד של כרטיסים + טאבים תחתונים כברירת מחדל.
-החזר JSON בלבד: {"primary":"#hex","background":"#hex","text":"#hex","accent":"#hex","font":"...","radius":12,"style":"תיאור חזותי קונקרטי","visual_direction":"תיאור מלא של שפת העיצוב","layout_principles":["..."],"signature_elements":["אלמנטים חזותיים מזוהים של המוצר"],"navigation":"מבנה הניווט הנבחר","interaction_model":"דפוס האינטראקציה","avoid_patterns":["..."],"components":["..."],"screens":[{"name":"שם מדויק מהרשימה","layout":"קומפוזיציה מפורטת של המסך, לא רק רשימת רכיבים"}]}` }] }],
-    });
-    const d = extractJson(res.text);
-    if (!d || !HEX.test(d.primary ?? '') || !HEX.test(d.background ?? '')) return { design: spec.design, note: 'המעצב לא החזיר עיצוב תקין, נשאר העיצוב מהתוכנית' };
-    const text = HEX.test(d.text ?? '') ? d.text : luminance(d.background) > 0.4 ? '#111827' : '#f9fafb';
-    const fixedText = contrast(text, d.background) >= 4.5 ? text : luminance(d.background) > 0.4 ? '#111827' : '#f9fafb';
-    const design: Spec['design'] = {
-      primary: d.primary, background: d.background, text: fixedText, accent: HEX.test(d.accent ?? '') ? d.accent : d.primary,
-      font: String(d.font ?? 'system-ui').slice(0, 60), radius: Math.max(0, Math.min(28, Number(d.radius) || 12)),
-      style: String(d.style ?? spec.design.style ?? '').slice(0, 500),
-      visual_direction: String(d.visual_direction ?? spec.visual_direction ?? d.style ?? '').slice(0, 1200),
-      layout_principles: Array.isArray(d.layout_principles) ? d.layout_principles.map(String).slice(0, 10) : [],
-      signature_elements: Array.isArray(d.signature_elements) ? d.signature_elements.map(String).slice(0, 12) : [],
-      navigation: String(d.navigation ?? spec.navigation ?? '').slice(0, 300),
-      interaction_model: String(d.interaction_model ?? spec.interaction_model ?? '').slice(0, 300),
-      avoid_patterns: Array.isArray(d.avoid_patterns) ? d.avoid_patterns.map(String).slice(0, 10) : (spec.avoid_patterns ?? []),
-      components: Array.isArray(d.components) ? d.components.map(String).slice(0, 16) : [],
-      screens: Array.isArray(d.screens) ? d.screens.filter((s: any) => s?.name && s?.layout).map((s: any) => ({ name: String(s.name), layout: String(s.layout).slice(0, 700) })).slice(0, 10) : [],
-    };
-    const note = fixedText !== text ? 'צבע הטקסט שונה כדי שיהיה קריא על הרקע' : `ניגודיות טקסט ${contrast(fixedText, design.background).toFixed(1)}:1`;
-    return { design, note };
-  } catch (e: any) {
-    return { design: spec.design, note: `שלב העיצוב לא הצליח (${String(e?.message ?? e).slice(0, 80)}), נשאר העיצוב מהתוכנית` };
+${problems.length ? `הניסיון הקודם לא עבר בדיקת איכות. תקן במפורש: ${problems.join('; ')}. אל תחזיר תשובה חלקית.` : ''}
+החזר JSON בלבד: {"primary":"#hex","background":"#hex","text":"#hex","accent":"#hex","font":"...","radius":12,"style":"תיאור חזותי קונקרטי","visual_direction":"תיאור מלא של שפת העיצוב","layout_principles":["לפחות 3 עקרונות קונקרטיים"],"signature_elements":["לפחות 3 אלמנטים חזותיים מזוהים של המוצר"],"navigation":"מבנה הניווט הנבחר","interaction_model":"דפוס האינטראקציה","avoid_patterns":["..."],"components":["לפחות 4 רכיבים ייחודיים"],"screens":[{"name":"שם מדויק מהרשימה","layout":"קומפוזיציה מפורטת של המסך, לא רק רשימת רכיבים"}]}
+${spec.screens.map((s) => `חובה להגדיר מסך "${s.name}" (מטרה: ${s.purpose})`).join('\n')}` }] }],
+      });
+      const d = extractJson(res.text);
+      if (!d || !HEX.test(d.primary ?? '') || !HEX.test(d.background ?? '')) problems = ['חסרים צבע ראשי או צבע רקע תקינים'];
+      else problems = designQualityIssues(d, spec);
+      if (problems.length) continue;
+      const textColor = HEX.test(d.text ?? '') ? d.text : luminance(d.background) > 0.4 ? '#111827' : '#f9fafb';
+      const fixedText = contrast(textColor, d.background) >= 4.5 ? textColor : luminance(d.background) > 0.4 ? '#111827' : '#f9fafb';
+      const design: Spec['design'] = {
+        primary: d.primary, background: d.background, text: fixedText, accent: HEX.test(d.accent ?? '') ? d.accent : d.primary,
+        font: String(d.font ?? 'system-ui').slice(0, 60),
+        radius: Math.max(0, Math.min(28, Number(d.radius) || 12)),
+        style: String(d.style ?? '').slice(0, 500),
+        visual_direction: String(d.visual_direction).slice(0, 1200),
+        layout_principles: d.layout_principles.map(String).slice(0, 10),
+        signature_elements: d.signature_elements.map(String).slice(0, 12),
+        navigation: String(d.navigation).slice(0, 300),
+        interaction_model: String(d.interaction_model).slice(0, 300),
+        avoid_patterns: Array.isArray(d.avoid_patterns) ? d.avoid_patterns.map(String).slice(0, 10) : (spec.avoid_patterns ?? []),
+        components: d.components.map(String).slice(0, 16),
+        screens: d.screens.map((s: any) => ({ name: String(s.name), layout: String(s.layout).slice(0, 700) })).slice(0, 10),
+      };
+      const note = fixedText !== textColor ? 'צבע הטקסט שונה כדי שיהיה קריא על הרקע' : `ניגודיות טקסט ${contrast(fixedText, design.background).toFixed(1)}:1`;
+      return { design, note };
+    } catch (e: any) {
+      lastError = String(e?.message ?? e).slice(0, 120);
+      problems = [`תשובת העיצוב לא תקינה: ${lastError}`];
+    }
   }
+  throw new Error(`העיצוב לא עבר את בדיקת האיכות גם אחרי ניסיון תיקון: ${problems.join('; ')}`);
 }
 
 export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFile[]> {
   const dev = roleById('developer')!, arch = roleById('architect')!;
   const res = await roleEng(deps, 'developer').generate({
-    system: `${arch.system}\n${dev.system}`, temperature: 0.3, maxOutputTokens: 60000,
+    system: `${arch.system}\n${dev.system}`, temperature: 0.35, maxOutputTokens: 60000,
     contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nדרישות מקוריות מחייבות:\n1. העיצוב והמבנה חייבים לנבוע מסוג המוצר, מהקהל ומהפעולות המרכזיות — לא מתבנית כללית.\n2. אין להשתמש באותה פריסת כרטיסים/כותרת/רשימה בכל המסכים. תן לכל מסך קומפוזיציה, היררכיה ורכיבים שמתאימים לתפקיד שלו. הימנע במפורש מתבנית ברירת מחדל של כותרת, גריד כרטיסים וטאבים.\n3. צור לפחות 3 החלטות עיצוביות מזוהות שמשרתות את המוצר, לא קישוטים (למשל סביבת עבודה, ציר זמן, קנבס, קטלוג חזותי, מסלול התקדמות, תצוגת נתונים או מבנה אחר — רק אם מתאים).\n4. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור. משתמש חדש צריך להבין מה לעשות תוך שניות.\n5. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/טעינה/שגיאה היכן שרלוונטי, ואינטראקציות עובדות. אין כפתורי דמה. תן משוב ברור לכל פעולה ושמור על זרימה רציפה בלי מסכי קישוט.\n6. אל תשתמש באותו עיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n7. אם מדובר בחנות, משחק, כלי יצירה, לימוד, קהילה או מוצר תוכן — השתמש בדפוסי הממשק הטבעיים של אותו תחום, ולא בלוח ניהול.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
   });
   const files = parseFileBlocks(res.text);
