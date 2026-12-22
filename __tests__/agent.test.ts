@@ -78,6 +78,27 @@ test('chat receives recent verified execution history and a larger conversation 
   expect(request.systemInstruction.parts[0].text).toContain('נוצר פרויקט SUPER AGENT');
 });
 
+test('long conversation digest preserves user decisions separately from old requests and assistant claims', async () => {
+  const db = await testDb();
+  const conv = await repo.createConversation(db, 'שיחה ארוכה');
+  await repo.addMessage(db, conv.id, 'user', 'בקשה ישנה ראשונה');
+  await repo.addMessage(db, conv.id, 'assistant', 'הצעתי תוכנית ראשונית.');
+  await repo.addMessage(db, conv.id, 'user', 'אני מאשר להמשיך בלי חיוב וללא שירות בתשלום.');
+  await repo.addMessage(db, conv.id, 'assistant', 'תכננתי את השלבים, אך עדיין לא ביצעתי אותם.');
+  await repo.addMessage(db, conv.id, 'user', 'הבקשה הישנה השנייה');
+  await repo.addMessage(db, conv.id, 'assistant', 'הנה הסבר נוסף.');
+  await repo.addMessage(db, conv.id, 'user', 'הבקשה החדשה א');
+  await repo.addMessage(db, conv.id, 'assistant', 'תשובה חדשה א');
+  await repo.addMessage(db, conv.id, 'user', 'הבקשה החדשה ב');
+  await repo.addMessage(db, conv.id, 'assistant', 'תשובה חדשה ב');
+  const digest = await repo.earlierConversationDigest(db, conv.id, 4);
+  expect(digest).toContain('החלטות, העדפות ומגבלות');
+  expect(digest).toContain('אני מאשר להמשיך בלי חיוב וללא שירות בתשלום');
+  expect(digest).toContain('בקשות קודמות');
+  expect(digest).toContain('בקשה ישנה ראשונה');
+  expect(digest).toContain('תשובות קודמות של הסוכן (הקשר בלבד, לא הוכחה לביצוע)');
+  expect(digest).toContain('תכננתי את השלבים, אך עדיין לא ביצעתי אותם');
+});
 test('chat context does not leak memories or tasks from another project', async () => {
   const { db, deps, f } = await setup([textReply('קיבלתי.')]);
   const privateProject = await repo.createProject(db, 'פרויקט פרטי', 'מידע מבודד');
