@@ -99,7 +99,8 @@ export async function makeSpec(deps: BuilderDeps, description: string): Promise<
   if (!s?.name || !Array.isArray(s.screens) || !s.screens.length) throw new Error('התוכנית שהתקבלה חסרה שם או מסכים');
   return {
     name: String(s.name), summary: String(s.summary ?? ''), users: s.users ?? [], screens: s.screens, data: s.data ?? [],
-    flows: s.flows ?? [], design: s.design ?? { primary: '#2563eb', background: '#ffffff', style: '' },
+    flows: s.flows ?? [], product_type: String(s.product_type ?? ''), core_value: String(s.core_value ?? ''), primary_workflow: String(s.primary_workflow ?? ''), navigation: String(s.navigation ?? ''), interaction_model: String(s.interaction_model ?? ''), visual_direction: String(s.visual_direction ?? ''), avoid_patterns: Array.isArray(s.avoid_patterns) ? s.avoid_patterns.map(String).slice(0, 10) : [],
+    design: s.design ?? { primary: '#2563eb', background: '#ffffff', style: '' },
     success_criteria: s.success_criteria ?? [], assumptions: s.assumptions ?? [],
   };
 }
@@ -238,9 +239,9 @@ export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpo
     spec = JSON.parse(p.spec);
   } else {
     await repo.updateBuilderProject(deps.db, projectId, { status: 'planning' });
-    await deps.log('מנתח את הבקשה ומתכנן מסכים, נתונים ועיצוב');
+    await deps.log('מנתח את סוג המוצר, קהל היעד והפעולה המרכזית — בלי תבנית קבועה');
     spec = await makeSpec(deps, p.description);
-    await deps.log('המעצב מתכנן צבעים, טיפוגרפיה ומבנה לכל מסך');
+    await deps.log('מעצב המוצר בונה שפה חזותית מקורית וקומפוזיציה ייחודית לכל מסך');
     const ui = await designUi(deps, spec);
     spec = { ...spec, design: ui.design };
     await deps.log(`עיצוב: ${ui.note}`);
