@@ -399,3 +399,14 @@ test('builder does not mark an app ready when the product and design QA review f
   expect(report.passed).toBe(false);
   expect(report.review).toContain('סקירת ה־QA לא הושלמה');
 });
+
+test('implementation contract rejects hidden and comment-only markers', () => {
+  const spec = { ...SPEC, design: DESIGN_OBJECT };
+  const html = `<main hidden data-product-screen="ראשי"></main>
+    <!-- <span data-product-signature="ציר-זמן-מודגש"></span> -->
+    <!-- <span data-product-signature="מד-עוצמה-גרפי"></span> -->
+    <span style="display:none" data-product-signature="סרגל-כלים-צף"></span>`;
+  const issues = implementationContractIssues(spec as any, [{ path: 'index.html', content: html }]);
+  expect(issues).toHaveLength(4);
+  expect(issues.every((issue) => issue.severity === 'major')).toBe(true);
+});
