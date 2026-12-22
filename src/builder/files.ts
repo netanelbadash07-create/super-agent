@@ -116,14 +116,20 @@ export function isPreviewNavigationAllowed(requestUrl: string, baseUrl: string):
 /** Script injected first into the test run: records errors and runs a smoke test of the UI. */
 export const TEST_HARNESS = `<script>
 (function(){
-  var R={errors:[],consoleErrors:[],clicked:0,inputs:0,forms:0,title:'',textLength:0,buttons:0,done:false};
+  var R={errors:[],consoleErrors:[],clicked:0,effectiveClicks:0,inertButtons:0,inputs:0,forms:0,storageWrites:0,storageKeys:0,title:'',textLength:0,buttons:0,done:false};
   function post(){try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'qa',result:R}));}catch(e){} if(window.__qaDone)window.__qaDone(R);try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'qa',result:R},'*');}catch(e){}}
+  function wait(ms){return new Promise(function(resolve){setTimeout(resolve,ms);});}
+  function snapshot(){
+    var body=document.body?document.body.innerHTML:'';var stored=[];
+    try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);stored.push(k+':'+localStorage.getItem(k));}}catch(e){}
+    return body+'|'+JSON.stringify(stored);
+  }
+  try{var originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){R.storageWrites++;return originalSetItem.call(this,k,v);};}catch(e){}
   window.addEventListener('error',function(e){R.errors.push(String(e.message||e.error||'error')+(e.lineno?(' @'+e.lineno):''));});
   window.addEventListener('unhandledrejection',function(e){R.errors.push('Unhandled promise: '+String(e.reason&&e.reason.message||e.reason));});
   var ce=console.error;console.error=function(){try{R.consoleErrors.push(Array.prototype.join.call(arguments,' ').slice(0,300));}catch(x){} ce&&ce.apply(console,arguments);};
-  window.alert=function(){};window.confirm=function(){return true;};window.prompt=function(){return 'בדיקה';};
-  window.open=function(){return null;};
-  function smoke(){
+  window.alert=function(){};window.confirm=function(){return true;};window.prompt=function(){return 'בדיקה';};window.open=function(){return null;};
+  async function smoke(){
     try{
       R.title=document.title;R.textLength=(document.body&&document.body.innerText||'').length;
       var inputs=document.querySelectorAll('input:not([type=hidden]):not([type=file]),textarea,select');
@@ -134,13 +140,20 @@ export const TEST_HARNESS = `<script>
         else if(el.type==='checkbox'||el.type==='radio'){el.checked=true;}
         else if(el.type==='email'){el.value='test@example.com';}
         else{el.value='בדיקה';}
-        el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));R.inputs++;}catch(e){R.errors.push('input: '+e.message);}});
+        el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));R.inputs++;
+      }catch(e){R.errors.push('input: '+e.message);}});
       var btns=Array.prototype.slice.call(document.querySelectorAll('button,[role=button],a[href^="#"],nav a,.tab'));
       R.buttons=btns.length;
-      btns.slice(0,25).forEach(function(b){try{b.click();R.clicked++;}catch(e){R.errors.push('click: '+e.message);}});
+      for(var j=0;j<Math.min(btns.length,25);j++){
+        var before=snapshot();
+        try{btns[j].click();R.clicked++;await wait(100);if(snapshot()!==before)R.effectiveClicks++;else R.inertButtons++;}
+        catch(e){R.errors.push('click: '+e.message);}
+      }
       document.querySelectorAll('form').forEach(function(f,i){if(i>5)return;try{f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));R.forms++;}catch(e){R.errors.push('submit: '+e.message);}});
+      await wait(150);
+      try{R.storageKeys=localStorage.length;}catch(e){}
     }catch(e){R.errors.push('smoke: '+e.message);}
-    setTimeout(function(){R.done=true;post();},800);
+    R.done=true;post();
   }
   if(document.readyState==='complete')setTimeout(smoke,1200);else window.addEventListener('load',function(){setTimeout(smoke,1200);});
 })();
@@ -149,6 +162,7 @@ export const TEST_HARNESS = `<script>
 export interface RuntimeReport {
   errors: string[]; consoleErrors: string[]; clicked: number; inputs: number; forms: number;
   title: string; textLength: number; buttons: number; done: boolean;
+  effectiveClicks?: number; inertButtons?: number; storageWrites?: number; storageKeys?: number;
 }
 
 export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
@@ -158,5 +172,7 @@ export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
   for (const e of Array.from(new Set(r.consoleErrors)).slice(0, 5)) issues.push({ severity: 'major', file: '*', message: `console.error: ${e}` });
   if (r.textLength < 20) issues.push({ severity: 'critical', file: 'index.html', message: 'המסך כמעט ריק אחרי הטעינה' });
   if (r.buttons === 0 && r.inputs === 0) issues.push({ severity: 'major', file: 'index.html', message: 'אין באפליקציה כפתורים או שדות' });
+  if (r.buttons > 0 && r.clicked > 0 && (r.effectiveClicks ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'לחיצה על הכפתורים שנבדקו לא שינתה את הממשק או את הנתונים; ייתכן שיש כפתורי דמה' });
+  if (r.forms > 0 && (r.storageWrites ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'הטפסים שנבדקו לא שמרו נתונים ב־localStorage' });
   return issues;
 }
