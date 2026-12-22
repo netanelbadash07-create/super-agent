@@ -54,6 +54,17 @@ describe('cloud RPC client guardrails', () => {
     expect(sent.p_probe).toBe(true);
   });
 
+  test('malformed device keys are rejected before any network request', async () => {
+    let requests = 0;
+    const fetchImpl: Fetch = async () => {
+      requests++;
+      return { ok: true, status: 200, text: async () => '{}' };
+    };
+    const c = client(fetchImpl, 'not-a-device-key');
+    await expect(c.rpc('sa_status', {})).rejects.toMatchObject({ kind: 'config' });
+    expect(requests).toBe(0);
+  });
+
   test('worker-only and unknown RPCs are rejected before any network request', async () => {
     let requests = 0;
     const fetchImpl: Fetch = async () => {
