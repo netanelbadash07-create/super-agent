@@ -11,7 +11,7 @@ on:
       version:
         description: "Version name (defaults to the app version)"
         required: true
-        default: "1.7.7"
+        default: "1.7.8"
       signing:
         description: "Use the permanent app signing key from Supabase Vault. First install may require replacing a debug-signed build."
         required: true
@@ -27,10 +27,18 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      RELEASE_VERSION: ${{ inputs.version || '1.7.5' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Determine release version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$REQUESTED_VERSION" ]; then
+            V="$REQUESTED_VERSION"
+          else
+            V="$(node -p "require('./app.json').expo.version")"
+          fi
+          echo "RELEASE_VERSION=$V" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
