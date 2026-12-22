@@ -226,12 +226,13 @@ test('designer stores a distinct visual language, signature elements and screen 
     navigation: 'פרויקטים ואולפן', interaction_model: 'עריכה על ציר זמן',
     avoid_patterns: ['כרטיסי KPI'],
     components: ['פס שמע', 'מד עוצמה', 'סרגל כלים', 'חלונית פרויקט'],
-    screens: [{ name: 'אולפן', layout: 'ציר זמן רחב, מסלולי שמע וסרגל כלים צף' }],
+    screens: [{ name: 'ראשי', layout: 'ציר זמן רחב, מסלולי שמע וסרגל כלים צף' }],
   };
   const mk = (responses: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(responses).impl, sleep: async () => {} }) }) as any;
   const result = await designUi(mk([textReply(JSON.stringify(rich))]), { ...SPEC, product_type: 'כלי יצירה', navigation: 'אולפן' } as any);
   expect(result.design.visual_direction).toContain('קונסולת אולפן');
   expect(result.design.signature_elements).toEqual(['פסי שמע', 'מד עוצמה', 'סרגל כלים צף']);
+  expect(result.design.screens?.[0].name).toBe('ראשי');
   expect(result.design.screens?.[0].layout).toContain('ציר זמן רחב');
 });
 
