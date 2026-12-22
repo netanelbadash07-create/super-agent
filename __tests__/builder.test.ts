@@ -189,6 +189,7 @@ test('product planning rejects generic specs and retries with concrete feedback'
 
 test('implementation contract requires every planned screen and signature component in the real HTML', () => {
   expect(implementationContractToken('מד עוצמה גרפי')).toBe('מד-עוצמה-גרפי');
+  expect(implementationContractToken('חשבון משתמש')).toBe('חשבון-משתמש');
   const spec = { ...SPEC, design: DESIGN_OBJECT };
   const complete = [{ path: 'index.html', content: GOOD_HTML }];
   expect(implementationContractIssues(spec as any, complete)).toEqual([]);
