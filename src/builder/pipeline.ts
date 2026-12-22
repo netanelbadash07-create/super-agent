@@ -83,7 +83,7 @@ const roleEng = (deps: BuilderDeps, role: string) => deps.engineFor?.(role) ?? d
 
 function layoutSimilarity(a: string, b: string): number {
   const stop = new Set(['מסך', 'אזור', 'המסך', 'רכיב', 'כולל', 'מרכזי', 'ראשי', 'משני', 'עם', 'של', 'על', 'את', 'לפי', 'המשתמש']);
-  const tokens = (v: string) => new Set(v.toLowerCase().replace(/[^א-תa-z0-9]+/gi, ' ').split(/\s+/).filter((x) => x.length > 2 && !stop.has(x)));
+  const tokens = (v: string) => new Set(v.toLowerCase().replace(/[^א-תךםןףץa-z0-9]+/gi, ' ').split(/\s+/).filter((x) => x.length > 2 && !stop.has(x)));
   const x = tokens(a), y = tokens(b);
   if (!x.size || !y.size) return 0;
   const common = [...x].filter((v) => y.has(v)).length;
