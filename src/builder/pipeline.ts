@@ -125,7 +125,7 @@ function designQualityIssues(d: any, spec: Spec): string[] {
   const names = new Set(layouts.map((s: any) => String(s.name).trim()));
   const missing = spec.screens.filter((s) => !names.has(s.name)).map((s) => s.name);
   if (missing.length) problems.push(`חסרה קומפוזיציה מפורטת למסכים: ${missing.join(', ')}`);
-  const uniqueLayouts = new Set(layouts.map((s: any) => String(s.layout).toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim()));
+  const uniqueLayouts = new Set(layouts.map((s: any) => String(s.layout).toLowerCase().replace(/[^א-תa-z0-9]+/gi, ' ').trim()));
   if (spec.screens.length > 1 && uniqueLayouts.size < Math.min(2, spec.screens.length)) problems.push('הפריסות חוזרות על עצמן במקום להתאים לתפקיד של כל מסך');
   if (typeof d?.navigation !== 'string' || d.navigation.trim().length < 8) problems.push('חסר הסבר על מבנה הניווט');
   if (typeof d?.interaction_model !== 'string' || d.interaction_model.trim().length < 12) problems.push('חסר מודל אינטראקציה שמסביר איך משתמשים במוצר');
