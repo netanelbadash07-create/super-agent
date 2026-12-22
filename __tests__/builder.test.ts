@@ -222,7 +222,9 @@ test('product playbooks give different workflow guidance to major app categories
   expect(productPlaybookFor('רשת חברתית')).toContain('פיד');
   expect(productPlaybookFor('אפליקציית לימוד')).toContain('תרגול');
   expect(productPlaybookFor('כלי AI לכתיבה')).toContain('מצב יצירה');
-  expect(productPlaybookFor('מערכת ניהול פרויקטים')).toContain('תור עבודה');\n  expect(productPlaybookFor('מערכת ניהול פרויקטים וצוותים')).toContain('ספרינטים');\n  expect(productPlaybookFor('אפליקציית תיק השקעות')).toContain('הקצאה');
+  expect(productPlaybookFor('מערכת ניהול פרויקטים')).toContain('תור עבודה');
+  expect(productPlaybookFor('מערכת ניהול פרויקטים וצוותים')).toContain('ספרינטים');
+  expect(productPlaybookFor('אפליקציית תיק השקעות')).toContain('הקצאה');
   expect(productPlaybookFor('משהו מקורי')).toContain('רעיון חופשי');
 });
 test('product planning rejects screens that only rename the same layout', () => {
