@@ -66,9 +66,24 @@ test('runtime harness runs a working app with no errors', async () => {
   expect(r).not.toBeNull();
   expect(r!.errors).toEqual([]);
   expect(r!.forms).toBe(1);
+  expect(r!.storageWrites).toBeGreaterThan(0);
   expect(runtimeIssues(r).filter((i) => i.severity === 'critical')).toEqual([]);
 });
 
+test('runtime harness verifies real button effects and form persistence', async () => {
+  const r = await jsdomRuntimeTest(bundle(parseFileBlocks(files(GOOD_JS)), TEST_HARNESS));
+  expect(r!.effectiveClicks).toBeGreaterThan(0);
+  expect(r!.storageWrites).toBeGreaterThan(0);
+  expect(runtimeIssues(r).some((i) => i.message.includes('כפתורי דמה'))).toBe(false);
+});
+
+test('runtime harness rejects inert buttons and forms that do not persist data', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת פעולות</h1><button type="button">כפתור ללא פעולה</button><form><label>שם<input id="name"></label><button type="submit">שמירה</button></form></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  const issues = runtimeIssues(r);
+  expect(issues.some((i) => i.severity === 'major' && i.message.includes('כפתורי דמה'))).toBe(true);
+  expect(issues.some((i) => i.severity === 'major' && i.message.includes('לא שמרו נתונים'))).toBe(true);
+});
 test('runtime harness catches a broken app', async () => {
   const r = await jsdomRuntimeTest(bundle(parseFileBlocks(files(BAD_JS)), TEST_HARNESS));
   expect(r!.errors.length).toBeGreaterThan(0);
