@@ -34,6 +34,20 @@ export const ROLES: Role[] = [
     system: `${BASE} תפקידך: מומחה אוטומציות. זהה עבודה חוזרת והצע אוטומציה פשוטה ובטוחה, עם מה שדורש אישור.` },
 ];
 
+/** Selects a specialist model for the task. It never enables a provider; it only uses a role mapping the user has already configured. */
+export function roleForGoal(goal: string): RoleId | null {
+  const q = String(goal || '').toLowerCase();
+  if (/\b(security|privacy|vulnerability|exploit|permission|authentication|authorization)\b|אבטח|פרטיות|הרשאות|התחברות|אימות משתמש/.test(q)) return 'security';
+  if (/\b(research|investigate|latest|sources|compare|benchmark|market research)\b|מחקר|חקור|בדוק לעומק|מקורות|השוואת ספקים|מה חדש/.test(q)) return 'researcher';
+  if (/\b(ai|llm|rag|agent|agents|model|prompt|embedding|inference|gemini|claude|gpt)\b|בינה מלאכותית|סוכן ai|סוכני ai|מודל שפה|בחירת מודל|מערכת ai/.test(q)) return 'ai_engineer';
+  if (/\b(app|application|website|web app|mobile app|product architecture|build an app)\b|בנה אפליקציה|תיצור אפליקציה|פיתוח אפליקציה|בונה אפליקציות|ארכיטקטורת מוצר/.test(q)) return 'architect';
+  if (/\b(code|coding|debug|bug|typescript|javascript|python|sql|api|repository|repo|github|build|compile|test)\b|קוד|תכנות|תכנת|באג|תקלה בקוד|שגיאה בקוד|typescript|javascript|מסד נתונים/.test(q)) return 'developer';
+  if (/\b(business|startup|pricing|revenue|market|customers|strategy|pitch|funding)\b|עסק|סטארטאפ|תמחור|הכנסות|לקוחות|אסטרטגיה|משקיעים|תוכנית עסקית/.test(q)) return 'business';
+  if (/\b(write|rewrite|translate|copy|content|email|article|post|document)\b|כתוב|נסח|שכתב|תרגם|תוכן|מייל|מאמר|פוסט/.test(q)) return 'content';
+  if (/\b(plan|roadmap|project|milestone|workflow|architecture)\b|תוכנית|תכנן|תכנון|פרויקט|מפת דרכים|ארכיטקטורה|שלבים/.test(q)) return 'planner';
+  return null;
+}
+
 export const roleById = (id: string) => ROLES.find((r) => r.id === id);
 
 export const MAIN_AGENT_SYSTEM = `אתה SUPER AGENT, הסוכן הראשי של המשתמש. אתה גם שותף חשיבה ושיחה חכם וגם סוכן שמבצע עבודה אמיתית בעזרת כלים.

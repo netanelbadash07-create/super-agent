@@ -4,6 +4,7 @@ import { decide, TOOL_MAP } from '../src/agent/tools';
 import * as repo from '../src/db/repo';
 import { testDb, fakeGemini, textReply, callReply, fakeDevice } from './helpers';
 import { approvalFacts } from '../src/core/approvalFacts';
+import { roleForGoal } from '../src/agent/roles';
 
 async function setup(responses: any[], phoneMode: any = 'approve', autoAllowed: string[] = []) {
   const db = await testDb();
@@ -12,6 +13,24 @@ async function setup(responses: any[], phoneMode: any = 'approve', autoAllowed: 
   const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} });
   return { db, f, device, deps: { db, engine, device, phoneMode, autoAllowed } };
 }
+
+test('task-aware routing selects a configured specialist without changing general chat', () => {
+  expect(roleForGoal('תכתוב קוד TypeScript ותתקן באג')).toBe('developer');
+  expect(roleForGoal('בנה אפליקציה לניהול עסק')).toBe('architect');
+  expect(roleForGoal('בצע מחקר והשוואה של ספקי AI')).toBe('researcher');
+  expect(roleForGoal('תכנן מערכת AI עם סוכנים ומודלים')).toBe('ai_engineer');
+  expect(roleForGoal('בנה תוכנית עסקית לסטארטאפ')).toBe('business');
+  expect(roleForGoal('היי, מה נשמע?')).toBeNull();
+});
+
+test('agent uses the role-specific engine for code tasks', async () => {
+  const { db, deps, f } = await setup([textReply('בדקתי את הקוד.')]);
+  const selected: string[] = [];
+  (deps as any).engineFor = (role: string) => { selected.push(role); return deps.engine(); };
+  await startRun(deps as any, null, 'תכתוב קוד TypeScript ותתקן באג');
+  expect(selected).toEqual(['developer']);
+  expect(f.calls).toHaveLength(1);
+});
 
 test('plans, runs real tools with verification, then answers', async () => {
   const { db, deps, f } = await setup([

@@ -1,7 +1,7 @@
 import type { Db, AgentStep } from '../db/types';
 import * as repo from '../db/repo';
 import { AiError, trimHistory, type Content, type Part } from '../ai/gemini';
-import { MAIN_AGENT_SYSTEM } from './roles';
+import { MAIN_AGENT_SYSTEM, roleForGoal } from './roles';
 import { TOOL_MAP, declarations, decide, levelOf, type ToolContext, type ToolResult } from './tools';
 import type { PhoneMode } from './device';
 
@@ -112,7 +112,9 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
     }
     let res;
     try {
-      res = await deps.engine().generate({ system, contents: trimHistory(state, 60000), tools: declarations(), temperature: 0.35, maxOutputTokens: 5000 });
+      const specialist = roleForGoal(run.goal);
+      const selectedEngine = specialist && deps.engineFor ? deps.engineFor(specialist) : deps.engine();
+      res = await selectedEngine.generate({ system, contents: trimHistory(state, 60000), tools: declarations(), temperature: 0.35, maxOutputTokens: 5000 });
     } catch (e) {
       const msg = e instanceof AiError ? e.hebrew : 'תקלה לא צפויה במנוע ה־AI.';
       await repo.addStep(db, { run_id: runId, kind: 'error', tool: null, input: '', output: msg, ok: 0, verified: 0, detail: e instanceof AiError ? `${e.kind} ${e.detail}`.slice(0, 500) : String(e) });

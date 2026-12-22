@@ -17,7 +17,7 @@ import { confirmAsk } from './confirm';
 const tone = (c: string) => (c === 'paid' ? 'warn' : c === 'local' ? 'info' : 'good');
 
 /** Model manager: pick a provider, paste a key, press Test, see a real result. */
-const SPECIALISTS = ['manager', 'planner', 'researcher', 'designer', 'architect', 'developer', 'qa', 'security'];
+const SPECIALISTS = ['manager', 'pm', 'planner', 'researcher', 'designer', 'architect', 'developer', 'ai_engineer', 'qa', 'security', 'business', 'content', 'automation'];
 
 export function ModelManager({ focus }: { focus?: string } = {}) {
   const [s, reload, err] = useData(() => loadSettings());
@@ -58,8 +58,8 @@ export function ModelManager({ focus }: { focus?: string } = {}) {
         </Row>
       </View>
       <View style={{ borderTopWidth: 1, borderColor: C.border, paddingTop: 8, gap: 6 }}>
-        <P>מודל לכל תפקיד בצוות:</P>
-        <P dim>אפשר לתת לכל מומחה ספק אחר, למשל מתכנן אחד ומפתח אחר. אם הספק של תפקיד נכשל, התפקיד עובר לבא בתור.</P>
+        <P>מודל לכל תפקיד בצוות ולניתוב משימות:</P>
+        <P dim>אפשר לתת לכל מומחה ספק אחר. הצ׳אט מנתב משימות תכנות למפתח, מחקר לחוקר, תכנון למתכנן, משימות AI למומחה AI ועוד — ורק לספקים שהפעלת ובחרת לתפקיד. אם הספק של תפקיד נכשל, התפקיד עובר לשרשרת הגיבוי המותרת.</P>
         {SPECIALISTS.map((rid) => (
           <View key={rid} style={{ gap: 2 }}>
             <P dim>{roleById(rid)?.name}:</P>
