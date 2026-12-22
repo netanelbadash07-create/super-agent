@@ -21,7 +21,7 @@ export interface Spec {
   screens: { name: string; purpose: string; elements?: string[]; layout?: string; primary_action?: string; unique_elements?: string[] }[];
   data: { entity: string; fields: string[] }[];
   flows: string[];
-  product_type?: string; core_value?: string; primary_workflow?: string; navigation?: string; interaction_model?: string; visual_direction?: string; avoid_patterns?: string[];
+  product_type?: string; product_playbook?: string; core_value?: string; primary_workflow?: string; navigation?: string; interaction_model?: string; visual_direction?: string; avoid_patterns?: string[];
   design: { primary: string; background: string; style: string; text?: string; accent?: string; font?: string; radius?: number; components?: string[]; screens?: { name: string; layout: string }[]; visual_direction?: string; layout_principles?: string[]; signature_elements?: string[]; navigation?: string; interaction_model?: string; avoid_patterns?: string[] };
   external_requirements?: string[];
   success_criteria: string[]; assumptions: string[];
@@ -79,6 +79,30 @@ export function withAnswers(description: string, qa: { q: string; a: string }[])
   return answered.length ? `${description}\n\nתשובות לשאלות הבהרה:\n${answered.map((x) => `- ${x.q} ${x.a.trim()}`).join('\n')}` : description;
 }
 
+const PRODUCT_PLAYBOOK_GUIDANCE = `בחר מסלול מוצר לפי התחום — אלה עקרונות חשיבה, לא תבניות להעתקה:
+- חנות/מסחר: גילוי מוצרים → חיפוש/סינון → פרטי מוצר → סל → סיכום הזמנה. תן למוצר ולתהליך הקנייה להיות מרכז החוויה; אין להציג תשלום אמיתי אם אין ספק סליקה מחובר.
+- קהילה/רשת חברתית: פיד תוכן → יצירה/פרסום → תגובות/תגובות מהירות → פרופיל/גילוי. בנה אינטראקציות חברתיות, לא Dashboard של כרטיסים.
+- ניהול/CRM: תור עבודה או לוח → פרטי רשומה → שינוי סטטוס/שיוך → היסטוריה/סינון. בחר טבלה, לוח או ציר זמן לפי העבודה עצמה.
+- לימוד: מסלול לימוד → שיעור → תרגול/בחינה → משוב והתקדמות. התקדמות הלומד היא חלק מרכזי מהממשק.
+- כלי AI: קלט/הנחיה → מצב עבודה/טעינה → תוצאה → עריכה/העתקה/ייצוא → היסטוריה. אין להעמיד פנים שיש יצירת AI אמיתית אם ספק לא מחובר.
+- הזמנות/תורים: בחירת שירות → בחירת מועד פנוי → פרטי הזמנה → אישור וניהול הזמנה. אין להציג זמינות חיה ללא backend.
+- פיננסים: הזנת תנועה → סיווג → תמונת מצב/תקופה → פירוט ודוחות. אין להעמיד פנים שיש חיבור לבנק.
+- מוזיקה/מדיה: גילוי/חיפוש → דף יצירה → נגן/תוכן → שמירה/היסטוריה. תן לתוכן עצמו להיות מוקד החוויה.
+אל תוסיף את כל המסכים בכל מוצר. בחר רק זרימות שמשרתות את בקשת המשתמש, והמציא קומפוזיציה ומודל ניווט המתאימים למוצר הספציפי.`;
+
+/** Domain-specific product workflow guidance, passed through planning, design and code generation. */
+export function productPlaybookFor(productType: string): string {
+  const t = String(productType ?? '').toLowerCase();
+  if (/חנות|מסחר|קניות|store|commerce|shop/.test(t)) return 'מסחר: גילוי וחיפוש מוצרים, פרטי מוצר, סל, סיכום הזמנה; בלי תשלום אמיתי ללא ספק סליקה.';
+  if (/קהילה|חברתי|רשת חברתית|social|community/.test(t)) return 'קהילה: פיד, יצירה, תגובות, פרופיל וגילוי; חוויה חברתית ולא Dashboard.';
+  if (/לימוד|למידה|קורס|חינוך|education|learning|course/.test(t)) return 'לימוד: מסלול, שיעור, תרגול/בחינה, משוב והתקדמות.';
+  if (/בינה מלאכותית|כלי ai|ai tool|assistant|מחולל|generator/.test(t)) return 'כלי AI: קלט, מצב יצירה, תוצאה, עריכה/ייצוא והיסטוריה; לא לזייף ספק AI מחובר.';
+  if (/תורים|הזמנות|booking|reservation|appointment/.test(t)) return 'הזמנות: שירות, מועד, פרטי הזמנה, אישור וניהול; בלי זמינות חיה ללא backend.';
+  if (/כספים|פיננס|תקציב|חשבונ|finance|budget|accounting/.test(t)) return 'פיננסים: הזנת תנועה, סיווג, תמונת מצב, תקופות ופירוט; בלי להעמיד פנים שיש חיבור לבנק.';
+  if (/מוזיקה|שירים|מדיה|music|media|lyrics/.test(t)) return 'מדיה: גילוי/חיפוש, דף יצירה, נגן/תוכן, שמירה והיסטוריה.';
+  if (/ניהול|crm|פרויקטים|משימות|admin|management|dashboard/.test(t)) return 'ניהול: תור עבודה/לוח, פרטי רשומה, שינוי סטטוס, סינון והיסטוריה; בחר תצוגה לפי המשימה.';
+  return 'מוצר ייעודי: זהה את הפעולה המרכזית והמבנה הטבעי לה; אל תשתמש בפריסת Dashboard כברירת מחדל.';
+}
 const roleEng = (deps: BuilderDeps, role: string) => deps.engineFor?.(role) ?? deps.engine();
 
 function layoutSimilarity(a: string, b: string): number {
@@ -141,6 +165,18 @@ export async function makeSpec(deps: BuilderDeps, description: string): Promise<
 
 חשוב על המוצר עצמו: האם זו חנות, כלי יצירה, מערכת ניהול, קהילה, לימוד, בריאות, פיננסים, משחק, כלי עבודה, מערכת הזמנות או משהו אחר? בחר מבנה ומודל אינטראקציה שמתאימים דווקא אליו. תן לכל מסך תפקיד שונה, פעולה ראשית, פריסה מפורטת ורכיבים ייחודיים. הגדר מודל נתונים וזרימות עסקיות רלוונטיות; אל תוסיף התחברות, תשלומים או שרת אם אינם נחוצים. אל תחזור על אותו מבנה בכל המסכים.
 
+מדריכי חשיבה לפי סוג מוצר (בחר רק מה שרלוונטי, אל תעתיק תבנית):
+בחר מסלול מוצר לפי התחום — אלה עקרונות חשיבה, לא תבניות להעתקה:
+- חנות/מסחר: גילוי מוצרים → חיפוש/סינון → פרטי מוצר → סל → סיכום הזמנה. תן למוצר ולתהליך הקנייה להיות מרכז החוויה; אין להציג תשלום אמיתי אם אין ספק סליקה מחובר.
+- קהילה/רשת חברתית: פיד תוכן → יצירה/פרסום → תגובות/תגובות מהירות → פרופיל/גילוי. בנה אינטראקציות חברתיות, לא Dashboard של כרטיסים.
+- ניהול/CRM: תור עבודה או לוח → פרטי רשומה → שינוי סטטוס/שיוך → היסטוריה/סינון. בחר טבלה, לוח או ציר זמן לפי העבודה עצמה.
+- לימוד: מסלול לימוד → שיעור → תרגול/בחינה → משוב והתקדמות. התקדמות הלומד היא חלק מרכזי מהממשק.
+- כלי AI: קלט/הנחיה → מצב עבודה/טעינה → תוצאה → עריכה/העתקה/ייצוא → היסטוריה. אין להעמיד פנים שיש יצירת AI אמיתית אם ספק לא מחובר.
+- הזמנות/תורים: בחירת שירות → בחירת מועד פנוי → פרטי הזמנה → אישור וניהול הזמנה. אין להציג זמינות חיה ללא backend.
+- פיננסים: הזנת תנועה → סיווג → תמונת מצב/תקופה → פירוט ודוחות. אין להעמיד פנים שיש חיבור לבנק.
+- מוזיקה/מדיה: גילוי/חיפוש → דף יצירה → נגן/תוכן → שמירה/היסטוריה. תן לתוכן עצמו להיות מוקד החוויה.
+אל תוסיף את כל המסכים בכל מוצר. בחר רק זרימות שמשרתות את בקשת המשתמש, והמציא קומפוזיציה ומודל ניווט המתאימים למוצר הספציפי.
+
 ${problems.length ? `התוכנית הקודמת לא עברה בדיקת איכות. תקן את כל הנקודות הבאות: ${problems.join('; ')}. אל תשמיט שדות ואל תחזיר טקסט כללי.` : ''}
 
 החזר JSON בלבד במבנה:
@@ -153,7 +189,7 @@ ${problems.length ? `התוכנית הקודמת לא עברה בדיקת איכ
       return {
         name: String(s.name), summary: String(s.summary ?? ''), users: s.users.map(String), screens: s.screens,
         data: Array.isArray(s.data) ? s.data : [], flows: s.flows.map(String),
-        product_type: String(s.product_type), core_value: String(s.core_value), primary_workflow: String(s.primary_workflow),
+        product_type: String(s.product_type), product_playbook: productPlaybookFor(String(s.product_type)), core_value: String(s.core_value), primary_workflow: String(s.primary_workflow),
         navigation: String(s.navigation), interaction_model: String(s.interaction_model), visual_direction: String(s.visual_direction),
         avoid_patterns: Array.isArray(s.avoid_patterns) ? s.avoid_patterns.map(String).slice(0, 10) : [],
         design: s.design ?? { primary: '#2563eb', background: '#ffffff', style: '' },
@@ -228,7 +264,7 @@ export async function designUi(deps: BuilderDeps, spec: Spec): Promise<{ design:
       const res = await roleEng(deps, 'designer').generate({
         system: designer.system, json: true, temperature: 0.55, maxOutputTokens: 6500,
         contents: [{ role: 'user', parts: [{ text: `אתה מעצב מוצר בכיר. צור שפה חזותית מקורית למוצר הזה, לא ערכת UI גנרית:
-${JSON.stringify({ name: spec.name, summary: spec.summary, product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, interaction_model: spec.interaction_model, visual_direction: spec.visual_direction, avoid_patterns: spec.avoid_patterns, screens: spec.screens, first_design: spec.design })}
+${JSON.stringify({ name: spec.name, summary: spec.summary, product_type: spec.product_type, product_playbook: spec.product_playbook, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, interaction_model: spec.interaction_model, visual_direction: spec.visual_direction, avoid_patterns: spec.avoid_patterns, screens: spec.screens, first_design: spec.design })}
 תכנן מערכת עיצוב שלמה ומפורטת: קומפוזיציה, היררכיית מידע, טיפוגרפיה, צבע, ריווח, צורות, משטחים, אייקונים/איורים ורכיבים. הגדר חתימה חזותית שאפשר לזהות גם בלי לראות את שם האפליקציה. כל מסך חייב לקבל קומפוזיציה שונה לפי המשימה שלו. לכל מסך הגדר אזור מרכזי, אזורים משניים, פעולה ראשית, התנהגות אינטראקטיבית ופרט חזותי ייחודי. אל תסתפק בהחלפת צבעים של אותה תבנית. אל תבחר Dashboard עם כרטיסים אם זה לא המודל הטבעי של המוצר. הימנע מכותרת עליונה + גריד של כרטיסים + טאבים תחתונים כברירת מחדל.
 ${problems.length ? `הניסיון הקודם לא עבר בדיקת איכות. תקן במפורש: ${problems.join('; ')}. אל תחזיר תשובה חלקית.` : ''}
 החזר JSON בלבד: {"primary":"#hex","background":"#hex","text":"#hex","accent":"#hex","font":"...","radius":12,"style":"תיאור חזותי קונקרטי","visual_direction":"תיאור מלא של שפת העיצוב","layout_principles":["לפחות 3 עקרונות קונקרטיים"],"signature_elements":["לפחות 3 אלמנטים חזותיים מזוהים של המוצר"],"navigation":"מבנה הניווט הנבחר","interaction_model":"דפוס האינטראקציה","avoid_patterns":["..."],"components":["לפחות 4 רכיבים ייחודיים"],"screens":[{"name":"שם מדויק מהרשימה","layout":"קומפוזיציה מפורטת של המסך, לא רק רשימת רכיבים"}]}
