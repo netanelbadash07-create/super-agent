@@ -246,7 +246,8 @@ const INTERNAL = new Set(['set_plan', 'update_plan_step']);
  *  Added only when the work took two tools or more and the model did not write the report itself. */
 export function withRunReport(answer: string, goal: string, steps: AgentStep[], pending: string[]): string {
   const tools = steps.filter((s) => (s.kind === 'tool' || s.kind === 'approval' || s.kind === 'blocked') && s.tool && !INTERNAL.has(s.tool));
-  if (tools.length < 2 || (/מה בוצע:/.test(answer) && /הצעד הבא:/.test(answer))) return answer;
+  const unresolved = pending.length > 0 || tools.some((s) => s.kind === 'blocked' || (s.kind === 'tool' && !s.ok));
+  if (tools.length < 2 || (!unresolved && /מה בוצע:/.test(answer) && /הצעד הבא:/.test(answer))) return answer;
   const name = (s: AgentStep) => TOOL_MAP[s.tool!]?.label ?? s.tool!;
   const line = (s: AgentStep) => `${name(s)}${s.output ? ` (${s.output.replace(/\s+/g, ' ').slice(0, 80)})` : ''}`;
   const verified = tools.filter((s) => s.kind === 'tool' && s.ok && s.verified);
@@ -261,7 +262,7 @@ export function withRunReport(answer: string, goal: string, steps: AgentStep[], 
     `נכשל: ${join(failed)}`,
     `נשאר: ${pending.length || failed.length ? [...pending.map((p) => `לאשר: ${p}`), ...failed.map((s) => `לטפל ב${name(s)}`)].join('; ') : 'אין'}`,
     `נדרש אישור: ${pending.length ? `כן, ${pending.join('; ')}` : 'לא'}`,
-    'עלות: 0 ש״ח',
+    'עלות: לא נמסר מידע מאומת על העלות; אין להסיק שהפעולות היו ללא עלות.',
     `הצעד הבא: ${pending.length ? 'לאשר או לדחות את מה שממתין במסך הבקרה' : failed.length ? 'לבדוק מה נכשל ולנסות שוב' : 'אין צורך בפעולה'}`,
   ];
   return `${answer.trim()}\n\n${report.join('\n')}`.trim();
