@@ -24,6 +24,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: TypeScript
+        run: npx tsc --noEmit
+      - name: Jest
+        run: npx jest --ci
       - name: Export the web version
         run: EXPO_OFFLINE=1 npx expo export --platform web
       - name: Page fallback for deep links
