@@ -123,7 +123,7 @@ export const TOOLS: ToolDef[] = [
       const run = ctx.runId == null ? null : await repo.getRun(ctx.db, ctx.runId);
       const conversation = run?.conversation_id == null ? null : await repo.getConversation(ctx.db, run.conversation_id);
       const project = conversation?.project_id == null ? null : await repo.getProject(ctx.db, conversation.project_id);
-      const memories = await repo.searchMemories(ctx.db, str(a.task), 6, conversation?.project_id ?? undefined);
+      const memories = await repo.searchMemories(ctx.db, str(a.task), 6, conversation?.project_id ?? null);
       const sharedContext = [
         project ? `פרויקט פעיל: ${project.name}. מטרה: ${project.goal || 'לא הוגדרה'}.` : '',
         memories.length ? `זיכרון רלוונטי:\n${memories.map((m) => `- ${m.content}`).join('\n')}` : '',
