@@ -105,7 +105,7 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
     }
     let res;
     try {
-      res = await deps.engine().generate({ system, contents: trimHistory(state, 60000), tools: declarations(), temperature: 0.3 });
+      res = await deps.engine().generate({ system, contents: trimHistory(state, 60000), tools: declarations(), temperature: 0.35, maxOutputTokens: 5000 });
     } catch (e) {
       const msg = e instanceof AiError ? e.hebrew : 'תקלה לא צפויה במנוע ה־AI.';
       await repo.addStep(db, { run_id: runId, kind: 'error', tool: null, input: '', output: msg, ok: 0, verified: 0, detail: e instanceof AiError ? `${e.kind} ${e.detail}`.slice(0, 500) : String(e) });
