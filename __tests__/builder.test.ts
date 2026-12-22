@@ -172,7 +172,7 @@ test('designer step requires a complete original design and fixes unreadable tex
   const mk = (r: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(r).impl, sleep: async () => {} }) }) as any;
   const good = await designUi(mk([textReply(DESIGN)]), SPEC as any);
   expect(good.design.primary).toBe('#0f766e');
-  expect(good.design.screens).toEqual([{ name: 'ראשי', layout: 'כותרת, טופס, רשימה' }]);
+  expect(good.design.screens).toEqual([{ name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי, מסלולי שמע וסרגל כלים צף.' }]);
   const pale = await designUi(mk([textReply(JSON.stringify({ ...DESIGN_OBJECT, primary: '#2563eb', background: '#ffffff', text: '#eeeeee' }))]), SPEC as any);
   expect(contrast(pale.design.text!, '#ffffff')).toBeGreaterThanOrEqual(4.5);
   expect(pale.note).toContain('קריא');
@@ -220,9 +220,9 @@ test('planner produces a product-specific spec instead of a generic dashboard', 
 test('designer stores a distinct visual language, signature elements and screen compositions', async () => {
   const rich = {
     primary: '#0f766e', background: '#101820', text: '#ffffff', accent: '#f59e0b',
-    style: 'אולפן יצירה כהה', visual_direction: 'קונסולת אולפן עם היררכיה דרמטית',
-    layout_principles: ['ציר זמן במרכז', 'כלי עבודה בהקשר'],
-    signature_elements: ['פסי שמע', 'מד עוצמה'],
+    style: 'אולפן יצירה כהה', visual_direction: 'קונסולת אולפן עם היררכיה דרמטית, סביבת עבודה כהה ומדדי עוצמה ברורים.',
+    layout_principles: ['ציר זמן במרכז', 'כלי עבודה בהקשר', 'היררכיה לפי חשיבות'],
+    signature_elements: ['פסי שמע', 'מד עוצמה', 'סרגל כלים צף'],
     navigation: 'פרויקטים ואולפן', interaction_model: 'עריכה על ציר זמן',
     avoid_patterns: ['כרטיסי KPI'],
     components: ['פס שמע', 'מד עוצמה', 'סרגל כלים', 'חלונית פרויקט'],
