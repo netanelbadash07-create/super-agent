@@ -293,6 +293,8 @@ test('developer receives a concrete design contract and must implement every sig
   expect(prompt).toContain('screens[].layout');
   expect(prompt).toContain('כל signature_element חייב להופיע כרכיב ממשי');
   expect(prompt).toContain('אייקונים/איורים מקוריים ב־SVG');
+  expect(prompt).toContain('מובייל קודם');
+  expect(prompt).toContain('מוצר SaaS/מובייל מסחרי של צוות מקצועי');
 });
 
 test('a locally tested prototype with external requirements is not marked production-ready', async () => {
