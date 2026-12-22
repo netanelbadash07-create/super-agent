@@ -410,3 +410,22 @@ test('implementation contract rejects hidden and comment-only markers', () => {
   expect(issues).toHaveLength(4);
   expect(issues.every((issue) => issue.severity === 'major')).toBe(true);
 });
+
+
+describe('freeform product intelligence', () => {
+  test.each([
+    ['משחק אסטרטגיה', /לולאת משחק.*חוקים.*משאבים/],
+    ['אפליקציית משלוחים', /הזמנה.*מסלול.*שליח/],
+    ['מערכת ניהול בית ספר', /תלמיד.*מורה.*מנהל/],
+    ['אפליקציית בריאות וכושר', /מטרות.*תוכנית.*מדדים/],
+    ['שוק לפרילנסרים', /צד מבקש.*צד מספק/],
+    ['אפליקציה לתכנון טיולים', /מסלול.*מפה/],
+  ])('recognizes product-specific mechanics for %s', (kind, expected) => {
+    expect(productPlaybookFor(kind)).toMatch(expected);
+  });
+
+  test('keeps genuinely new ideas open instead of forcing a known category', () => {
+    expect(productPlaybookFor('מערכת חדשה לתיאום החלפת כישורים בין שכנים'))
+      .toContain('אין להניח קטגוריה מוכרת');
+  });
+});
