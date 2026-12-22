@@ -209,11 +209,11 @@ export function implementationContractToken(value: string): string {
 
 /** A contract marker must belong to a real, non-hidden opening tag, never a comment or hidden placeholder. */
 function hasVisibleContractMarker(html: string, attribute: string, token: string): boolean {
-  const source = html.replace(/<!--[\\s\\S]*?-->/g, '');
+  const source = html.replace(/<!--[\s\S]*?-->/g, '');
   const tags = source.match(/<[a-z][^>]*>/gi) ?? [];
   return tags.some((tag) =>
     tag.includes(attribute + '="' + token + '"') &&
-    !/\\bhidden\\b|\\baria-hidden\\s*=\\s*["']true["']|\\bstyle\\s*=\\s*["'][^"']*display\\s*:\\s*none/i.test(tag)
+    !/\bhidden\b|\baria-hidden\s*=\s*["']true["']|\bstyle\s*=\s*["'][^"']*display\s*:\s*none/i.test(tag)
   );
 }
 
