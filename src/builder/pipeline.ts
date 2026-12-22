@@ -119,10 +119,10 @@ export async function designUi(deps: BuilderDeps, spec: Spec): Promise<{ design:
   const designer = roleById('designer')!;
   try {
     const res = await roleEng(deps, 'designer').generate({
-      system: designer.system, json: true, temperature: 0.5, maxOutputTokens: 2500,
+      system: designer.system, json: true, temperature: 0.45, maxOutputTokens: 5000,
       contents: [{ role: 'user', parts: [{ text: `אתה מעצב מוצר בכיר. צור שפה חזותית מקורית למוצר הזה, לא ערכת UI גנרית:
 ${JSON.stringify({ name: spec.name, summary: spec.summary, product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, interaction_model: spec.interaction_model, visual_direction: spec.visual_direction, avoid_patterns: spec.avoid_patterns, screens: spec.screens, first_design: spec.design })}
-תכנן מערכת עיצוב שלמה: קומפוזיציה, היררכיית מידע, טיפוגרפיה, צבע, ריווח, צורות, משטחים, אייקונים/איורים ורכיבים. כל מסך חייב לקבל קומפוזיציה שונה לפי המשימה שלו. אל תסתפק בהחלפת צבעים של אותה תבנית. אל תבחר Dashboard עם כרטיסים אם זה לא המודל הטבעי של המוצר.
+תכנן מערכת עיצוב שלמה ומפורטת: קומפוזיציה, היררכיית מידע, טיפוגרפיה, צבע, ריווח, צורות, משטחים, אייקונים/איורים ורכיבים. הגדר חתימה חזותית שאפשר לזהות גם בלי לראות את שם האפליקציה. כל מסך חייב לקבל קומפוזיציה שונה לפי המשימה שלו. לכל מסך הגדר אזור מרכזי, אזורים משניים, פעולה ראשית, התנהגות אינטראקטיבית ופרט חזותי ייחודי. אל תסתפק בהחלפת צבעים של אותה תבנית. אל תבחר Dashboard עם כרטיסים אם זה לא המודל הטבעי של המוצר. הימנע מכותרת עליונה + גריד של כרטיסים + טאבים תחתונים כברירת מחדל.
 החזר JSON בלבד: {"primary":"#hex","background":"#hex","text":"#hex","accent":"#hex","font":"...","radius":12,"style":"תיאור חזותי קונקרטי","visual_direction":"תיאור מלא של שפת העיצוב","layout_principles":["..."],"signature_elements":["אלמנטים חזותיים מזוהים של המוצר"],"navigation":"מבנה הניווט הנבחר","interaction_model":"דפוס האינטראקציה","avoid_patterns":["..."],"components":["..."],"screens":[{"name":"שם מדויק מהרשימה","layout":"קומפוזיציה מפורטת של המסך, לא רק רשימת רכיבים"}]}` }] }],
     });
     const d = extractJson(res.text);
@@ -153,7 +153,7 @@ export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFi
   const dev = roleById('developer')!, arch = roleById('architect')!;
   const res = await roleEng(deps, 'developer').generate({
     system: `${arch.system}\n${dev.system}`, temperature: 0.3, maxOutputTokens: 60000,
-    contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nדרישות מקוריות מחייבות:\n1. העיצוב והמבנה חייבים לנבוע מסוג המוצר, מהקהל ומהפעולות המרכזיות — לא מתבנית כללית.\n2. אין להשתמש באותה פריסת כרטיסים/כותרת/רשימה בכל המסכים. תן לכל מסך קומפוזיציה, היררכיה ורכיבים שמתאימים לתפקיד שלו.\n3. צור לפחות 3 החלטות עיצוביות מזוהות שמשרתות את המוצר (למשל סביבת עבודה, ציר זמן, קנבס, קטלוג חזותי, מסלול התקדמות, תצוגת נתונים או מבנה אחר — רק אם מתאים).\n4. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור.\n5. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/טעינה/שגיאה היכן שרלוונטי, ואינטראקציות עובדות. אין כפתורי דמה.\n6. אל תשתמש באותו עיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n7. אם מדובר בחנות, משחק, כלי יצירה, לימוד, קהילה או מוצר תוכן — השתמש בדפוסי הממשק הטבעיים של אותו תחום, ולא בלוח ניהול.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
+    contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nדרישות מקוריות מחייבות:\n1. העיצוב והמבנה חייבים לנבוע מסוג המוצר, מהקהל ומהפעולות המרכזיות — לא מתבנית כללית.\n2. אין להשתמש באותה פריסת כרטיסים/כותרת/רשימה בכל המסכים. תן לכל מסך קומפוזיציה, היררכיה ורכיבים שמתאימים לתפקיד שלו. הימנע במפורש מתבנית ברירת מחדל של כותרת, גריד כרטיסים וטאבים.\n3. צור לפחות 3 החלטות עיצוביות מזוהות שמשרתות את המוצר, לא קישוטים (למשל סביבת עבודה, ציר זמן, קנבס, קטלוג חזותי, מסלול התקדמות, תצוגת נתונים או מבנה אחר — רק אם מתאים).\n4. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור. משתמש חדש צריך להבין מה לעשות תוך שניות.\n5. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/טעינה/שגיאה היכן שרלוונטי, ואינטראקציות עובדות. אין כפתורי דמה. תן משוב ברור לכל פעולה ושמור על זרימה רציפה בלי מסכי קישוט.\n6. אל תשתמש באותו עיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n7. אם מדובר בחנות, משחק, כלי יצירה, לימוד, קהילה או מוצר תוכן — השתמש בדפוסי הממשק הטבעיים של אותו תחום, ולא בלוח ניהול.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
   });
   const files = parseFileBlocks(res.text);
   if (!files.length) throw new Error('המודל לא החזיר קבצים בפורמט הנדרש');
@@ -208,7 +208,7 @@ ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
     review = `סקירת ה־QA לא הושלמה: ${e?.message ?? e}`;
   }
   review = `${review}${review ? ' · ' : ''}בדיקת אבטחה: ${security.length ? `${security.length} ממצאים` : 'לא נמצאו בעיות'}`;
-  const passed = !issues.some((i) => i.severity === 'critical') && !!runtime?.done;
+  const passed = !issues.some((i) => i.severity === 'critical' || i.severity === 'major') && !!runtime?.done;
   return { passed, issues, runtime, review };
 }
 
