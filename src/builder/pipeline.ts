@@ -80,29 +80,76 @@ export function withAnswers(description: string, qa: { q: string; a: string }[])
 
 const roleEng = (deps: BuilderDeps, role: string) => deps.engineFor?.(role) ?? deps.engine();
 
+/** Reject shallow or template-like product plans before any code is generated. */
+export function specQualityIssues(s: any): string[] {
+  const issues: string[] = [];
+  if (typeof s?.product_type !== 'string' || s.product_type.trim().length < 3) issues.push('סוג מוצר מדויק חסר');
+  if (typeof s?.core_value !== 'string' || s.core_value.trim().length < 12) issues.push('הערך המרכזי למשתמש לא מוגדר מספיק');
+  if (typeof s?.primary_workflow !== 'string' || s.primary_workflow.trim().length < 20) issues.push('הזרימה המרכזית לא מתוארת מתחילתה ועד סופה');
+  if (!Array.isArray(s?.users) || !s.users.some((x: any) => String(x).trim().length > 3)) issues.push('קהל היעד חסר');
+  if (!Array.isArray(s?.screens) || !s.screens.length) issues.push('לא הוגדרו מסכים');
+  else {
+    const names = new Set<string>();
+    for (const screen of s.screens) {
+      if (!String(screen?.name ?? '').trim()) issues.push('יש מסך בלי שם');
+      else if (names.has(String(screen.name).trim())) issues.push(`שם המסך "${screen.name}" חוזר`);
+      else names.add(String(screen.name).trim());
+      if (String(screen?.purpose ?? '').trim().length < 8) issues.push(`מטרת המסך "${screen?.name ?? '?'}" לא ברורה`);
+      if (String(screen?.layout ?? '').trim().length < 20) issues.push(`הפריסה של המסך "${screen?.name ?? '?'}" כללית או חסרה`);
+      if (String(screen?.primary_action ?? '').trim().length < 5) issues.push(`הפעולה המרכזית במסך "${screen?.name ?? '?'}" חסרה`);
+    }
+    if (s.screens.length > 1) {
+      const layouts = s.screens.map((x: any) => String(x?.layout ?? '').toLowerCase().replace(/[^א-תa-z0-9]+/gi, ' ').trim());
+      if (new Set(layouts).size < 2) issues.push('כל המסכים משתמשים באותה פריסה');
+    }
+  }
+  if (typeof s?.navigation !== 'string' || s.navigation.trim().length < 12) issues.push('לא נבחר מבנה ניווט שמתאים למוצר');
+  if (typeof s?.interaction_model !== 'string' || s.interaction_model.trim().length < 18) issues.push('מודל האינטראקציה לא מוגדר');
+  if (typeof s?.visual_direction !== 'string' || s.visual_direction.trim().length < 25) issues.push('חסרה שפה חזותית קונקרטית');
+  if (!Array.isArray(s?.flows) || !s.flows.length) issues.push('לא הוגדרו זרימות משתמש');
+  if (!Array.isArray(s?.success_criteria) || s.success_criteria.length < 2) issues.push('נדרשים לפחות שני קריטריוני הצלחה');
+  return issues;
+}
+
 export async function makeSpec(deps: BuilderDeps, description: string): Promise<Spec> {
   const planner = roleById('planner')!, designer = roleById('designer')!;
-  const res = await roleEng(deps, 'planner').generate({
-    system: `${planner.system}\n${designer.system}`,
-    json: true, temperature: 0.4, maxOutputTokens: 8000,
-    contents: [{ role: 'user', parts: [{ text: `תכנן מוצר אמיתי ומובחן לפי הבקשה. אל תתחיל מתבנית מוכנה ואל תניח שכל מוצר הוא Dashboard. קודם זהה את סוג המוצר, המשתמשים, הפעולה המרכזית והחוויה המתאימה לו.
+  let problems: string[] = [];
+  let lastError = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await roleEng(deps, 'planner').generate({
+        system: `${planner.system}\\n${designer.system}`,
+        json: true, temperature: attempt === 0 ? 0.35 : 0.25, maxOutputTokens: 10000,
+        contents: [{ role: 'user', parts: [{ text: `תכנן מוצר אמיתי ומובחן לפי הבקשה. אל תתחיל מתבנית מוכנה ואל תניח שכל מוצר הוא Dashboard. קודם זהה את סוג המוצר, המשתמשים, הפעולה המרכזית והחוויה המתאימה לו.
 
 הבקשה: ${description}
 
-חשוב על המוצר עצמו: האם זו חנות, כלי יצירה, מערכת ניהול, קהילה, לימוד, בריאות, פיננסים, משחק, כלי עבודה, מערכת הזמנות או משהו אחר? בחר מבנה ומודל אינטראקציה שמתאימים דווקא אליו. תן לכל מסך תפקיד שונה, פעולה ראשית ורכיבים ייחודיים. אל תחזור על אותו מבנה בכל המסכים.
+חשוב על המוצר עצמו: האם זו חנות, כלי יצירה, מערכת ניהול, קהילה, לימוד, בריאות, פיננסים, משחק, כלי עבודה, מערכת הזמנות או משהו אחר? בחר מבנה ומודל אינטראקציה שמתאימים דווקא אליו. תן לכל מסך תפקיד שונה, פעולה ראשית, פריסה מפורטת ורכיבים ייחודיים. הגדר מודל נתונים וזרימות עסקיות רלוונטיות; אל תוסיף התחברות, תשלומים או שרת אם אינם נחוצים. אל תחזור על אותו מבנה בכל המסכים.
+
+${problems.length ? `התוכנית הקודמת לא עברה בדיקת איכות. תקן את כל הנקודות הבאות: ${problems.join('; ')}. אל תשמיט שדות ואל תחזיר טקסט כללי.` : ''}
 
 החזר JSON בלבד במבנה:
-{"name":"...","summary":"...","product_type":"סוג המוצר המדויק","core_value":"הערך המרכזי למשתמש","primary_workflow":"המסלול המרכזי מתחילתו ועד סופו","users":["..."],"navigation":"סוג הניווט והסיבה לבחירה","interaction_model":"איך המשתמש עובד עם המוצר","visual_direction":"כיוון עיצוב מקורי וקונקרטי: אווירה, קומפוזיציה, היררכיה, טיפוגרפיה ושימוש בצבע","avoid_patterns":["תבניות גנריות שאסור להשתמש בהן כאן"],"screens":[{"name":"...","purpose":"...","elements":["..."],"layout":"פריסת המסך הספציפית","primary_action":"הפעולה החשובה במסך","unique_elements":["רכיבים ייחודיים למסך"]}],"data":[{"entity":"...","fields":["..."]}],"flows":["..."],"design":{"primary":"#hex","background":"#hex","style":"כיוון חזותי קצר"},"success_criteria":["קריטריון שאפשר לבדוק"],"assumptions":["..."]}
-עד 7 מסכים ועד 10 קריטריונים. אל תמלא שדות במילים כלליות כמו 'מודרני', 'נקי' או 'יפה'; פרט החלטות אמיתיות.` }] }],
-  });
-  const s = extractJson(res.text);
-  if (!s?.name || !Array.isArray(s.screens) || !s.screens.length) throw new Error('התוכנית שהתקבלה חסרה שם או מסכים');
-  return {
-    name: String(s.name), summary: String(s.summary ?? ''), users: s.users ?? [], screens: s.screens, data: s.data ?? [],
-    flows: s.flows ?? [], product_type: String(s.product_type ?? ''), core_value: String(s.core_value ?? ''), primary_workflow: String(s.primary_workflow ?? ''), navigation: String(s.navigation ?? ''), interaction_model: String(s.interaction_model ?? ''), visual_direction: String(s.visual_direction ?? ''), avoid_patterns: Array.isArray(s.avoid_patterns) ? s.avoid_patterns.map(String).slice(0, 10) : [],
-    design: s.design ?? { primary: '#2563eb', background: '#ffffff', style: '' },
-    success_criteria: s.success_criteria ?? [], assumptions: s.assumptions ?? [],
-  };
+{"name":"...","summary":"...","product_type":"סוג המוצר המדויק","core_value":"הערך המרכזי למשתמש","primary_workflow":"המסלול המרכזי מתחילתו ועד סופו","users":["..."],"navigation":"סוג הניווט והסיבה לבחירה","interaction_model":"איך המשתמש עובד עם המוצר בפועל","visual_direction":"כיוון עיצוב מקורי וקונקרטי: אווירה, קומפוזיציה, היררכיה, טיפוגרפיה ושימוש בצבע","avoid_patterns":["תבניות גנריות שאסור להשתמש בהן כאן"],"screens":[{"name":"...","purpose":"...","elements":["..."],"layout":"פריסת המסך הספציפית, כולל אזורים והיררכיה","primary_action":"הפעולה החשובה במסך","unique_elements":["רכיבים ייחודיים למסך"]}],"data":[{"entity":"...","fields":["..."]}],"flows":["..."],"design":{"primary":"#hex","background":"#hex","style":"כיוון חזותי קצר"},"success_criteria":["קריטריון שאפשר לבדוק"],"assumptions":["..."]}
+עד 8 מסכים ועד 12 קריטריונים. אל תמלא שדות במילים כלליות כמו 'מודרני', 'נקי' או 'יפה'; פרט החלטות אמיתיות.` }] }],
+      });
+      const s = extractJson(res.text);
+      problems = specQualityIssues(s);
+      if (problems.length) continue;
+      return {
+        name: String(s.name), summary: String(s.summary ?? ''), users: s.users.map(String), screens: s.screens,
+        data: Array.isArray(s.data) ? s.data : [], flows: s.flows.map(String),
+        product_type: String(s.product_type), core_value: String(s.core_value), primary_workflow: String(s.primary_workflow),
+        navigation: String(s.navigation), interaction_model: String(s.interaction_model), visual_direction: String(s.visual_direction),
+        avoid_patterns: Array.isArray(s.avoid_patterns) ? s.avoid_patterns.map(String).slice(0, 10) : [],
+        design: s.design ?? { primary: '#2563eb', background: '#ffffff', style: '' },
+        success_criteria: s.success_criteria.map(String), assumptions: Array.isArray(s.assumptions) ? s.assumptions.map(String) : [],
+      };
+    } catch (e: any) {
+      lastError = String(e?.message ?? e).slice(0, 160);
+      problems = [`תשובת התכנון לא תקינה: ${lastError}`];
+    }
+  }
+  throw new Error(`תכנון המוצר לא עבר בדיקת איכות גם אחרי ניסיון תיקון: ${problems.join('; ')}`);
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
