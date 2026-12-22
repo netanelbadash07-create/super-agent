@@ -294,6 +294,11 @@ export async function fixCode(deps: BuilderDeps, spec: Spec, files: GenFile[], i
   return Array.from(map.values());
 }
 
+/** If the product plan contains persisted data entities, require runtime evidence of a local write. */
+export function dataPersistenceIssues(spec: Pick<Spec, 'data'>, runtime: RuntimeReport | null): StaticIssue[] {
+  if (!spec.data.length || !runtime?.done || (runtime.storageWrites ?? 0) > 0) return [];
+  return [{ severity: 'major', file: '*', message: 'האפיון כולל נתונים, אבל בדיקת הריצה לא זיהתה שמירה ל־localStorage' }];
+}
 export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, files: GenFile[]): Promise<QaReport> {
   const issues = staticCheck(files);
   issues.push(...implementationContractIssues(spec, files));
@@ -304,6 +309,7 @@ export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, fi
   if (!issues.some((i) => i.severity === 'critical' && i.file === 'index.html')) {
     runtime = await deps.runtimeTest(bundle(files, TEST_HARNESS), projectId);
     issues.push(...runtimeIssues(runtime));
+    issues.push(...dataPersistenceIssues(spec, runtime));
   }
   let review = '';
   try {
