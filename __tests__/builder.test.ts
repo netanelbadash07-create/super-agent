@@ -167,7 +167,7 @@ test('clarifying questions are asked before building and the answers go into the
 });
 
 
-test('designer step: own colors and layout, unreadable text color fixed, bad answer keeps the plan', async () => {
+test('designer step requires a complete original design and fixes unreadable text', async () => {
   const mk = (r: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(r).impl, sleep: async () => {} }) }) as any;
   const good = await designUi(mk([textReply(DESIGN)]), SPEC as any);
   expect(good.design.primary).toBe('#0f766e');
@@ -175,8 +175,7 @@ test('designer step: own colors and layout, unreadable text color fixed, bad ans
   const pale = await designUi(mk([textReply(JSON.stringify({ ...DESIGN_OBJECT, primary: '#2563eb', background: '#ffffff', text: '#eeeeee' }))]), SPEC as any);
   expect(contrast(pale.design.text!, '#ffffff')).toBeGreaterThanOrEqual(4.5);
   expect(pale.note).toContain('קריא');
-  const bad = await designUi(mk([textReply('לא JSON')]), SPEC as any);
-  expect(bad.design).toEqual(SPEC.design);
+  await expect(designUi(mk([textReply('לא JSON'), textReply('עדיין לא JSON')]), SPEC as any)).rejects.toThrow('לא עבר את בדיקת האיכות');
 });
 
 test('each role can have its own model: planner, designer, developer and QA each ask their own engine', async () => {
