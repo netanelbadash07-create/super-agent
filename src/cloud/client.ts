@@ -20,7 +20,7 @@ export type AppCloudRpc = typeof APP_CLOUD_RPCS[number];
 export class CloudClient {
   constructor(private cfg: CloudConfig, private fetchImpl: Fetch = (globalThis.fetch as any), private timeoutMs = 20000) {}
 
-  get configured() { return !!(this.cfg.url && this.cfg.anonKey && this.cfg.accountKey); }
+  get configured() { return !!(this.cfg.url && this.cfg.anonKey && /^[0-9a-f]{64}$/.test(this.cfg.accountKey)); }
 
   async rpc<T = any>(fn: AppCloudRpc, args: Record<string, unknown>): Promise<T> {
     if (!(APP_CLOUD_RPCS as readonly string[]).includes(fn)) {
