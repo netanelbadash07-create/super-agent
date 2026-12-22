@@ -40,6 +40,33 @@ function fakeCloud() {
 
 const client = (f: Fetch, key: string) => new CloudClient({ url: 'https://x.supabase.co', anonKey: 'anon', accountKey: key }, f);
 
+
+describe('cloud RPC client guardrails', () => {
+  test('the device account key cannot be overridden by RPC arguments', async () => {
+    let sent: any;
+    const fetchImpl: Fetch = async (_url, init) => {
+      sent = JSON.parse(init.body);
+      return { ok: true, status: 200, text: async () => '{"ok":true}' };
+    };
+    const c = client(fetchImpl, 'a'.repeat(64));
+    await c.rpc('sa_status', { p_key: 'attacker-controlled-key', p_probe: true });
+    expect(sent.p_key).toBe('a'.repeat(64));
+    expect(sent.p_probe).toBe(true);
+  });
+
+  test('worker-only and unknown RPCs are rejected before any network request', async () => {
+    let requests = 0;
+    const fetchImpl: Fetch = async () => {
+      requests++;
+      return { ok: true, status: 200, text: async () => '{}' };
+    };
+    const c = client(fetchImpl, 'b'.repeat(64));
+    await expect(c.rpc('sa_worker_claim' as any, {})).rejects.toMatchObject({ kind: 'config' });
+    await expect(c.rpc('sa_status/../sa_worker_claim' as any, {})).rejects.toMatchObject({ kind: 'config' });
+    expect(requests).toBe(0);
+  });
+});
+
 describe('cloud sync', () => {
   test('first push sends everything, later pushes only changes, deletes travel too', async () => {
     const cloud = fakeCloud();
