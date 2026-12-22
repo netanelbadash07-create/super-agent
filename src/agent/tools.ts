@@ -61,12 +61,45 @@ const num = (v: unknown) => (typeof v === 'number' ? v : Number(v));
 
 const OPEN_TARGETS: OpenTarget[] = ['settings', 'wifi', 'bluetooth', 'location', 'notifications', 'battery', 'display', 'dialer', 'sms', 'email', 'maps', 'browser', 'whatsapp', 'calendar', 'camera'];
 
-function safeHttpUrl(u: string): string | null {
+const MAX_FETCH_CHARS = 1_000_000;
+
+function isPrivateIpv4(host: string): boolean {
+  const parts = host.split('.');
+  if (parts.length !== 4 || parts.some((x) => !/^\\d{1,3}$/.test(x) || Number(x) > 255)) return false;
+  const [a, b, c] = parts.map(Number);
+  return a === 0 || a === 10 || a === 127 || a >= 224
+    || (a === 100 && b >= 64 && b <= 127)
+    || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && (b === 168 || (b === 0 && c === 0) || (b === 0 && c === 2) || (b === 88 && c === 99)))
+    || (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100)))
+    || (a === 203 && b === 0 && c === 113);
+}
+
+function isPrivateHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\\[|\\]$/g, '').replace(/\\.$/, '');
+  if (!h || h === 'localhost' || /\\.(localhost|local|internal|test)$/.test(h)) return true;
+  if (h.includes(':')) {
+    const ip = h.split('%')[0];
+    if (ip === '::' || ip === '::1' || /^f[cd][0-9a-f]*:/i.test(ip)
+      || /^fe[89ab][0-9a-f]:/i.test(ip) || /^ff[0-9a-f]*:/i.test(ip)
+      || /^fec[0-9a-f]:/i.test(ip)) return true;
+    const mapped = ip.match(/^::ffff:(?:(\\d+\\.\\d+\\.\\d+\\.\\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/i);
+    if (mapped) {
+      if (mapped[1]) return isPrivateIpv4(mapped[1]);
+      const high = parseInt(mapped[2], 16), low = parseInt(mapped[3], 16);
+      return isPrivateIpv4([high >> 8, high & 255, low >> 8, low & 255].join('.'));
+    }
+    return false;
+  }
+  return isPrivateIpv4(h);
+}
+
+export function safeHttpUrl(u: string): string | null {
   try {
     const url = new URL(u);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-    const h = url.hostname;
-    if (h === 'localhost' || /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return null;
+    if (url.username || url.password || isPrivateHost(url.hostname)) return null;
     return url.toString();
   } catch { return null; }
 }
@@ -409,9 +442,13 @@ export const TOOLS: ToolDef[] = [
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 20000);
       try {
-        const res = await (ctx.fetchImpl ?? fetch)(url, { signal: ctrl.signal, headers: { 'User-Agent': 'SuperAgent/1.0' } });
+        const res = await (ctx.fetchImpl ?? fetch)(url, { signal: ctrl.signal, redirect: 'error', headers: { 'User-Agent': 'SuperAgent/1.0' } });
+        if (res.redirected) return fail('הדף ניסה להפנות לכתובת אחרת, וההפניה נחסמה');
         if (!res.ok) return fail(`הדף החזיר שגיאה ${res.status}`);
+        const contentLength = Number(res.headers?.get?.('content-length') ?? 0);
+        if (Number.isFinite(contentLength) && contentLength > MAX_FETCH_CHARS) return fail('הדף גדול מדי לקריאה בטוחה (מעל 1MB)');
         const html = await res.text();
+        if (html.length > MAX_FETCH_CHARS) return fail('הדף גדול מדי לקריאה בטוחה (מעל 1MB)');
         const { title, text } = htmlToText(html);
         return ok(`נקרא הדף "${title || url}"`, { url, title, text }, text.length > 0, `${text.length} תווים נקראו`);
       } catch (e: any) {
