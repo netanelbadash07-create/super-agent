@@ -10,6 +10,13 @@ export class CloudError extends Error {
 
 export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
+// Only app-facing RPCs belong in the mobile client. Worker/admin RPCs must stay server-side.
+export const APP_CLOUD_RPCS = [
+  'sa_register', 'sa_status', 'sa_push', 'sa_pull', 'sa_enqueue', 'sa_jobs',
+  'sa_cancel_job', 'sa_approvals', 'sa_decide', 'sa_morning_report', 'sa_set_ai_key',
+] as const;
+export type AppCloudRpc = typeof APP_CLOUD_RPCS[number];
+
 export class CloudClient {
   constructor(private cfg: CloudConfig, private fetchImpl: Fetch = (globalThis.fetch as any), private timeoutMs = 20000) {}
 
@@ -24,7 +31,7 @@ export class CloudClient {
       res = await this.fetchImpl(`${this.cfg.url.replace(/\/+$/, '')}/rest/v1/rpc/${fn}`, {
         method: 'POST',
         headers: { apikey: this.cfg.anonKey, Authorization: `Bearer ${this.cfg.anonKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_key: this.cfg.accountKey, ...args }),
+        body: JSON.stringify({ ...args, p_key: this.cfg.accountKey }),
         signal: ctrl?.signal,
       });
     } catch (e: any) {
