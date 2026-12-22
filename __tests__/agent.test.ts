@@ -90,7 +90,7 @@ test('safeHttpUrl rejects private, local, credentialed and reserved hosts', () =
 
 test('fetch_url refuses redirects and pages larger than 1MB', async () => {
   const tooLargeText = jest.fn(async () => 'x');
-  const tooLargeFetch = jest.fn(async () => ({ ok: true, redirected: false, headers: { get: () => '1000001' }, text: tooLargeText } as any));
+  const tooLargeFetch = jest.fn(async (_url: string, _init: any) => ({ ok: true, redirected: false, headers: { get: () => '1000001' }, text: tooLargeText } as any));
   const large = await TOOL_MAP.fetch_url.execute({ url: 'https://example.com' }, { fetchImpl: tooLargeFetch } as any);
   expect(large.ok).toBe(false);
   expect(tooLargeText).not.toHaveBeenCalled();
