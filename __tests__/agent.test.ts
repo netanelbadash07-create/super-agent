@@ -40,6 +40,7 @@ test('plans, runs real tools with verification, then answers', async () => {
     callReply('set_plan', { steps: ['ליצור פרויקט', 'ליצור משימה'] }),
     callReply('create_project', { name: 'חנות', goal: 'למכור' }),
     callReply('create_task', { title: 'לצלם מוצרים', project_id: 1 }),
+    callReply('update_plan_step', { index: 0, status: 'done' }),
     callReply('update_plan_step', { index: 1, status: 'done' }),
     textReply('יצרתי פרויקט ומשימה.'),
   ]);
@@ -55,7 +56,7 @@ test('plans, runs real tools with verification, then answers', async () => {
   expect(out.text).not.toContain('עדכון שלב בתוכנית');
   const steps = await repo.listSteps(db, out.runId);
   const toolSteps = steps.filter((s) => s.kind === 'tool');
-  expect(toolSteps.map((s) => s.tool)).toEqual(['set_plan', 'create_project', 'create_task', 'update_plan_step']);
+  expect(toolSteps.map((s) => s.tool)).toEqual(['set_plan', 'create_project', 'create_task', 'update_plan_step', 'update_plan_step']);
   expect(toolSteps.every((s) => s.ok === 1 && s.verified === 1)).toBe(true);
   expect((await repo.listTasks(db))[0].project_id).toBe(1);
   const run = await repo.getRun(db, out.runId);
@@ -64,6 +65,31 @@ test('plans, runs real tools with verification, then answers', async () => {
   const last = f.calls[f.calls.length - 1].body.contents;
   const fr = last.flatMap((c: any) => c.parts).filter((p: any) => p.functionResponse);
   expect(fr[1].functionResponse.response.verified).toBe(true);
+});
+
+test('agent continues an open plan even when the model prematurely returns a final answer', async () => {
+  const { db, deps, f } = await setup([
+    callReply('set_plan', { steps: ['ליצור פרויקט', 'לבדוק את התוצאה'] }),
+    textReply('סיימתי, הכול מוכן.'),
+    callReply('update_plan_step', { index: 0, status: 'done', note: 'נוצר ונבדק' }),
+    callReply('update_plan_step', { index: 1, status: 'done', note: 'הבדיקה עברה' }),
+    textReply('כעת כל השלבים הושלמו.'),
+  ]);
+  const out = await startRun(deps as any, null, 'בצע משימה עם כמה שלבים');
+  expect(out.status).toBe('done');
+  expect(JSON.parse((await repo.getRun(db, out.runId))!.plan).every((x: any) => x.status === 'done')).toBe(true);
+  expect(f.calls[2].body.contents.flatMap((x: any) => x.parts).some((p: any) => p.text?.includes('התשובה הסופית הגיעה לפני השלמת התוכנית'))).toBe(true);
+});
+
+test('agent never marks a plan complete after repeated premature final answers', async () => {
+  const { db, deps } = await setup([
+    callReply('set_plan', { steps: ['לבצע בדיקה'] }),
+    ...Array.from({ length: 7 }, (_, i) => textReply(`נראה שסיימתי ניסיון ${i + 1}.`)),
+  ]);
+  const out = await startRun(deps as any, null, 'בצע בדיקה');
+  expect(out.status).toBe('failed');
+  expect(out.text).toContain('המשימה לא סומנה כהושלמה');
+  expect((await repo.getRun(db, out.runId))!.status).toBe('failed');
 });
 
 test('chat receives recent verified execution history and a larger conversation window', async () => {

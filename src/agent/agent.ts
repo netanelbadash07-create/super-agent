@@ -134,12 +134,20 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
       const pending = (await repo.listApprovals(db, 'pending')).filter((a) => a.run_id === runId);
       // Never stop half way: while plan steps are still open and nothing waits for her, keep going without asking.
       const open = openPlanSteps((await repo.getRun(db, runId))?.plan);
-      if (!pending.length && open.length && nudges < 6 && step < maxSteps - 1 && asksToContinue(res.text)) {
-        nudges++;
-        state.push({ role: 'user', parts: [{ text: `[מערכת] נשארו שלבים פתוחים בתוכנית: ${open.map((o) => `${o.i + 1}. ${o.title}`).join('; ')}. המשך לבצע אותם עכשיו עם הכלים, בלי לשאול אם להמשיך. עצור רק כשכל השלבים בוצעו, נכשלו עם סיבה, או מחכים לאישור שלה.` }] });
-        await repo.updateRun(db, runId, { state: JSON.stringify(state) });
+      if (!pending.length && open.length) {
+        if (nudges < 6 && step < maxSteps - 1) {
+          nudges++;
+          state.push({ role: 'user', parts: [{ text: `[מערכת] התשובה הסופית הגיעה לפני השלמת התוכנית. עדיין פתוחים השלבים: ${open.map((o) => `${o.i + 1}. ${o.title}`).join('; ')}. אל תסכם ואל תשאל אם להמשיך. בצע עכשיו את השלבים שנותרו בעזרת הכלים, ועדכן כל שלב ל-done או ל-failed עם סיבה אמיתית. אם חסר אישור, בקש אותו.` }] });
+          await repo.updateRun(db, runId, { state: JSON.stringify(state) });
+          deps.onUpdate?.(runId);
+          continue;
+        }
+        const reason = `הסוכן לא השלים את כל שלבי התוכנית לאחר 6 ניסיונות המשך. נותרו: ${open.map((o) => `${o.i + 1}. ${o.title}`).join('; ')}.`;
+        const incomplete = `${res.text.trim()}\\n\\n${reason} המשימה לא סומנה כהושלמה.`;
+        await repo.addStep(db, { run_id: runId, kind: 'error', tool: null, input: '', output: reason, ok: 0, verified: 0, detail: 'open plan steps after continuation limit' });
+        await repo.updateRun(db, runId, { status: 'failed', error: reason, state: JSON.stringify(state) });
         deps.onUpdate?.(runId);
-        continue;
+        return { runId, status: 'failed', text: incomplete };
       }
       const status = pending.length ? 'waiting_approval' : 'done';
       // Work of several steps always ends with the report, built from what the tools actually returned.
