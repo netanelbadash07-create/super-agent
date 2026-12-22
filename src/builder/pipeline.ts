@@ -176,6 +176,26 @@ function luminance(hex: string) {
 }
 export function contrast(a: string, b: string) { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }
 
+/** Stable identifiers used to prove that generated UI contains every planned screen and signature component. */
+export function implementationContractToken(value: string): string {
+  return String(value).toLowerCase().normalize('NFKC').replace(/[^\\p{L}\\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+}
+
+/** Require explicit implementation markers in the actual HTML, not only in the design brief. */
+export function implementationContractIssues(spec: Spec, files: GenFile[]): StaticIssue[] {
+  const html = files.find((f) => f.path === 'index.html')?.content ?? '';
+  const issues: StaticIssue[] = [];
+  for (const screen of spec.screens ?? []) {
+    const token = implementationContractToken(screen.name);
+    if (token && !html.includes('data-product-screen="' + token + '"')) issues.push({ severity: 'major', file: 'index.html', message: 'מימוש חסר: המסך "' + screen.name + '" לא סומן בממשק כ־data-product-screen="' + token + '"' });
+  }
+  const signatures = spec.design?.signature_elements ?? [];
+  for (const signature of signatures) {
+    const token = implementationContractToken(signature);
+    if (token && !html.includes('data-product-signature="' + token + '"')) issues.push({ severity: 'major', file: 'index.html', message: 'מימוש חסר: רכיב החתימה "' + signature + '" לא קיים בממשק כ־data-product-signature="' + token + '"' });
+  }
+  return issues;
+}
 /** The designer's own step: colors, type, spacing and each screen's layout, checked for readable contrast.
  *  An incomplete design is regenerated once and then rejected; generic defaults are never substituted. */
 function designQualityIssues(d: any, spec: Spec): string[] {
@@ -248,7 +268,8 @@ export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFi
   const dev = roleById('developer')!, arch = roleById('architect')!;
   const res = await roleEng(deps, 'developer').generate({
     system: `${arch.system}\n${dev.system}`, temperature: 0.35, maxOutputTokens: 60000,
-    contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nגבול יכולות מחייב: המנוע הנוכחי בונה אפליקציית ווב מקומית ללא שרת, ללא מסד נתונים מרוחק וללא ספקי צד שלישי. אם external_requirements אינו ריק, אל תעמיד פנים שחיבור כזה קיים ואל תשמור סודות או תשלומים מקומית. בנה הדגמת זרימה מקומית בטוחה בלבד, הצג בבירור מה דורש חיבור חיצוני, ואל תציג את המוצר כמוכן לייצור.\n\nחוזה מימוש העיצוב — חובה:\n1. קרא את כל אובייקט האפיון והעיצוב שמופיע למעלה. אל תתייחס אליו כהשראה כללית: תרגם בפועל את visual_direction, layout_principles, signature_elements, components, navigation, interaction_model ואת screens[].layout ל־HTML, CSS ו־JavaScript.\n2. לכל מסך באפיון בנה קומפוזיציה ייחודית לפי layout שלו. אל תסתפק בשינוי כותרת או צבע.\n3. כל signature_element חייב להופיע כרכיב ממשי ומזוהה בממשק, עם התנהגות או תוכן מתאים. אל תכתוב אותו רק כהערה או טקסט.\n4. צור זהות מוצרית שלמה: היררכיית טיפוגרפיה, מערכת ריווח, צבעי תפקיד, צורות, משטחים, אייקונים/איורים מקוריים ב־SVG ופרטי מיקרו־אינטראקציה. אל תשתמש בהם כקישוט ללא תפקיד.\n5. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור. משתמש חדש צריך להבין מה לעשות תוך שניות.\n6. אל תשתמש בפריסת Dashboard, כרטיסים, רשימות או טאבים כברירת מחדל. השתמש בהם רק אם הם הממשק הטבעי של סוג המוצר.\n7. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/שגיאה/הצלחה היכן שרלוונטי ואינטראקציות עובדות. אין כפתורי דמה.\n8. לפני סיום, בדוק בעצמך שכל מסך, רכיב חתימה וזרימה מרכזית מהאפיון אכן ממומשים בקוד.\n9. אל תשתמש בעיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
+    contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nגבול יכולות מחייב: המנוע הנוכחי בונה אפליקציית ווב מקומית ללא שרת, ללא מסד נתונים מרוחק וללא ספקי צד שלישי. אם external_requirements אינו ריק, אל תעמיד פנים שחיבור כזה קיים ואל תשמור סודות או תשלומים מקומית. בנה הדגמת זרימה מקומית בטוחה בלבד, הצג בבירור מה דורש חיבור חיצוני, ואל תציג את המוצר כמוכן לייצור.\n\nחוזה מימוש העיצוב — חובה:\n1. קרא את כל אובייקט האפיון והעיצוב שמופיע למעלה. אל תתייחס אליו כהשראה כללית: תרגם בפועל את visual_direction, layout_principles, signature_elements, components, navigation, interaction_model ואת screens[].layout ל־HTML, CSS ו־JavaScript.\n2. לכל מסך באפיון בנה קומפוזיציה ייחודית לפי layout שלו. אל תסתפק בשינוי כותרת או צבע.\n3. כל signature_element חייב להופיע כרכיב ממשי ומזוהה בממשק, עם התנהגות או תוכן מתאים. אל תכתוב אותו רק כהערה או טקסט.\n4. צור זהות מוצרית שלמה: היררכיית טיפוגרפיה, מערכת ריווח, צבעי תפקיד, צורות, משטחים, אייקונים/איורים מקוריים ב־SVG ופרטי מיקרו־אינטראקציה. אל תשתמש בהם כקישוט ללא תפקיד.\n5. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור. משתמש חדש צריך להבין מה לעשות תוך שניות.\n6. אל תשתמש בפריסת Dashboard, כרטיסים, רשימות או טאבים כברירת מחדל. השתמש בהם רק אם הם הממשק הטבעי של סוג המוצר.\n7. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/שגיאה/הצלחה היכן שרלוונטי ואינטראקציות עובדות. אין כפתורי דמה.\n8. לפני סיום, בדוק בעצמך שכל מסך, רכיב חתימה וזרימה מרכזית מהאפיון אכן ממומשים בקוד.\n9. חובה לסמן כל מסך ב־HTML באמצעות data-product-screen="<מזהה>" וכל רכיב חתימה באמצעות data-product-signature="<מזהה>". המזהה הוא הטקסט באותיות קטנות עם רווחים וסימני פיסוק שהוחלפו במקף; הסימון חייב להיות על הרכיב הממשי, לא בהערה או באלמנט מוסתר.
+10. אל תשתמש בעיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
   });
   const files = parseFileBlocks(res.text);
   if (!files.length) throw new Error('המודל לא החזיר קבצים בפורמט הנדרש');
@@ -275,6 +296,7 @@ export async function fixCode(deps: BuilderDeps, spec: Spec, files: GenFile[], i
 
 export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, files: GenFile[]): Promise<QaReport> {
   const issues = staticCheck(files);
+  issues.push(...implementationContractIssues(spec, files));
   const security = securityCheck(files);
   issues.push(...security);
   await deps.log(security.length ? `בדיקת אבטחה: ${security.length} ממצאים (${security.filter((i) => i.severity !== 'minor').length} חשובים)` : 'בדיקת אבטחה: לא נמצאו בעיות');
