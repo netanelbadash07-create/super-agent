@@ -16,13 +16,13 @@ export interface RunOutcome { runId: number; status: 'done' | 'waiting_approval'
 
 async function systemPrompt(db: Db, goal: string, conversationId: number | null = null): Promise<string> {
   const conv = conversationId != null ? await repo.getConversation(db, conversationId) : null;
-  const projectId = conv?.project_id ?? undefined;
+  const projectId = conv?.project_id ?? null;
   const project = projectId != null ? await repo.getProject(db, projectId) : null;
   const mems = await repo.searchMemories(db, goal, 8, projectId);
   const prefs = (await repo.listMemories(db)).filter((m) => m.kind === 'preference' && (projectId == null || m.project_id == null || m.project_id === projectId)).slice(0, 10);
   const all = [...new Map([...prefs, ...mems].map((m) => [m.id, m])).values()];
-  const openTasks = (await repo.listTasks(db, projectId != null ? { status: 'open', project_id: projectId } : { status: 'open' })).slice(0, 15);
-  const projects = (await repo.listProjects(db)).slice(0, 10);
+  const openTasks = (await repo.listTasks(db, { status: 'open', project_id: projectId })).slice(0, 15);
+  const projects = project ? [project] : [];
   const recentRuns = conversationId == null ? [] : (await repo.listRuns(db, 30)).filter((r) => r.conversation_id === conversationId).slice(0, 4);
   const runContext = await Promise.all(recentRuns.map(async (r) => {
     const steps = await repo.listSteps(db, r.id);
