@@ -1,6 +1,5 @@
-// Specialist roles. They are roles played by the same Gemini model, not separate models,
-// and the app says so wherever they are shown.
-export type RoleId = 'manager' | 'pm' | 'researcher' | 'planner' | 'designer' | 'architect' | 'developer' | 'qa' | 'security' | 'business' | 'content' | 'automation';
+// Specialist roles share one orchestration layer; each role may use a separately configured provider.
+export type RoleId = 'manager' | 'pm' | 'researcher' | 'planner' | 'designer' | 'architect' | 'developer' | 'ai_engineer' | 'qa' | 'security' | 'business' | 'content' | 'automation';
 
 export interface Role { id: RoleId; name: string; duty: string; system: string }
 
