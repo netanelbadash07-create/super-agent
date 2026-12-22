@@ -19,11 +19,11 @@ async function systemPrompt(db: Db, goal: string, conversationId: number | null 
   const projectId = conv?.project_id ?? null;
   const project = projectId != null ? await repo.getProject(db, projectId) : null;
   const mems = await repo.searchMemories(db, goal, 8, projectId);
-  const prefs = (await repo.listMemories(db)).filter((m) => m.kind === 'preference' && (projectId == null || m.project_id == null || m.project_id === projectId)).slice(0, 10);
+  const prefs = (await repo.listMemories(db)).filter((m) => m.kind === 'preference' && (m.project_id == null || (projectId != null && m.project_id === projectId))).slice(0, 10);
   const all = [...new Map([...prefs, ...mems].map((m) => [m.id, m])).values()];
   const openTasks = (await repo.listTasks(db, { status: 'open', project_id: projectId })).slice(0, 15);
   const projects = project ? [project] : [];
-  const recentRuns = conversationId == null ? [] : (await repo.listRuns(db, 30)).filter((r) => r.conversation_id === conversationId).slice(0, 4);
+  const recentRuns = conversationId == null ? [] : (await repo.listRuns(db, 30)).filter((r) => r.conversation_id === conversationId && r.status !== 'running').slice(0, 4);
   const runContext = await Promise.all(recentRuns.map(async (r) => {
     const steps = await repo.listSteps(db, r.id);
     const completed = steps.filter((x) => x.kind === 'tool' && x.ok).slice(-4).map((x) => `${x.tool}: ${x.output.slice(0, 100)}`);
