@@ -176,12 +176,21 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
     await repo.updateRun(db, runId, { state: JSON.stringify(state) });
     deps.onUpdate?.(runId);
   }
-  // A very long job: close this round with the real report, so nothing is lost and she sees what is left.
-  const text = withRunReport('עבדתי ברצף על הרבה צעדים בבקשה הזו. כדי לא להיתקע, סגרתי כאן את הסבב עם דוח מלא.', run.goal, await repo.listSteps(db, runId), []);
-  await repo.addStep(db, { run_id: runId, kind: 'answer', tool: null, input: '', output: text, ok: 1, verified: 0, detail: 'step limit' });
-  await repo.updateRun(db, runId, { status: 'done', state: JSON.stringify(state) });
+  // Reaching the step limit is not completion. Preserve the checkpoint and report the run as incomplete.
+  const latest = await repo.getRun(db, runId);
+  const pending = (await repo.listApprovals(db, 'pending')).filter((a) => a.run_id === runId);
+  const open = openPlanSteps(latest?.plan);
+  const reason = pending.length
+    ? `הגעתי למגבלת הצעדים ויש ${pending.length} פעולות שממתינות לאישור.`
+    : open.length
+      ? `הגעתי למגבלת הצעדים לפני השלמת התוכנית. נשארו: ${open.map((x) => x.title).join('; ')}.`
+      : 'הגעתי למגבלת הצעדים לפני שהמודל החזיר תשובה סופית. המשימה לא סומנה כהושלמה.';
+  const text = withRunReport(reason, run.goal, await repo.listSteps(db, runId), pending.map((a) => a.summary));
+  const status = pending.length ? 'waiting_approval' : 'failed';
+  await repo.addStep(db, { run_id: runId, kind: 'error', tool: null, input: '', output: text, ok: 0, verified: 0, detail: 'step limit; incomplete run' });
+  await repo.updateRun(db, runId, { status, error: pending.length ? null : reason, state: JSON.stringify(state) });
   deps.onUpdate?.(runId);
-  return { runId, status: 'done', text };
+  return { runId, status, text };
 }
 
 /** The user approved or rejected an action. Approved actions run now; then the agent continues. */
