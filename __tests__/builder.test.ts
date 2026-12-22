@@ -158,11 +158,19 @@ test('a build that still fails after 2 fixes is reported as needing a fix, not a
   expect((await repo.getBuilderProject(db, p.id))!.status).toBe('needs_fix');
 });
 
-test('ZIP export contains all files, spec and README', async () => {
-  const b64 = await zipProject('לקוחות', 1, parseFileBlocks(files(GOOD_JS)), '{}');
+test('ZIP export includes a clear local-only integration status and missing requirements', async () => {
+  const spec = JSON.stringify({ external_requirements: ['חיבור סליקה', 'מסד נתונים מרוחק'] });
+  const b64 = await zipProject('לקוחות', 1, parseFileBlocks(files(GOOD_JS)), spec);
   const z = await JSZip.loadAsync(b64, { base64: true });
   const names = Object.keys(z.files);
-  expect(names).toEqual(expect.arrayContaining(['לקוחות/index.html', 'לקוחות/app.js', 'לקוחות/styles.css', 'לקוחות/spec.json', 'לקוחות/README.md']));
+  expect(names).toEqual(expect.arrayContaining(['לקוחות/index.html', 'לקוחות/app.js', 'לקוחות/styles.css', 'לקוחות/spec.json', 'לקוחות/README.md', 'לקוחות/INTEGRATION_STATUS.md']));
+  const status = await z.file('לקוחות/INTEGRATION_STATUS.md')!.async('string');
+  expect(status).toContain('אפליקציה מקומית בלבד');
+  expect(status).toContain('חיבור סליקה');
+  expect(status).toContain('מסד נתונים מרוחק');
+  const readme = await z.file('לקוחות/README.md')!.async('string');
+  expect(readme).toContain('אין backend');
+  expect(readme).toContain('INTEGRATION_STATUS.md');
 });
 
 import { securityCheck } from '../src/builder/files';
