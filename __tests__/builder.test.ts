@@ -251,3 +251,13 @@ test('QA rejects a generic repetitive UI even when the code runs', async () => {
   expect(report.passed).toBe(false);
   expect(report.issues.some((i) => i.severity === 'major' && i.message.includes('גריד כרטיסים'))).toBe(true);
 });
+
+
+test('builder does not mark an app ready when the product and design QA review fails', async () => {
+  const db = await testDb();
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply('not valid JSON')]).impl, sleep: async () => {} });
+  const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.review).toContain('סקירת ה־QA לא הושלמה');
+});
