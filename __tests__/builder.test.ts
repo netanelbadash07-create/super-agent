@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -177,6 +177,33 @@ test('designer step requires a complete original design and fixes unreadable tex
   expect(contrast(pale.design.text!, '#ffffff')).toBeGreaterThanOrEqual(4.5);
   expect(pale.note).toContain('קריא');
   await expect(designUi(mk([textReply('לא JSON'), textReply('עדיין לא JSON')]), SPEC as any)).rejects.toThrow('לא עבר את בדיקת האיכות');
+});
+
+test('developer receives a concrete design contract and must implement every signature element', async () => {
+  let prompt = '';
+  const spec = {
+    ...SPEC,
+    product_type: 'כלי יצירה מוזיקלי',
+    core_value: 'עריכת מוזיקה מהירה',
+    primary_workflow: 'יצירת פרויקט והוספת רצועה',
+    design: DESIGN_OBJECT,
+    screens: [{ name: 'ראשי', purpose: 'עריכת רצועות', layout: 'קנבס רחב עם ציר זמן' }],
+  };
+  const deps = {
+    engine: () => ({
+      generate: async (req: any) => {
+        prompt = req.contents[0].parts[0].text;
+        return { text: files(GOOD_JS) };
+      },
+    }),
+  } as any;
+  await generateCode(deps, spec as any);
+  expect(prompt).toContain('visual_direction');
+  expect(prompt).toContain('layout_principles');
+  expect(prompt).toContain('signature_elements');
+  expect(prompt).toContain('screens[].layout');
+  expect(prompt).toContain('כל signature_element חייב להופיע כרכיב ממשי');
+  expect(prompt).toContain('אייקונים/איורים מקוריים ב־SVG');
 });
 
 test('each role can have its own model: planner, designer, developer and QA each ask their own engine', async () => {
