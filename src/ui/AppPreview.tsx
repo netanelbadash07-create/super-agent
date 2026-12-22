@@ -1,6 +1,6 @@
 import React from 'react';
 import { WebView } from 'react-native-webview';
-import { Linking } from 'react-native';
+import { isPreviewNavigationAllowed } from '../builder/files';
 
 /** Live preview of a generated app, isolated per project (own origin, no file access, no bridge). */
 export function AppPreview({ html, projectId, version }: { html: string; projectId: number; version: number }) {
@@ -15,9 +15,7 @@ export function AppPreview({ html, projectId, version }: { html: string; project
       allowFileAccess={false}
       style={{ flex: 1, backgroundColor: '#fff' }}
       onShouldStartLoadWithRequest={(r) => {
-        if (r.url.startsWith(base) || r.url.startsWith('about:')) return true;
-        if (/^https?:/.test(r.url)) Linking.openURL(r.url).catch(() => {});
-        return false;
+        return isPreviewNavigationAllowed(r.url, base);
       }}
     />
   );
