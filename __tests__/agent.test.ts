@@ -20,6 +20,9 @@ test('task-aware routing selects a configured specialist without changing genera
   expect(roleForGoal('בצע מחקר והשוואה של ספקי AI')).toBe('researcher');
   expect(roleForGoal('תכנן מערכת AI עם סוכנים ומודלים')).toBe('ai_engineer');
   expect(roleForGoal('בנה תוכנית עסקית לסטארטאפ')).toBe('business');
+  expect(roleForGoal('עצב חוויית משתמש ומסכים לאפליקציה')).toBe('designer');
+  expect(roleForGoal('צור אוטומציה לתזכורות ומשימות חוזרות')).toBe('automation');
+  expect(roleForGoal('בדוק התקדמות פרויקט וניהול משימות')).toBe('pm');
   expect(roleForGoal('היי, מה נשמע?')).toBeNull();
 });
 
