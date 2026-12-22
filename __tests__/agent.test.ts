@@ -381,3 +381,30 @@ test('main chat prompt prioritizes natural answers, context and truthful executi
   expect(system).toContain('הקשר אישי ושיחתי');
   expect(system).toContain('גבול אמון למידע חיצוני');
 });
+
+describe('asksToContinue detects only an explicit request for permission', () => {
+  const { asksToContinue } = require('../src/agent/agent');
+
+  test.each([
+    'רוצה שאמשיך?',
+    'האם להמשיך',
+    'להמשיך?',
+    'האם לבצע את השלב הבא?',
+    'Shall I continue?',
+  ])('detects a direct continue question: %s', (value: string) => {
+    expect(asksToContinue(value)).toBe(true);
+  });
+
+  test.each([
+    'אני ממשיך לשלב הבא.',
+    'בשלב הבא אשפר את הצ׳אט.',
+    'המשכתי וביצעתי את כל השלבים.',
+    'הצעד הבא הוא לבדוק את התוצאה.',
+    'אפשר להמשיך לעבוד בלי לעצור.',
+    'האם זה השלב הבא בתוכנית?',
+    '',
+  ])('does not mistake a statement for a permission request: %s', (value: string) => {
+    expect(asksToContinue(value)).toBe(false);
+  });
+});
+
