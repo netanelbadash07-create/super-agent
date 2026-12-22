@@ -392,6 +392,8 @@ test('QA rejects a generic repetitive UI even when the code runs', async () => {
   } as any, parseFileBlocks(files(GOOD_JS)));
   expect(report.passed).toBe(false);
   expect(report.issues.some((i) => i.severity === 'major' && i.message.includes('גריד כרטיסים'))).toBe(true);
+  expect(f.calls[0].body.contents[0].parts[0].text).toContain('רוחב 360px');
+  expect(f.calls[0].body.contents[0].parts[0].text).toContain('מוצר מסחרי');
 });
 
 
