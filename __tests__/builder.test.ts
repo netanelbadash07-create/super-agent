@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -217,6 +217,14 @@ test('clarifying questions are asked before building and the answers go into the
 });
 
 
+test('product playbooks give different workflow guidance to major app categories', () => {
+  expect(productPlaybookFor('חנות מסחרית')).toContain('סל');
+  expect(productPlaybookFor('רשת חברתית')).toContain('פיד');
+  expect(productPlaybookFor('אפליקציית לימוד')).toContain('תרגול');
+  expect(productPlaybookFor('כלי AI לכתיבה')).toContain('מצב יצירה');
+  expect(productPlaybookFor('מערכת ניהול פרויקטים')).toContain('תור עבודה');
+  expect(productPlaybookFor('משהו מקורי')).toContain('מוצר ייעודי');
+});
 test('product planning rejects screens that only rename the same layout', () => {
   const repetitive = { ...SPEC, screens: [
     { name: 'לקוחות', purpose: 'ניהול לקוחות וחיפוש', layout: 'רשימת לקוחות עם חיפוש מהיר וסרגל פעולות קבוע בראש המסך', primary_action: 'פתיחת לקוח חדש' },
