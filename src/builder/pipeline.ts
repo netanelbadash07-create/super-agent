@@ -80,6 +80,15 @@ export function withAnswers(description: string, qa: { q: string; a: string }[])
 
 const roleEng = (deps: BuilderDeps, role: string) => deps.engineFor?.(role) ?? deps.engine();
 
+function layoutSimilarity(a: string, b: string): number {
+  const stop = new Set(['מסך', 'אזור', 'המסך', 'רכיב', 'כולל', 'מרכזי', 'ראשי', 'משני', 'עם', 'של', 'על', 'את', 'לפי', 'המשתמש']);
+  const tokens = (v: string) => new Set(v.toLowerCase().replace(/[^א-תa-z0-9]+/gi, ' ').split(/\s+/).filter((x) => x.length > 2 && !stop.has(x)));
+  const x = tokens(a), y = tokens(b);
+  if (!x.size || !y.size) return 0;
+  const common = [...x].filter((v) => y.has(v)).length;
+  return common / (x.size + y.size - common);
+}
+
 /** Reject shallow or template-like product plans before any code is generated. */
 export function specQualityIssues(s: any): string[] {
   const issues: string[] = [];
@@ -99,8 +108,13 @@ export function specQualityIssues(s: any): string[] {
       if (String(screen?.primary_action ?? '').trim().length < 5) issues.push(`הפעולה המרכזית במסך "${screen?.name ?? '?'}" חסרה`);
     }
     if (s.screens.length > 1) {
-      const layouts = s.screens.map((x: any) => String(x?.layout ?? '').toLowerCase().replace(/[^א-תa-z0-9]+/gi, ' ').trim());
-      if (new Set(layouts).size < 2) issues.push('כל המסכים משתמשים באותה פריסה');
+      const layouts = s.screens.map((x: any) => String(x?.layout ?? ''));
+      if (new Set(layouts.map((x: string) => x.toLowerCase().replace(/[^א-תa-z0-9]+/gi, ' ').trim())).size < 2) issues.push('כל המסכים משתמשים באותה פריסה');
+      else {
+        for (let i = 0; i < layouts.length; i++) for (let j = i + 1; j < layouts.length; j++) {
+          if (layoutSimilarity(layouts[i], layouts[j]) >= 0.72) issues.push('הפריסות של ' + s.screens[i].name + ' ו־' + s.screens[j].name + ' דומות מדי מבחינה מבנית');
+        }
+      }
     }
   }
   if (typeof s?.navigation !== 'string' || s.navigation.trim().length < 12) issues.push('לא נבחר מבנה ניווט שמתאים למוצר');
@@ -174,6 +188,9 @@ function designQualityIssues(d: any, spec: Spec): string[] {
   if (missing.length) problems.push(`חסרה קומפוזיציה מפורטת למסכים: ${missing.join(', ')}`);
   const uniqueLayouts = new Set(layouts.map((s: any) => String(s.layout).toLowerCase().replace(/[^א-תa-z0-9]+/gi, ' ').trim()));
   if (spec.screens.length > 1 && uniqueLayouts.size < Math.min(2, spec.screens.length)) problems.push('הפריסות חוזרות על עצמן במקום להתאים לתפקיד של כל מסך');
+  for (let i = 0; i < layouts.length; i++) for (let j = i + 1; j < layouts.length; j++) {
+    if (layoutSimilarity(String(layouts[i].layout), String(layouts[j].layout)) >= 0.72) problems.push('הפריסות של ' + layouts[i].name + ' ו־' + layouts[j].name + ' דומות מדי מבחינה מבנית');
+  }
   if (typeof d?.navigation !== 'string' || d.navigation.trim().length < 8) problems.push('חסר הסבר על מבנה הניווט');
   if (typeof d?.interaction_model !== 'string' || d.interaction_model.trim().length < 12) problems.push('חסר מודל אינטראקציה שמסביר איך משתמשים במוצר');
   return problems;
