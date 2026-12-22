@@ -198,7 +198,7 @@ export async function fixCode(deps: BuilderDeps, spec: Spec, files: GenFile[], i
     : `תקן את הבעיות שנמצאו בבדיקות:\n${problems}`;
   const res = await roleEng(deps, 'developer').generate({
     system: dev.system, temperature: 0.2, maxOutputTokens: 60000,
-    contents: [{ role: 'user', parts: [{ text: `אפיון:\n${JSON.stringify(spec)}\n\nהקבצים הנוכחיים:\n${current}\n\n${task}\n\n${TECH_RULES}\n\nהחזר רק את הקבצים ששינית, כל קובץ במלואו.\n${FILE_FORMAT}` }] }],
+    contents: [{ role: 'user', parts: [{ text: `אפיון:\n${JSON.stringify(spec)}\n\nהקבצים הנוכחיים:\n${current}\n\n${task}\n\nשימור איכות העיצוב: שמור על visual_direction, layout_principles, signature_elements, components והקומפוזיציה של כל מסך כפי שהוגדרו באפיון. אם התיקון נוגע למסך או לרכיב חתימה, תקן אותו בלי להחזיר את הממשק לתבנית גנרית. אל תסיר אינטראקציות או פרטים חזותיים ייחודיים כדי לקצר קוד.\n\n${TECH_RULES}\n\nהחזר רק את הקבצים ששינית, כל קובץ במלואו.\n${FILE_FORMAT}` }] }],
   });
   const changed = parseFileBlocks(res.text);
   if (!changed.length) throw new Error('המודל לא החזיר קבצים מתוקנים');
