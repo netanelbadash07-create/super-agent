@@ -367,6 +367,9 @@ test('the report is not added twice, and a short answer stays short', () => {
   expect(r).toContain('נדרש אישור: כן, שיתוף סיכום');
   expect(r).toContain('עלות: לא נמסר מידע מאומת על העלות');
   expect(r).not.toContain('עלות: 0 ש״ח');
+  const misleading = withRunReport('מה בוצע: הכול הושלם\\nהצעד הבא: אין', 'g', [step('create_task'), step('share_text', 0, 0)], []);
+  expect(misleading).toContain('נכשל: שיתוף טקסט');
+  expect(misleading).toContain('הצעד הבא: לבדוק מה נכשל ולנסות שוב');
 });
 
 
