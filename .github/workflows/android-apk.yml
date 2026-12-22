@@ -1,6 +1,11 @@
-# Builds the SUPER AGENT Android APK on GitHub-hosted runners. Runs only when started by hand.
+# Builds the Android APK manually or automatically when the app version changes.
 name: Android APK
 on:
+  push:
+    branches: [main]
+    paths:
+      - app.json
+      - .github/workflows/android-apk.yml
   workflow_dispatch:
     inputs:
       version:
@@ -22,6 +27,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      RELEASE_VERSION: ${{ inputs.version || '1.7.5' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -47,7 +54,7 @@ jobs:
           grep -q "expo.modules.phonecontrol.PhoneControlModule" autolink.json || { echo "::error::phone control is not registered with the app"; exit 1; }
           echo "phone control is registered with the app"
       - name: Signing key (the app's permanent key from Supabase Vault, or the default key)
-        if: ${{ inputs.signing == 'permanent' }}
+        if: ${{ inputs.signing != 'default' }}
         run: |
           set -e
           OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=super-agent-signing-key" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
@@ -65,14 +72,14 @@ jobs:
       - name: Name the APK
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk "out/SUPER-AGENT-${{ inputs.version }}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/SUPER-AGENT-$RELEASE_VERSION.apk"
           sha256sum out/*.apk | tee out/SHA256.txt
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
-          "${BT}apksigner" verify --print-certs "out/SUPER-AGENT-${{ inputs.version }}.apk" | grep -i "SHA-256" | head -1 || true
+          "${BT}apksigner" verify --print-certs "out/SUPER-AGENT-$RELEASE_VERSION.apk" | grep -i "SHA-256" | head -1 || true
       - name: Check the APK holds phone control (no link for an APK that lacks it)
         run: |
           set -e
-          APK="out/SUPER-AGENT-${{ inputs.version }}.apk"
+          APK="out/SUPER-AGENT-$RELEASE_VERSION.apk"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           "${BT}aapt2" dump xmltree --file AndroidManifest.xml "$APK" > manifest.txt
           for k in PhoneControlService PhoneNotificationService PACKAGE_USAGE_STATS networkSecurityConfig; do
@@ -91,7 +98,7 @@ jobs:
       - name: Direct download link (Supabase Storage, no sign-in needed)
         run: |
           set -e
-          V="${{ inputs.version }}"
+          V="$RELEASE_VERSION"
           OIDC=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=super-agent-apk-upload" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
           curl -sS -f -X POST -H "Authorization: Bearer $OIDC" "https://buvsncngflediiunrkoa.supabase.co/functions/v1/apk-upload?version=$V" -o urls.json
           for NAME in "SUPER-AGENT-$V.apk" "SUPER-AGENT.apk"; do
@@ -109,4 +116,4 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v${{ inputs.version }}" out/* --title "SUPER AGENT ${{ inputs.version }}" --notes "APK לאנדרואיד. נבנה ונחתם ב־GitHub Actions."
+        run: gh release create "v$RELEASE_VERSION" out/* --title "SUPER AGENT $RELEASE_VERSION" --notes "APK לאנדרואיד. נבנה ונחתם ב־GitHub Actions."
