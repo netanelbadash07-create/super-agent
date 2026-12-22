@@ -24,7 +24,7 @@ async function systemPrompt(db: Db, goal: string, conversationId: number | null 
     .filter((m) => m.role === 'user')
     .slice(-8)
     .map((m) => m.text.slice(0, 300));
-  const memoryQuery = [goal, ...recentUserContext].join(' ').slice(0, 2400);
+  const memoryQuery = [...recentUserContext, goal].join(' ').slice(0, 2400);
   const mems = await repo.searchMemories(db, memoryQuery, 8, projectId);
   const prefs = (await repo.listMemories(db)).filter((m) => m.kind === 'preference' && (m.project_id == null || (projectId != null && m.project_id === projectId))).slice(0, 10);
   const all = [...new Map([...prefs, ...mems].map((m) => [m.id, m])).values()];
