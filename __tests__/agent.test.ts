@@ -134,6 +134,22 @@ test('sensitive action waits for approval and runs only after approval', async (
   expect((await repo.getApproval(db, ap.id))!.status).toBe('executed');
 });
 
+test('concurrent approval requests execute a sensitive action only once', async () => {
+  const { db, deps, device } = await setup([
+    callReply('share_text', { text: 'מסמך חשוב' }),
+    textReply('ממתין לאישור.'),
+    textReply('השיתוף בוצע פעם אחת.'),
+  ]);
+  await startRun(deps as any, null, 'שתף את המסמך');
+  const [ap] = await repo.listApprovals(db, 'pending');
+  const results = await Promise.all([
+    decideApproval(deps as any, ap.id, true),
+    decideApproval(deps as any, ap.id, true),
+  ]);
+  expect(results.filter(Boolean)).toHaveLength(1);
+  expect(device.log).toEqual(['share:מסמך חשוב']);
+  expect((await repo.getApproval(db, ap.id))!.status).toBe('executed');
+});
 test('rejected action never runs', async () => {
   const { db, deps, device } = await setup([
     callReply('compose_email', { to: ['a@b.co'], subject: 's', body: 'b' }),

@@ -200,18 +200,21 @@ export async function decideApproval(deps: AgentDeps, approvalId: number, approv
   if (!ap || ap.status !== 'pending') return null;
   const tool = TOOL_MAP[ap.tool];
   let note: string;
+  // Claim the pending approval with a conditional DB update before running any side effect.
   if (!approve || !tool) {
     const change = (changeRequest ?? '').trim();
-    await repo.setApprovalStatus(db, approvalId, 'rejected', change ? `ביקשה שינוי: ${change}` : undefined, decidedBy);
+    const claimed = await repo.transitionApprovalStatus(db, approvalId, 'pending', 'rejected', change ? `ביקשה שינוי: ${change}` : undefined, decidedBy);
+    if (!claimed) return null;
     note = change
       ? `[מערכת] המשתמשת לא אישרה את "${ap.summary}" כמו שהוא וביקשה שינוי: "${change}". הפעולה לא בוצעה. הכן את הפעולה מחדש עם השינוי ובקש אישור שוב.`
       : `[מערכת] המשתמשת דחתה את הפעולה "${ap.summary}". היא לא בוצעה.`;
     if (ap.run_id) await repo.addStep(db, { run_id: ap.run_id, kind: 'rejected', tool: ap.tool, input: ap.args, output: ap.summary, ok: 0, verified: 0, detail: '' });
   } else {
-    await repo.setApprovalStatus(db, approvalId, 'approved', undefined, decidedBy);
+    const claimed = await repo.transitionApprovalStatus(db, approvalId, 'pending', 'approved', undefined, decidedBy);
+    if (!claimed) return null;
     let r: ToolResult;
     try { r = await tool.execute(JSON.parse(ap.args), { ...deps, runId: ap.run_id }); } catch (e: any) { r = { ok: false, message: String(e?.message ?? e), verified: false, verifyDetail: '' }; }
-    await repo.setApprovalStatus(db, approvalId, r.ok ? 'executed' : 'failed', r.message);
+    await repo.transitionApprovalStatus(db, approvalId, 'approved', r.ok ? 'executed' : 'failed', r.message);
     if (ap.run_id) await repo.addStep(db, { run_id: ap.run_id, kind: 'tool', tool: ap.tool, input: ap.args, output: r.message, ok: r.ok ? 1 : 0, verified: r.verified ? 1 : 0, detail: r.verifyDetail });
     note = `[מערכת] המשתמשת אישרה את "${ap.summary}". תוצאה: ${r.ok ? 'הצליח' : 'נכשל'} - ${r.message}${r.verified ? ' (אומת)' : ''}.`;
   }

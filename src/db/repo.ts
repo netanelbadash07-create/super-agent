@@ -273,6 +273,12 @@ export const getApproval = (db: Db, id: number) => db.get<Approval>('SELECT * FR
 export const listApprovals = (db: Db, status?: ApprovalStatus) =>
   status ? db.all<Approval>('SELECT * FROM approvals WHERE status = ? ORDER BY id DESC', [status])
     : db.all<Approval>('SELECT * FROM approvals ORDER BY id DESC LIMIT 100');
+/** Atomically claim a pending approval so concurrent taps or cloud requests cannot execute it twice. */
+export async function transitionApprovalStatus(db: Db, id: number, expected: ApprovalStatus, status: ApprovalStatus, result?: string, decidedBy?: string): Promise<boolean> {
+  const r = await db.run('UPDATE approvals SET status = ?, result = COALESCE(?, result), decided_at = ?, decided_by = COALESCE(?, decided_by) WHERE id = ? AND status = ?',
+    [status, result ?? null, now(), decidedBy ?? null, id, expected]);
+  return r.changes === 1;
+}
 export async function setApprovalStatus(db: Db, id: number, status: ApprovalStatus, result?: string, decidedBy?: string) {
   await db.run('UPDATE approvals SET status = ?, result = COALESCE(?, result), decided_at = ?, decided_by = COALESCE(?, decided_by) WHERE id = ?', [status, result ?? null, now(), decidedBy ?? null, id]);
 }
