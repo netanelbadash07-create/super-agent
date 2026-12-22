@@ -48,7 +48,11 @@ async function systemPrompt(db: Db, goal: string, conversationId: number | null 
 
 /** The model stopped to ask whether to go on ("להמשיך?"), instead of going on. */
 export function asksToContinue(text: string): boolean {
-  return /להמשיך|אמשיך|שאמשיך|נמשיך|ממשיך|בשלב הבא|לבצע את השלב|האם לבצע|continue|next step|shall i|should i/i.test(text || '');
+  // Trigger only when the assistant's final words explicitly ask for permission
+  // to continue. Mentioning a next step or saying "I'll continue" is not a question.
+  const normalized = (text || '').trim().replace(/[\\s.!。]+$/g, '');
+  if (!normalized) return false;
+  return /(?:רוצה שאמשיך|האם להמשיך|האם לבצע את השלב הבא|להמשיך|שאמשיך)\\s*[?؟]?$|(?:shall i continue|should i continue|would you like me to continue|continue\\?)$/i.test(normalized);
 }
 
 /** Plan steps that are not finished yet. */
