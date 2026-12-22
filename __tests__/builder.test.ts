@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath } from '../src/builder/files';
-import { buildApp, modifyApp, clarifyingQuestions, withAnswers, designUi, contrast } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -191,4 +191,46 @@ test('each role can have its own model: planner, designer, developer and QA each
   const report = await buildApp(deps as any, p.id, {});
   expect(report.passed).toBe(true);
   expect(asked).toEqual(['planner', 'designer', 'developer', 'qa']);
+});
+
+test('planner produces a product-specific spec instead of a generic dashboard', async () => {
+  const planned = {
+    ...SPEC,
+    product_type: 'כלי יצירה מוזיקלי',
+    core_value: 'יצירת שירים וארגון סקיצות',
+    primary_workflow: 'פתיחת סקיצה, הקלטה, עריכה ושמירה',
+    navigation: 'סביבת עבודה עם פרויקטים אחרונים',
+    interaction_model: 'ציר זמן וכלי עריכה',
+    visual_direction: 'אולפן יצירה כהה עם ציר זמן בולט',
+    avoid_patterns: ['Dashboard עסקי עם כרטיסי KPI'],
+    screens: [{ name: 'אולפן', purpose: 'יצירה', elements: ['ציר זמן'], layout: 'ציר זמן מרכזי עם מסלולי שמע', primary_action: 'הקלטה', unique_elements: ['פסי שמע'] }],
+  };
+  const f = fakeGemini([textReply(JSON.stringify(planned))]);
+  const engine = new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} });
+  const db = await testDb();
+  const deps = { db, engine: () => engine, runtimeTest: async () => null, log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const spec = await makeSpec(deps, 'אפליקציה ליצירת מוזיקה');
+  expect(spec.product_type).toBe('כלי יצירה מוזיקלי');
+  expect(spec.screens[0].layout).toContain('ציר זמן');
+  const prompt = f.calls[0].body.contents[0].parts[0].text;
+  expect(prompt).toContain('אל תניח שכל מוצר הוא Dashboard');
+  expect(prompt).toContain('רכיבים ייחודיים');
+});
+
+test('designer stores a distinct visual language, signature elements and screen compositions', async () => {
+  const rich = {
+    primary: '#0f766e', background: '#101820', text: '#ffffff', accent: '#f59e0b',
+    style: 'אולפן יצירה כהה', visual_direction: 'קונסולת אולפן עם היררכיה דרמטית',
+    layout_principles: ['ציר זמן במרכז', 'כלי עבודה בהקשר'],
+    signature_elements: ['פסי שמע', 'מד עוצמה'],
+    navigation: 'פרויקטים ואולפן', interaction_model: 'עריכה על ציר זמן',
+    avoid_patterns: ['כרטיסי KPI'],
+    components: ['פס שמע', 'מד עוצמה'],
+    screens: [{ name: 'אולפן', layout: 'ציר זמן רחב, מסלולי שמע וסרגל כלים צף' }],
+  };
+  const mk = (responses: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(responses).impl, sleep: async () => {} }) }) as any;
+  const result = await designUi(mk([textReply(JSON.stringify(rich))]), { ...SPEC, product_type: 'כלי יצירה', navigation: 'אולפן' } as any);
+  expect(result.design.visual_direction).toContain('קונסולת אולפן');
+  expect(result.design.signature_elements).toEqual(['פסי שמע', 'מד עוצמה']);
+  expect(result.design.screens?.[0].layout).toContain('ציר זמן רחב');
 });
