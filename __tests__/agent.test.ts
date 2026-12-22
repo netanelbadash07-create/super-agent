@@ -397,8 +397,8 @@ test('conversation-aware memory retrieval never crosses project boundaries', asy
   const { db, deps, f } = await setup([textReply('בסדר')]);
   const projectA = await repo.createProject(db, 'פרויקט א');
   const projectB = await repo.createProject(db, 'פרויקט ב');
-  await repo.addMemory(db, 'PROJECT_A_CONTEXT_MEMORY לאפליקציה', 'fact', projectA.id);
-  await repo.addMemory(db, 'PROJECT_B_SECRET_MEMORY', 'fact', projectB.id);
+  await repo.addMemory(db, 'PROJECT_A_CONTEXT_MEMORY המשך', 'fact', projectA.id);
+  await repo.addMemory(db, 'PROJECT_B_SECRET_MEMORY המשך', 'fact', projectB.id);
   const conv = await repo.createConversation(db, 'שיחה בפרויקט א', projectA.id);
   await repo.addMessage(db, conv.id, 'user', 'המשך את העבודה בפרויקט א באפליקציה');
   await startRun(deps as any, conv.id, 'המשך');
