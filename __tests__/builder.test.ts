@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -8,7 +8,7 @@ import { jsdomRuntimeTest } from './jsdomRunner';
 import JSZip from 'jszip';
 
 const GOOD_HTML = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>לקוחות</title><link rel="stylesheet" href="styles.css"></head>
-<body><h1>ניהול לקוחות</h1><form id="f"><label>שם <input id="n"></label><button type="submit">הוסף</button></form><ul id="l"></ul><script src="app.js"></script></body></html>`;
+<body data-product-screen="ראשי"><h1>ניהול לקוחות</h1><form id="f"><label>שם <input id="n"></label><button type="submit">הוסף</button></form><ul id="l"></ul><section aria-label="רכיבי מוצר"><span data-product-signature="ציר-זמן-מודגש">ציר זמן</span><span data-product-signature="מד-עוצמה-גרפי">מד עוצמה</span><span data-product-signature="סרגל-כלים-צף">כלים</span></section><script src="app.js"></script></body></html>`;
 const GOOD_JS = `var KEY='clients';function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return []}}
 function render(){var l=document.getElementById('l');l.textContent='';load().forEach(function(c){var li=document.createElement('li');li.textContent=c;l.appendChild(li);});}
 document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var v=document.getElementById('n').value.trim();if(!v)return;var a=load();a.push(v);localStorage.setItem(KEY,JSON.stringify(a));render();});render();`;
@@ -187,6 +187,16 @@ test('product planning rejects generic specs and retries with concrete feedback'
   expect(f.calls[1].body.contents[0].parts[0].text).toContain('לא עברה בדיקת איכות');
 });
 
+test('implementation contract requires every planned screen and signature component in the real HTML', () => {
+  expect(implementationContractToken('מד עוצמה גרפי')).toBe('מד-עוצמה-גרפי');
+  const spec = { ...SPEC, design: DESIGN_OBJECT };
+  const complete = [{ path: 'index.html', content: GOOD_HTML }];
+  expect(implementationContractIssues(spec as any, complete)).toEqual([]);
+  const incomplete = [{ path: 'index.html', content: '<main data-product-screen="ראשי"></main>' }];
+  const issues = implementationContractIssues(spec as any, incomplete);
+  expect(issues).toHaveLength(3);
+  expect(issues.every((i) => i.severity === 'major')).toBe(true);
+});
 test('designer step requires a complete original design and fixes unreadable text', async () => {
   const mk = (r: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(r).impl, sleep: async () => {} }) }) as any;
   const good = await designUi(mk([textReply(DESIGN)]), SPEC as any);
