@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -77,6 +77,15 @@ test('runtime harness verifies real button effects and form persistence', async 
   expect(runtimeIssues(r).some((i) => i.message.includes('כפתורי דמה'))).toBe(false);
 });
 
+test('planned data entities require runtime evidence of persistence', () => {
+  const spec = { data: [{ entity: 'לקוחות', fields: ['name'] }] };
+  const noWrite = { done: true, storageWrites: 0 } as any;
+  const persisted = { done: true, storageWrites: 2 } as any;
+  expect(dataPersistenceIssues(spec as any, noWrite)).toHaveLength(1);
+  expect(dataPersistenceIssues(spec as any, persisted)).toEqual([]);
+  expect(dataPersistenceIssues({ data: [] } as any, noWrite)).toEqual([]);
+  expect(dataPersistenceIssues(spec as any, null)).toEqual([]);
+});
 test('runtime harness rejects inert buttons and forms that do not persist data', async () => {
   const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת פעולות</h1><button type="button">כפתור ללא פעולה</button><form><label>שם<input id="name"></label><button type="submit">שמירה</button></form></body></html>';
   const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
