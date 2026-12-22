@@ -114,7 +114,7 @@ function luminance(hex: string) {
 export function contrast(a: string, b: string) { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }
 
 /** The designer's own step: colors, type, spacing and each screen's layout, checked for readable contrast.
- *  If the model's answer is unusable the plan keeps its first design, so a build never stops here. */
+ *  An incomplete design is regenerated once and then rejected; generic defaults are never substituted. */
 function designQualityIssues(d: any, spec: Spec): string[] {
   const problems: string[] = [];
   if (typeof d?.visual_direction !== 'string' || d.visual_direction.trim().length < 35) problems.push('חסרה שפה חזותית מפורטת ומזוהה (לפחות 35 תווים)');
@@ -182,7 +182,7 @@ export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFi
   const dev = roleById('developer')!, arch = roleById('architect')!;
   const res = await roleEng(deps, 'developer').generate({
     system: `${arch.system}\n${dev.system}`, temperature: 0.35, maxOutputTokens: 60000,
-    contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nדרישות מקוריות מחייבות:\n1. העיצוב והמבנה חייבים לנבוע מסוג המוצר, מהקהל ומהפעולות המרכזיות — לא מתבנית כללית.\n2. אין להשתמש באותה פריסת כרטיסים/כותרת/רשימה בכל המסכים. תן לכל מסך קומפוזיציה, היררכיה ורכיבים שמתאימים לתפקיד שלו. הימנע במפורש מתבנית ברירת מחדל של כותרת, גריד כרטיסים וטאבים.\n3. צור לפחות 3 החלטות עיצוביות מזוהות שמשרתות את המוצר, לא קישוטים (למשל סביבת עבודה, ציר זמן, קנבס, קטלוג חזותי, מסלול התקדמות, תצוגת נתונים או מבנה אחר — רק אם מתאים).\n4. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור. משתמש חדש צריך להבין מה לעשות תוך שניות.\n5. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/טעינה/שגיאה היכן שרלוונטי, ואינטראקציות עובדות. אין כפתורי דמה. תן משוב ברור לכל פעולה ושמור על זרימה רציפה בלי מסכי קישוט.\n6. אל תשתמש באותו עיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n7. אם מדובר בחנות, משחק, כלי יצירה, לימוד, קהילה או מוצר תוכן — השתמש בדפוסי הממשק הטבעיים של אותו תחום, ולא בלוח ניהול.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
+    contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nחוזה מימוש העיצוב — חובה:\n1. קרא את כל אובייקט האפיון והעיצוב שמופיע למעלה. אל תתייחס אליו כהשראה כללית: תרגם בפועל את visual_direction, layout_principles, signature_elements, components, navigation, interaction_model ואת screens[].layout ל־HTML, CSS ו־JavaScript.\n2. לכל מסך באפיון בנה קומפוזיציה ייחודית לפי layout שלו. אל תסתפק בשינוי כותרת או צבע.\n3. כל signature_element חייב להופיע כרכיב ממשי ומזוהה בממשק, עם התנהגות או תוכן מתאים. אל תכתוב אותו רק כהערה או טקסט.\n4. צור זהות מוצרית שלמה: היררכיית טיפוגרפיה, מערכת ריווח, צבעי תפקיד, צורות, משטחים, אייקונים/איורים מקוריים ב־SVG ופרטי מיקרו־אינטראקציה. אל תשתמש בהם כקישוט ללא תפקיד.\n5. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור. משתמש חדש צריך להבין מה לעשות תוך שניות.\n6. אל תשתמש בפריסת Dashboard, כרטיסים, רשימות או טאבים כברירת מחדל. השתמש בהם רק אם הם הממשק הטבעי של סוג המוצר.\n7. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/שגיאה/הצלחה היכן שרלוונטי ואינטראקציות עובדות. אין כפתורי דמה.\n8. לפני סיום, בדוק בעצמך שכל מסך, רכיב חתימה וזרימה מרכזית מהאפיון אכן ממומשים בקוד.\n9. אל תשתמש בעיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
   });
   const files = parseFileBlocks(res.text);
   if (!files.length) throw new Error('המודל לא החזיר קבצים בפורמט הנדרש');
@@ -222,7 +222,7 @@ export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, fi
     const qa = roleById('qa')!;
     const res = await roleEng(deps, 'qa').generate({
       system: qa.system, json: true, temperature: 0.1, maxOutputTokens: 4000,
-      contents: [{ role: 'user', parts: [{ text: `בדוק את הקוד מול קריטריוני ההצלחה וגם בצע ביקורת מוצר ועיצוב. בדוק שהאפליקציה באמת ייחודית לסוג המוצר, שהמסכים אינם וריאציות של אותה תבנית, ושיש בה זרימות ופעולות אמיתיות. דווח על בעיות קונקרטיות ולא על העדפות אישיות.
+      contents: [{ role: 'user', parts: [{ text: `בדוק את הקוד מול קריטריוני ההצלחה וגם בצע ביקורת מוצר ועיצוב. בדוק שהאפליקציה באמת ייחודית לסוג המוצר, שהמסכים אינם וריאציות של אותה תבנית, ושיש בה זרימות ופעולות אמיתיות. בדוק אחד-אחד שכל layout ו־signature_element שהוגדרו באפיון קיבלו מימוש חזותי והתנהגותי בקוד. זהה פער בין העיצוב שהובטח לבין מה שבאמת נבנה. דווח על בעיות קונקרטיות ולא על העדפות אישיות.
 אפיון מוצר: ${JSON.stringify({ product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, visual_direction: spec.visual_direction, screens: spec.screens, design: spec.design })}\nקריטריוני הצלחה: ${JSON.stringify(spec.success_criteria)}
 קבצים:
 ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
