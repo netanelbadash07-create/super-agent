@@ -102,7 +102,9 @@ export function bundle(files: GenFile[], injectHead = ''): string {
     const attrs = `${a} ${b}`.replace(/\s+/g, ' ').replace(/\bdefer\b|\basync\b/gi, '').trim();
     return c != null ? `<script ${attrs}>\n${safeScript(c)}\n</script>` : all;
   });
-  if (injectHead) html = /<head[^>]*>/i.test(html) ? html.replace(/<head([^>]*)>/i, `<head$1>${injectHead}`) : injectHead + html;
+  const previewPolicy = '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; connect-src \'none\'; img-src \'self\' data: blob:; style-src \'self\' \'unsafe-inline\'; script-src \'self\' \'unsafe-inline\'; font-src \'self\' data:; media-src \'self\' data: blob:; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'; worker-src \'none\'">';
+  const headInjection = previewPolicy + injectHead;
+  html = /<head[^>]*>/i.test(html) ? html.replace(/<head([^>]*)>/i, `<head$1>${headInjection}`) : headInjection + html;
   return html;
 }
 
