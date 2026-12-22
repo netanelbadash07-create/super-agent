@@ -261,7 +261,7 @@ export function withRunReport(answer: string, goal: string, steps: AgentStep[], 
     `נכשל: ${join(failed)}`,
     `נשאר: ${pending.length || failed.length ? [...pending.map((p) => `לאשר: ${p}`), ...failed.map((s) => `לטפל ב${name(s)}`)].join('; ') : 'אין'}`,
     `נדרש אישור: ${pending.length ? `כן, ${pending.join('; ')}` : 'לא'}`,
-    'עלות: 0 ש״ח',
+    'עלות: לא נמסר מידע מאומת על העלות; אין להסיק שהפעולות היו ללא עלות.',
     `הצעד הבא: ${pending.length ? 'לאשר או לדחות את מה שממתין במסך הבקרה' : failed.length ? 'לבדוק מה נכשל ולנסות שוב' : 'אין צורך בפעולה'}`,
   ];
   return `${answer.trim()}\n\n${report.join('\n')}`.trim();
