@@ -100,6 +100,8 @@ export default function StudioProject() {
             {report ? (
               <Card title="תוצאות הבדיקות" right={<Badge text={report.passed ? 'עברו' : 'נכשלו'} tone={report.passed ? 'good' : 'bad'} />}>
                 {report.runtime ? <P dim>הרצה: {report.runtime.clicked} לחיצות, {report.runtime.inputs} שדות, {report.runtime.forms} טפסים, {report.runtime.errors.length} שגיאות.</P> : <P dim>ההרצה לא הסתיימה.</P>}
+                <Row><Badge text={report.productionReady === true ? 'מוכנות לייצור: נבדקה' : report.integrationGaps?.length ? 'אבטיפוס — נדרשים חיבורים' : 'מוכנות לייצור לא אומתה'} tone={report.productionReady === true ? 'good' : 'warn'} /></Row>
+                {report.integrationGaps?.length ? <View style={{ gap: 4 }}><P style={{ fontWeight: '700' }}>חיבורים שעדיין נדרשים:</P>{report.integrationGaps.map((gap: string, k: number) => <P key={k} dim>• {gap}</P>)}</View> : null}
                 {report.review ? <P>{report.review}</P> : null}
                 {report.issues.slice(0, 12).map((i: any, k: number) => <P key={k} style={{ color: i.severity === 'critical' ? C.danger : i.severity === 'major' ? C.warning : C.textDim }}>• {i.message}</P>)}
               </Card>
