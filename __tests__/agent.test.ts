@@ -251,6 +251,19 @@ test('a change request does not run the action and asks the agent to prepare it 
 });
 
 
+test('step limit never marks an unfinished run as successful', async () => {
+  const { db, deps } = await setup([callReply('create_task', { title: 'שלב ראשון' })]);
+  (deps as any).maxSteps = 1;
+  const out = await startRun(deps as any, null, 'בצע משימה ארוכה');
+  expect(out.status).toBe('failed');
+  expect(out.text).toContain('לא סומנה כהושלמה');
+  const run = await repo.getRun(db, out.runId);
+  expect(run!.status).toBe('failed');
+  expect(run!.error).toContain('מגבלת הצעדים');
+  const steps = await repo.listSteps(db, out.runId);
+  expect(steps.some((s) => s.kind === 'error' && s.ok === 0)).toBe(true);
+});
+
 test('the report is not added twice, and a short answer stays short', () => {
   const { withRunReport } = require('../src/agent/agent');
   const step = (tool: string, ok = 1, verified = 1) => ({ id: 1, run_id: 1, kind: 'tool', tool, input: '', output: '', ok, verified, detail: '', created_at: '' });
