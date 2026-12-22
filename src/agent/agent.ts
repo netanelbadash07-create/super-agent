@@ -23,6 +23,12 @@ async function systemPrompt(db: Db, goal: string, conversationId: number | null 
   const all = [...new Map([...prefs, ...mems].map((m) => [m.id, m])).values()];
   const openTasks = (await repo.listTasks(db, projectId != null ? { status: 'open', project_id: projectId } : { status: 'open' })).slice(0, 15);
   const projects = (await repo.listProjects(db)).slice(0, 10);
+  const recentRuns = conversationId == null ? [] : (await repo.listRuns(db, 30)).filter((r) => r.conversation_id === conversationId).slice(0, 4);
+  const runContext = await Promise.all(recentRuns.map(async (r) => {
+    const steps = await repo.listSteps(db, r.id);
+    const completed = steps.filter((x) => x.kind === 'tool' && x.ok).slice(-4).map((x) => `${x.tool}: ${x.output.slice(0, 100)}`);
+    return `#${r.id} [${r.status}] ${r.goal.slice(0, 180)}${completed.length ? ` | פעולות אחרונות: ${completed.join('; ')}` : ''}${r.error ? ` | שגיאה: ${r.error.slice(0, 120)}` : ''}`;
+  }));
   const today = new Date();
   return [
     MAIN_AGENT_SYSTEM,
@@ -35,6 +41,7 @@ async function systemPrompt(db: Db, goal: string, conversationId: number | null 
     all.length ? `\nזיכרון רלוונטי:\n${all.map((m) => `- (${m.kind}) ${m.content}`).join('\n')}` : '',
     projects.length ? `\nפרויקטים: ${projects.map((p) => `#${p.id} ${p.name}`).join(', ')}` : '',
     openTasks.length ? `\nמשימות פתוחות: ${openTasks.map((t) => `#${t.id} ${t.title} (${t.status})`).join('; ')}` : '',
+    runContext.length ? `\nהיסטוריית ביצוע רלוונטית בשיחה הזו (תוצאות מכלים, לא הבטחות):\n${runContext.join('\n')}` : '',
   ].join('');
 }
 
@@ -58,8 +65,8 @@ export async function startRun(deps: AgentDeps, conversationId: number | null, u
   const run = await repo.createRun(deps.db, userText, conversationId);
   const history: Content[] = [];
   if (conversationId != null) {
-    const msgs = await repo.listMessages(deps.db, conversationId, 30);
-    const digest = await repo.earlierConversationDigest(deps.db, conversationId, 30);
+    const msgs = await repo.listMessages(deps.db, conversationId, 50);
+    const digest = await repo.earlierConversationDigest(deps.db, conversationId, 50);
     if (digest) history.push({ role: 'user', parts: [{ text: digest }] }, { role: 'model', parts: [{ text: 'הבנתי את ההקשר הקודם.' }] });
     for (const m of msgs) {
       if (m.role === 'system') continue;
