@@ -110,7 +110,7 @@ export function specQualityIssues(s: any): string[] {
     }
     if (s.screens.length > 1) {
       const layouts = s.screens.map((x: any) => String(x?.layout ?? ''));
-      if (new Set(layouts.map((x: string) => x.toLowerCase().replace(/[^א-תa-z0-9]+/gi, ' ').trim())).size < 2) issues.push('כל המסכים משתמשים באותה פריסה');
+      if (new Set(layouts.map((x: string) => x.toLowerCase().replace(/[^א-תךםןףץa-z0-9]+/gi, ' ').trim())).size < 2) issues.push('כל המסכים משתמשים באותה פריסה');
       else {
         for (let i = 0; i < layouts.length; i++) for (let j = i + 1; j < layouts.length; j++) {
           if (layoutSimilarity(layouts[i], layouts[j]) >= 0.72) issues.push('הפריסות של ' + s.screens[i].name + ' ו־' + s.screens[j].name + ' דומות מדי מבחינה מבנית');
