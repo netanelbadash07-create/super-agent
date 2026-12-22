@@ -249,7 +249,7 @@ test('planner produces a product-specific spec instead of a generic dashboard', 
     interaction_model: 'ציר זמן וכלי עריכה',
     visual_direction: 'אולפן יצירה כהה עם ציר זמן בולט',
     avoid_patterns: ['Dashboard עסקי עם כרטיסי KPI'],
-    screens: [{ name: 'אולפן', purpose: 'יצירה', elements: ['ציר זמן'], layout: 'ציר זמן מרכזי עם מסלולי שמע', primary_action: 'הקלטה', unique_elements: ['פסי שמע'] }],
+    screens: [{ name: 'אולפן', purpose: 'יצירת מוזיקה ועריכת רצועות שמע', elements: ['ציר זמן'], layout: 'ציר זמן מרכזי עם מסלולי שמע', primary_action: 'הקלטת רצועה', unique_elements: ['פסי שמע'] }],
   };
   const f = fakeGemini([textReply(JSON.stringify(planned))]);
   const engine = new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} });
