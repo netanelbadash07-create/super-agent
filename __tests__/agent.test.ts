@@ -15,6 +15,7 @@ async function setup(responses: any[], phoneMode: any = 'approve', autoAllowed: 
 
 test('task-aware routing selects a configured specialist without changing general chat', () => {
   expect(roleForGoal('תכתוב קוד TypeScript ותתקן באג')).toBe('developer');
+  expect(roleForGoal('בנה אפליקציה לניהול עסק')).toBe('architect');
   expect(roleForGoal('בצע מחקר והשוואה של ספקי AI')).toBe('researcher');
   expect(roleForGoal('תכנן מערכת AI עם סוכנים ומודלים')).toBe('ai_engineer');
   expect(roleForGoal('בנה תוכנית עסקית לסטארטאפ')).toBe('business');
