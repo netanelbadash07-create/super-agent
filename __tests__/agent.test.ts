@@ -1,6 +1,6 @@
 import { GeminiEngine } from '../src/ai/gemini';
 import { startRun, decideApproval, cancelRun } from '../src/agent/agent';
-import { decide, TOOL_MAP } from '../src/agent/tools';
+import { decide, TOOL_MAP, safeHttpUrl } from '../src/agent/tools';
 import * as repo from '../src/db/repo';
 import { testDb, fakeGemini, textReply, callReply, fakeDevice } from './helpers';
 import { approvalFacts } from '../src/core/approvalFacts';
@@ -78,6 +78,28 @@ test('chat receives recent verified execution history and a larger conversation 
   expect(request.systemInstruction.parts[0].text).toContain('נוצר פרויקט SUPER AGENT');
 });
 
+test('safeHttpUrl rejects private, local, credentialed and reserved hosts', () => {
+  for (const url of [
+    'http://127.0.0.1', 'http://10.0.0.8', 'http://192.168.1.2', 'http://172.20.0.1',
+    'http://100.64.0.1', 'http://169.254.1.1', 'http://[::1]', 'http://[fd00::1]',
+    'http://[fe80::1]', 'http://[::ffff:7f00:1]', 'http://printer.local',
+    'http://localhost', 'https://user:password@example.com',
+  ]) expect(safeHttpUrl(url)).toBeNull();
+  expect(safeHttpUrl('https://example.com/public')).toBe('https://example.com/public');
+});
+
+test('fetch_url refuses redirects and pages larger than 1MB', async () => {
+  const tooLargeText = jest.fn(async () => 'x');
+  const tooLargeFetch = jest.fn(async () => ({ ok: true, redirected: false, headers: { get: () => '1000001' }, text: tooLargeText } as any));
+  const large = await TOOL_MAP.fetch_url.execute({ url: 'https://example.com' }, { fetchImpl: tooLargeFetch } as any);
+  expect(large.ok).toBe(false);
+  expect(tooLargeText).not.toHaveBeenCalled();
+  expect(tooLargeFetch.mock.calls[0][1]).toEqual(expect.objectContaining({ redirect: 'error' }));
+
+  const redirectFetch = jest.fn(async () => ({ ok: true, redirected: true, headers: { get: () => null }, text: async () => '<html>redirect</html>' } as any));
+  const redirected = await TOOL_MAP.fetch_url.execute({ url: 'https://example.com' }, { fetchImpl: redirectFetch } as any);
+  expect(redirected.ok).toBe(false);
+});
 test('save_memory blocks web-derived content unless the user explicitly asks to remember it', async () => {
   const db = await testDb();
   const conv = await repo.createConversation(db, 'מחקר');
