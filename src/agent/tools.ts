@@ -65,7 +65,7 @@ const MAX_FETCH_CHARS = 1_000_000;
 
 function isPrivateIpv4(host: string): boolean {
   const parts = host.split('.');
-  if (parts.length !== 4 || parts.some((x) => !/^\\d{1,3}$/.test(x) || Number(x) > 255)) return false;
+  if (parts.length !== 4 || parts.some((x) => !/^\d{1,3}$/.test(x) || Number(x) > 255)) return false;
   const [a, b, c] = parts.map(Number);
   return a === 0 || a === 10 || a === 127 || a >= 224
     || (a === 100 && b >= 64 && b <= 127)
@@ -77,14 +77,14 @@ function isPrivateIpv4(host: string): boolean {
 }
 
 function isPrivateHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/^\\[|\\]$/g, '').replace(/\\.$/, '');
-  if (!h || h === 'localhost' || /\\.(localhost|local|internal|test)$/.test(h)) return true;
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (!h || h === 'localhost' || /\.(localhost|local|internal|test)$/.test(h)) return true;
   if (h.includes(':')) {
     const ip = h.split('%')[0];
     if (ip === '::' || ip === '::1' || /^f[cd][0-9a-f]*:/i.test(ip)
       || /^fe[89ab][0-9a-f]:/i.test(ip) || /^ff[0-9a-f]*:/i.test(ip)
       || /^fec[0-9a-f]:/i.test(ip)) return true;
-    const mapped = ip.match(/^::ffff:(?:(\\d+\\.\\d+\\.\\d+\\.\\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/i);
+    const mapped = ip.match(/^::ffff:(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/i);
     if (mapped) {
       if (mapped[1]) return isPrivateIpv4(mapped[1]);
       const high = parseInt(mapped[2], 16), low = parseInt(mapped[3], 16);
