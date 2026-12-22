@@ -207,3 +207,17 @@ test('the report is not added twice, and a short answer stays short', () => {
   expect(r).toContain('נכשל: שיתוף טקסט');
   expect(r).toContain('נדרש אישור: כן, שיתוף סיכום');
 });
+
+
+test('main chat prompt prioritizes natural answers, context and truthful execution', async () => {
+  const { db, deps, f } = await setup([textReply('כן, אפשר. הנה הסבר קצר.')]);
+  const conv = await repo.createConversation(db, 'שיחה');
+  await repo.addMessage(db, conv.id, 'user', 'האם אפשר?');
+  const out = await startRun(deps as any, conv.id, 'האם אפשר?');
+  expect(out.text).toContain('הסבר קצר');
+  const system = f.calls[0].body.systemInstruction.parts[0].text;
+  expect(system).toContain('איכות השיחה והחשיבה');
+  expect(system).toContain('לשאלה רגילה');
+  expect(system).toContain('אל תבקש מהמשתמש לחזור על מידע שכבר נתן');
+  expect(system).toContain('הקשר אישי ושיחתי');
+});
