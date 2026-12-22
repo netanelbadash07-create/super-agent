@@ -11,7 +11,7 @@ on:
       version:
         description: "Version name (defaults to the app version)"
         required: true
-        default: "1.7.6"
+        default: "1.7.7"
       signing:
         description: "Use the permanent app signing key from Supabase Vault. First install may require replacing a debug-signed build."
         required: true
