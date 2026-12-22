@@ -207,14 +207,26 @@ export async function addMessage(db: Db, conversation_id: number, role: Message[
 export const listMessages = (db: Db, conversation_id: number, limit = 200) =>
   db.all<Message>('SELECT * FROM (SELECT * FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id ASC', [conversation_id, limit]);
 /** Section 6: a short, free summary of what came before the last `keep` messages, so a long conversation is not forgotten. */
+/**
+ * A compact continuity brief for older turns. Preserve user decisions and constraints
+ * separately from requests, and label assistant text as prior claims rather than verified facts.
+ */
 export async function earlierConversationDigest(db: Db, conversation_id: number, keep = 30): Promise<string> {
   const older = await db.all<Message>('SELECT * FROM messages WHERE conversation_id = ? AND id < (SELECT COALESCE(MIN(id), 0) FROM (SELECT id FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?)) ORDER BY id ASC', [conversation_id, conversation_id, keep]);
   if (!older.length) return '';
-  const asks = older.filter((m) => m.role === 'user').map((m) => m.text.replace(/\s+/g, ' ').slice(0, 140));
-  const answers = older.filter((m) => m.role === 'assistant').slice(-3).map((m) => m.text.replace(/\s+/g, ' ').slice(0, 200));
-  return `[סיכום החלק הקודם של השיחה, ${older.length} הודעות] בקשות קודמות: ${asks.slice(-15).map((a, i) => `${i + 1}) ${a}`).join(' ')}${answers.length ? ` · תשובות אחרונות שם: ${answers.join(' | ')}` : ''}`;
+  const compact = (value: string, max: number) => String(value ?? '').replace(/\\s+/g, ' ').trim().slice(0, max);
+  const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean)));
+  const userTurns = older.filter((m) => m.role === 'user').map((m) => compact(m.text, 240));
+  const decisionPattern = /מאשר|אישרתי|בחרתי|החלטתי|חשוב לי|אני רוצה|אני לא רוצה|אל ת|בלי חיוב|ללא חיוב|ללא תשלום|תקציב|from now on|going forward|do not|don't/i;
+  const decisions = unique(older.filter((m) => m.role === 'user' && decisionPattern.test(m.text)).map((m) => compact(m.text, 260))).slice(-10);
+  const requests = unique(userTurns).slice(-12);
+  const priorAnswers = unique(older.filter((m) => m.role === 'assistant').slice(-4).map((m) => compact(m.text, 220)));
+  const sections = [`[תקציר רציפות שיחה: ${older.length} הודעות קודמות]`];
+  if (decisions.length) sections.push(`החלטות, העדפות ומגבלות שהמשתמש ציין:\n${decisions.map((x, i) => `${i + 1}. ${x}`).join('\n')}`);
+  if (requests.length) sections.push(`בקשות קודמות:\n${requests.map((x, i) => `${i + 1}. ${x}`).join('\n')}`);
+  if (priorAnswers.length) sections.push(`תשובות קודמות של הסוכן (הקשר בלבד, לא הוכחה לביצוע):\n${priorAnswers.map((x, i) => `${i + 1}. ${x}`).join('\n')}`);
+  return sections.join('\n\n').slice(0, 7000);
 }
-
 /** "What's new since your last visit": everything that changed after `since`, counted and named. */
 export async function whatsNew(db: Db, since: string) {
   const done = await db.all<Task>("SELECT * FROM tasks WHERE status = 'done' AND updated_at > ? ORDER BY updated_at DESC LIMIT 10", [since]);
