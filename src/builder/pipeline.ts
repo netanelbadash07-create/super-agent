@@ -18,10 +18,11 @@ export interface BuilderDeps {
 
 export interface Spec {
   name: string; summary: string; users: string[];
-  screens: { name: string; purpose: string; elements?: string[] }[];
+  screens: { name: string; purpose: string; elements?: string[]; layout?: string; primary_action?: string; unique_elements?: string[] }[];
   data: { entity: string; fields: string[] }[];
   flows: string[];
-  design: { primary: string; background: string; style: string; text?: string; accent?: string; font?: string; radius?: number; components?: string[]; screens?: { name: string; layout: string }[] };
+  product_type?: string; core_value?: string; primary_workflow?: string; navigation?: string; interaction_model?: string; visual_direction?: string; avoid_patterns?: string[];
+  design: { primary: string; background: string; style: string; text?: string; accent?: string; font?: string; radius?: number; components?: string[]; screens?: { name: string; layout: string }[]; visual_direction?: string; layout_principles?: string[]; signature_elements?: string[]; navigation?: string; interaction_model?: string; avoid_patterns?: string[] };
   success_criteria: string[]; assumptions: string[];
 }
 
@@ -41,9 +42,10 @@ const FILE_FORMAT = `החזר את כל הקבצים בפורמט הזה בדי�
 
 const TECH_RULES = `כללים טכניים מחייבים:
 - אפליקציית ווב בקבצים index.html, styles.css, app.js (מותר עוד קבצי js/css אם צריך). JavaScript רגיל בלבד, בלי ספריות ובלי קישורים לאינטרנט, כדי שתעבוד גם בלי רשת.
-- עברית מלאה, <html lang="he" dir="rtl">, viewport לטלפון, עיצוב מודרני ונקי שמתאים למסך טלפון, נגיש (label לשדות, ניגודיות טובה, כפתורים גדולים).
+- עברית מלאה, <html lang="he" dir="rtl">, viewport לטלפון ונגישות מלאה (label לשדות, ניגודיות טובה, אזורי לחיצה נוחים).
 - כל הנתונים נשמרים ב־localStorage תחת מפתח אחד עם שם האפליקציה, עם טיפול בשגיאות JSON.
-- ניווט בין המסכים בתוך העמוד (טאבים או תפריט), בלי טעינת דפים.
+- בחר ניווט שמתאים למוצר ולא תבנית קבועה: טאבים תחתונים, סרגל צד, שלבים, סביבת עבודה, ניווט היררכי או ניווט אחר לפי הצורך. אין חובה להשתמש בטאבים.
+- עיצוב חייב להיות ייחודי לסוג המוצר ולמשתמשים שלו. אל תשתמש בפריסת Dashboard/כרטיסים/רשימות גנרית אלא אם זה באמת מתאים למוצר.
 - כל כפתור עובד. כל טופס בודק קלט ומציג הודעת שגיאה ברורה. אין alert למשוב רגיל; השתמש בהודעות בתוך העמוד.
 - בלי eval, בלי new Function, בלי innerHTML עם קלט משתמש שלא עבר escape.
 - קוד מלא ושלם בכל קובץ. אסור לכתוב TODO או "שאר הקוד".`;
@@ -83,13 +85,15 @@ export async function makeSpec(deps: BuilderDeps, description: string): Promise<
   const res = await roleEng(deps, 'planner').generate({
     system: `${planner.system}\n${designer.system}`,
     json: true, temperature: 0.4, maxOutputTokens: 8000,
-    contents: [{ role: 'user', parts: [{ text: `תכנן אפליקציה לפי הבקשה הבאה. אם חסר מידע, הנח הנחות סבירות ורשום אותן ב־assumptions.
+    contents: [{ role: 'user', parts: [{ text: `תכנן מוצר אמיתי ומובחן לפי הבקשה. אל תתחיל מתבנית מוכנה ואל תניח שכל מוצר הוא Dashboard. קודם זהה את סוג המוצר, המשתמשים, הפעולה המרכזית והחוויה המתאימה לו.
 
 הבקשה: ${description}
 
+חשוב על המוצר עצמו: האם זו חנות, כלי יצירה, מערכת ניהול, קהילה, לימוד, בריאות, פיננסים, משחק, כלי עבודה, מערכת הזמנות או משהו אחר? בחר מבנה ומודל אינטראקציה שמתאימים דווקא אליו. תן לכל מסך תפקיד שונה, פעולה ראשית ורכיבים ייחודיים. אל תחזור על אותו מבנה בכל המסכים.
+
 החזר JSON בלבד במבנה:
-{"name": "...", "summary": "...", "users": ["..."], "screens": [{"name": "...", "purpose": "...", "elements": ["..."]}], "data": [{"entity": "...", "fields": ["..."]}], "flows": ["..."], "design": {"primary": "#hex", "background": "#hex", "style": "..."}, "success_criteria": ["קריטריון שאפשר לבדוק"], "assumptions": ["..."]}
-עד 6 מסכים, עד 8 קריטריונים.` }] }],
+{"name":"...","summary":"...","product_type":"סוג המוצר המדויק","core_value":"הערך המרכזי למשתמש","primary_workflow":"המסלול המרכזי מתחילתו ועד סופו","users":["..."],"navigation":"סוג הניווט והסיבה לבחירה","interaction_model":"איך המשתמש עובד עם המוצר","visual_direction":"כיוון עיצוב מקורי וקונקרטי: אווירה, קומפוזיציה, היררכיה, טיפוגרפיה ושימוש בצבע","avoid_patterns":["תבניות גנריות שאסור להשתמש בהן כאן"],"screens":[{"name":"...","purpose":"...","elements":["..."],"layout":"פריסת המסך הספציפית","primary_action":"הפעולה החשובה במסך","unique_elements":["רכיבים ייחודיים למסך"]}],"data":[{"entity":"...","fields":["..."]}],"flows":["..."],"design":{"primary":"#hex","background":"#hex","style":"כיוון חזותי קצר"},"success_criteria":["קריטריון שאפשר לבדוק"],"assumptions":["..."]}
+עד 7 מסכים ועד 10 קריטריונים. אל תמלא שדות במילים כלליות כמו 'מודרני', 'נקי' או 'יפה'; פרט החלטות אמיתיות.` }] }],
   });
   const s = extractJson(res.text);
   if (!s?.name || !Array.isArray(s.screens) || !s.screens.length) throw new Error('התוכנית שהתקבלה חסרה שם או מסכים');
@@ -115,9 +119,10 @@ export async function designUi(deps: BuilderDeps, spec: Spec): Promise<{ design:
   try {
     const res = await roleEng(deps, 'designer').generate({
       system: designer.system, json: true, temperature: 0.5, maxOutputTokens: 2500,
-      contents: [{ role: 'user', parts: [{ text: `עצב את הממשק לאפליקציה הזאת, לטלפון, מימין לשמאל ונגיש:
-${JSON.stringify({ name: spec.name, summary: spec.summary, users: spec.users, screens: spec.screens, first_design: spec.design })}
-החזר JSON בלבד: {"primary": "#hex", "background": "#hex", "text": "#hex", "accent": "#hex", "font": "...", "radius": 12, "style": "משפט אחד", "components": ["רכיב חוזר"], "screens": [{"name": "שם מסך מהרשימה", "layout": "איך המסך בנוי, מלמעלה למטה"}]}` }] }],
+      contents: [{ role: 'user', parts: [{ text: `אתה מעצב מוצר בכיר. צור שפה חזותית מקורית למוצר הזה, לא ערכת UI גנרית:
+${JSON.stringify({ name: spec.name, summary: spec.summary, product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, interaction_model: spec.interaction_model, visual_direction: spec.visual_direction, avoid_patterns: spec.avoid_patterns, screens: spec.screens, first_design: spec.design })}
+תכנן מערכת עיצוב שלמה: קומפוזיציה, היררכיית מידע, טיפוגרפיה, צבע, ריווח, צורות, משטחים, אייקונים/איורים ורכיבים. כל מסך חייב לקבל קומפוזיציה שונה לפי המשימה שלו. אל תסתפק בהחלפת צבעים של אותה תבנית. אל תבחר Dashboard עם כרטיסים אם זה לא המודל הטבעי של המוצר.
+החזר JSON בלבד: {"primary":"#hex","background":"#hex","text":"#hex","accent":"#hex","font":"...","radius":12,"style":"תיאור חזותי קונקרטי","visual_direction":"תיאור מלא של שפת העיצוב","layout_principles":["..."],"signature_elements":["אלמנטים חזותיים מזוהים של המוצר"],"navigation":"מבנה הניווט הנבחר","interaction_model":"דפוס האינטראקציה","avoid_patterns":["..."],"components":["..."],"screens":[{"name":"שם מדויק מהרשימה","layout":"קומפוזיציה מפורטת של המסך, לא רק רשימת רכיבים"}]}` }] }],
     });
     const d = extractJson(res.text);
     if (!d || !HEX.test(d.primary ?? '') || !HEX.test(d.background ?? '')) return { design: spec.design, note: 'המעצב לא החזיר עיצוב תקין, נשאר העיצוב מהתוכנית' };
@@ -126,9 +131,15 @@ ${JSON.stringify({ name: spec.name, summary: spec.summary, users: spec.users, sc
     const design: Spec['design'] = {
       primary: d.primary, background: d.background, text: fixedText, accent: HEX.test(d.accent ?? '') ? d.accent : d.primary,
       font: String(d.font ?? 'system-ui').slice(0, 60), radius: Math.max(0, Math.min(28, Number(d.radius) || 12)),
-      style: String(d.style ?? spec.design.style ?? '').slice(0, 300),
-      components: Array.isArray(d.components) ? d.components.map(String).slice(0, 10) : [],
-      screens: Array.isArray(d.screens) ? d.screens.filter((s: any) => s?.name && s?.layout).map((s: any) => ({ name: String(s.name), layout: String(s.layout).slice(0, 400) })).slice(0, 8) : [],
+      style: String(d.style ?? spec.design.style ?? '').slice(0, 500),
+      visual_direction: String(d.visual_direction ?? spec.visual_direction ?? d.style ?? '').slice(0, 1200),
+      layout_principles: Array.isArray(d.layout_principles) ? d.layout_principles.map(String).slice(0, 10) : [],
+      signature_elements: Array.isArray(d.signature_elements) ? d.signature_elements.map(String).slice(0, 12) : [],
+      navigation: String(d.navigation ?? spec.navigation ?? '').slice(0, 300),
+      interaction_model: String(d.interaction_model ?? spec.interaction_model ?? '').slice(0, 300),
+      avoid_patterns: Array.isArray(d.avoid_patterns) ? d.avoid_patterns.map(String).slice(0, 10) : (spec.avoid_patterns ?? []),
+      components: Array.isArray(d.components) ? d.components.map(String).slice(0, 16) : [],
+      screens: Array.isArray(d.screens) ? d.screens.filter((s: any) => s?.name && s?.layout).map((s: any) => ({ name: String(s.name), layout: String(s.layout).slice(0, 700) })).slice(0, 10) : [],
     };
     const note = fixedText !== text ? 'צבע הטקסט שונה כדי שיהיה קריא על הרקע' : `ניגודיות טקסט ${contrast(fixedText, design.background).toFixed(1)}:1`;
     return { design, note };
@@ -141,7 +152,7 @@ export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFi
   const dev = roleById('developer')!, arch = roleById('architect')!;
   const res = await roleEng(deps, 'developer').generate({
     system: `${arch.system}\n${dev.system}`, temperature: 0.3, maxOutputTokens: 60000,
-    contents: [{ role: 'user', parts: [{ text: `בנה את האפליקציה המלאה לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
+    contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nדרישות מקוריות מחייבות:\n1. העיצוב והמבנה חייבים לנבוע מסוג המוצר, מהקהל ומהפעולות המרכזיות — לא מתבנית כללית.\n2. אין להשתמש באותה פריסת כרטיסים/כותרת/רשימה בכל המסכים. תן לכל מסך קומפוזיציה, היררכיה ורכיבים שמתאימים לתפקיד שלו.\n3. צור לפחות 3 החלטות עיצוביות מזוהות שמשרתות את המוצר (למשל סביבת עבודה, ציר זמן, קנבס, קטלוג חזותי, מסלול התקדמות, תצוגת נתונים או מבנה אחר — רק אם מתאים).\n4. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור.\n5. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/טעינה/שגיאה היכן שרלוונטי, ואינטראקציות עובדות. אין כפתורי דמה.\n6. אל תשתמש באותו עיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n7. אם מדובר בחנות, משחק, כלי יצירה, לימוד, קהילה או מוצר תוכן — השתמש בדפוסי הממשק הטבעיים של אותו תחום, ולא בלוח ניהול.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
   });
   const files = parseFileBlocks(res.text);
   if (!files.length) throw new Error('המודל לא החזיר קבצים בפורמט הנדרש');
@@ -181,11 +192,11 @@ export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, fi
     const qa = roleById('qa')!;
     const res = await roleEng(deps, 'qa').generate({
       system: qa.system, json: true, temperature: 0.1, maxOutputTokens: 4000,
-      contents: [{ role: 'user', parts: [{ text: `בדוק את הקוד מול קריטריוני ההצלחה. דווח רק על בעיות אמיתיות שיפגעו במשתמשת.
-קריטריונים: ${JSON.stringify(spec.success_criteria)}
+      contents: [{ role: 'user', parts: [{ text: `בדוק את הקוד מול קריטריוני ההצלחה וגם בצע ביקורת מוצר ועיצוב. בדוק שהאפליקציה באמת ייחודית לסוג המוצר, שהמסכים אינם וריאציות של אותה תבנית, ושיש בה זרימות ופעולות אמיתיות. דווח על בעיות קונקרטיות ולא על העדפות אישיות.
+אפיון מוצר: ${JSON.stringify({ product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, visual_direction: spec.visual_direction, screens: spec.screens, design: spec.design })}\nקריטריוני הצלחה: ${JSON.stringify(spec.success_criteria)}
 קבצים:
 ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
-החזר JSON: {"summary": "...", "issues": [{"severity": "critical|major|minor", "file": "...", "message": "..."}]}` }] }],
+החזר JSON: {"summary":"...","issues":[{"severity":"critical|major|minor","file":"...","message":"..."}]}. אם המסכים נראים גנריים, זהה בדיוק מה חסר ואיזה שינוי יפתור זאת.` }] }],
     });
     const j = extractJson(res.text);
     review = String(j.summary ?? '');
