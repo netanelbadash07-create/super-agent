@@ -49,10 +49,13 @@ export async function createTask(db: Db, t: { title: string; details?: string; p
   return (await getTask(db, r.lastId))!;
 }
 export const getTask = (db: Db, id: number) => db.get<Task>('SELECT * FROM tasks WHERE id = ?', [id]);
-export async function listTasks(db: Db, opts: { project_id?: number; status?: TaskStatus | 'open' } = {}) {
+export async function listTasks(db: Db, opts: { project_id?: number | null; status?: TaskStatus | 'open' } = {}) {
   const where: string[] = [];
   const params: (string | number)[] = [];
-  if (opts.project_id != null) { where.push('project_id = ?'); params.push(opts.project_id); }
+  if (Object.prototype.hasOwnProperty.call(opts, 'project_id')) {
+    if (opts.project_id == null) where.push('project_id IS NULL');
+    else { where.push('project_id = ?'); params.push(opts.project_id); }
+  }
   if (opts.status === 'open') where.push("status NOT IN ('done','cancelled')");
   else if (opts.status) { where.push('status = ?'); params.push(opts.status); }
   return db.all<Task>(`SELECT * FROM tasks ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY priority ASC, id DESC`, params);
