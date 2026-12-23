@@ -145,6 +145,7 @@ export function specQualityIssues(s: any): string[] {
   if (!Array.isArray(s?.users) || !s.users.some((x: any) => String(x).trim().length > 3)) issues.push('קהל היעד חסר');
   if (!Array.isArray(s?.screens) || !s.screens.length) issues.push('לא הוגדרו מסכים');
   else {
+    if (s.screens.length > 8) issues.push('תוכנית המוצר חורגת מהמגבלה של 8 מסכים');
     const names = new Set<string>();
     for (const screen of s.screens) {
       if (!String(screen?.name ?? '').trim()) issues.push('יש מסך בלי שם');
@@ -169,6 +170,7 @@ export function specQualityIssues(s: any): string[] {
   if (typeof s?.visual_direction !== 'string' || s.visual_direction.trim().length < 25) issues.push('חסרה שפה חזותית קונקרטית');
   if (!Array.isArray(s?.flows) || !s.flows.length) issues.push('לא הוגדרו זרימות משתמש');
   if (!Array.isArray(s?.success_criteria) || s.success_criteria.length < 2) issues.push('נדרשים לפחות שני קריטריוני הצלחה');
+  else if (s.success_criteria.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 קריטריוני הצלחה');
   return issues;
 }
 
