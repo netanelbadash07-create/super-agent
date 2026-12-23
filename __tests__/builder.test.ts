@@ -152,6 +152,13 @@ test('full build: spec → files → runtime test fails → fix → passes → v
     textReply(JSON.stringify({ summary: 'תקין', issues: [] })),
   ]);
   const p = await repo.createBuilderProject(db, 'אפליקציה חדשה', 'ניהול לקוחות');
+  let repairedFilesAtCheckpoint: string | undefined;
+  deps.saveCheckpoint = async (checkpoint: any) => {
+    if (checkpoint.fixRounds === 1) {
+      const savedAtCheckpoint = await repo.listBuilderFiles(db, p.id, 1);
+      repairedFilesAtCheckpoint = savedAtCheckpoint.find((file) => file.path === 'app.js')?.content;
+    }
+  };
   const report = await buildApp(deps as any, p.id, {});
   expect(report.passed).toBe(true);
   const saved = await repo.getBuilderProject(db, p.id);
@@ -161,6 +168,7 @@ test('full build: spec → files → runtime test fails → fix → passes → v
   const fl = await repo.listBuilderFiles(db, p.id, 1);
   expect(fl.find((x) => x.path === 'app.js')!.content).toContain("var KEY='clients'");
   expect(logs.some((l) => /סבב תיקון 1/.test(l))).toBe(true);
+  expect(repairedFilesAtCheckpoint).toContain("var KEY='clients'");
 });
 
 test('resumes a QA checkpoint from saved files without regenerating the app', async () => {
