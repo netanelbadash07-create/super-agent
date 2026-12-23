@@ -420,6 +420,8 @@ async function testAndFix(deps: BuilderDeps, projectId: number, spec: Spec, file
 export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpoint): Promise<QaReport> {
   const p = await repo.getBuilderProject(deps.db, projectId);
   if (!p) throw new Error('הפרויקט לא נמצא');
+  if (cp.stage === 'done' && cp.report) return cp.report;
+
   let spec: Spec;
   if (cp.stage && cp.stage !== 'spec' && p.spec !== '{}') {
     spec = JSON.parse(p.spec);
@@ -437,14 +439,26 @@ export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpo
     await deps.log(`תוכנית: ${spec.screens.length} מסכים, ${spec.success_criteria.length} קריטריוני הצלחה`);
   }
   if (await deps.isCancelled()) throw new Error('cancelled');
-  await repo.updateBuilderProject(deps.db, projectId, { status: 'coding' });
-  await deps.log('כותב את קבצי האפליקציה');
-  const version = (p.current_version || 0) + 1;
-  let files = await generateCode(deps, spec);
-  await repo.saveBuilderFiles(deps.db, projectId, version, files);
-  await deps.log(`נכתבו ${files.length} קבצים: ${files.map((f) => f.path).join(', ')}`);
-  cp = { stage: 'qa', version };
-  await deps.saveCheckpoint(cp);
+
+  let version: number;
+  let files: GenFile[];
+  if (cp.stage === 'qa') {
+    version = Number(cp.version);
+    if (!Number.isInteger(version) || version < 1) throw new Error('נקודת החידוש של בדיקות האיכות חסרה מספר גרסה תקין');
+    files = (await repo.listBuilderFiles(deps.db, projectId, version)).map(({ path, content }) => ({ path, content }));
+    if (!files.length) throw new Error('לא נמצאו קובצי האפליקציה שנשמרו לפני בדיקות האיכות; יש להפעיל בנייה מחדש');
+    await deps.log(`ממשיך מבדיקות האיכות של גרסה ${version} מהקבצים שכבר נשמרו`);
+  } else {
+    await repo.updateBuilderProject(deps.db, projectId, { status: 'coding' });
+    await deps.log('כותב את קבצי האפליקציה');
+    version = (p.current_version || 0) + 1;
+    files = await generateCode(deps, spec);
+    await repo.saveBuilderFiles(deps.db, projectId, version, files);
+    await deps.log(`נכתבו ${files.length} קבצים: ${files.map((f) => f.path).join(', ')}`);
+    cp = { stage: 'qa', version, fixRounds: 0 };
+    await deps.saveCheckpoint(cp);
+  }
+
   await repo.updateBuilderProject(deps.db, projectId, { status: 'testing' });
   const out = await testAndFix(deps, projectId, spec, files, cp);
   files = out.files;
