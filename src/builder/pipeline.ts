@@ -139,6 +139,8 @@ function layoutSimilarity(a: string, b: string): number {
 /** Reject shallow or template-like product plans before any code is generated. */
 export function specQualityIssues(s: any): string[] {
   const issues: string[] = [];
+  if (typeof s?.name !== 'string' || s.name.trim().length < 2) issues.push('שם מוצר ברור חסר');
+  if (typeof s?.summary !== 'string' || s.summary.trim().length < 12) issues.push('תיאור קצר של המוצר חסר או כללי מדי');
   if (typeof s?.product_type !== 'string' || s.product_type.trim().length < 3) issues.push('סוג מוצר מדויק חסר');
   if (typeof s?.core_value !== 'string' || s.core_value.trim().length < 12) issues.push('הערך המרכזי למשתמש לא מוגדר מספיק');
   if (typeof s?.primary_workflow !== 'string' || s.primary_workflow.trim().length < 20) issues.push('הזרימה המרכזית לא מתוארת מתחילתה ועד סופה');
