@@ -80,7 +80,7 @@ export function securityCheck(files: GenFile[]): StaticIssue[] {
     const c = f.content;
     if (/AIza[0-9A-Za-z_-]{30,}|\bsk-[A-Za-z0-9]{20,}|\bghp_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(c)) add('critical', f.path, 'בקוד יש מפתח סודי. מפתחות לא נכנסים לקוד של אפליקציה');
     if (/\bfetch\s*\(/i.test(c) || /\bXMLHttpRequest\b|\bWebSocket\b|\bsendBeacon\s*\(/i.test(c)) add('major', f.path, 'האפליקציה שולחת או מקבלת מידע מהאינטרנט. אפליקציה מהסטודיו שומרת מידע רק בטלפון');
-    if (/<(?:script|link|img|iframe|audio|video|source|object|embed)\\b[^>]*?\\b(?:src|href|data)\\s*=\\s*[\"']\\s*(?:https?:)?\\/\\//i.test(c) || /@import\\s+(?:url\\(\\s*)?[\"']?\\s*(?:https?:)?\\/\\//i.test(c) || /url\\(\\s*[\"']?\\s*(?:https?:)?\\/\\//i.test(c)) add('major', f.path, 'טעינת תמונה, מדיה, סקריפט או סגנון חיצוניים עלולה להיכשל ללא רשת');
+    if (/<(?:script|link|img|iframe|audio|video|source|object|embed)\b[^>]*?\b(?:src|href|data)\s*=\s*["']\s*(?:https?:)?\/\//i.test(c) || /@import\s+(?:url\(\s*)?["']?\s*(?:https?:)?\/\//i.test(c) || /url\(\s*["']?\s*(?:https?:)?\/\//i.test(c)) add('major', f.path, 'טעינת תמונה, מדיה, סקריפט או סגנון חיצוניים עלולה להיכשל ללא רשת');
     if (/["'`]\s*javascript:/i.test(c)) add('major', f.path, 'קישור javascript: מסוכן');
     if (/document\.write\s*\(/.test(c)) add('major', f.path, 'document.write מאפשר הזרקת קוד');
     if (/\.(innerHTML|outerHTML)\s*\+?=/.test(c) || /insertAdjacentHTML\s*\(/.test(c)) {
