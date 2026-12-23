@@ -1,4 +1,4 @@
-import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
+import { parseFileBlocks, staticCheck, securityCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
 import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
@@ -46,7 +46,6 @@ test('security checks inspect executable files with uppercase extensions', () =>
     { path: 'APP.JS', content: 'eval("alert(1)")' },
   ]);
   expect(issues.some((issue) => issue.message.includes('eval'))).toBe(true);
-  const { securityCheck } = require('../src/builder/files');
   const security = securityCheck([{ path: 'APP.JS', content: 'fetch(endpoint)' }]);
   expect(security.some((issue) => issue.message.includes('האפליקציה שולחת'))).toBe(true);
 });
