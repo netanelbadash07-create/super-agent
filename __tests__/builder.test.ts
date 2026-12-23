@@ -31,6 +31,26 @@ test('path rules keep each project isolated', () => {
   expect(isAllowedPath('a.exe')).toBe(false);
 });
 
+test('static checks reject duplicate paths regardless of filename case', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body></body></html>' },
+    { path: 'app.js', content: 'safe()' },
+    { path: 'APP.JS', content: 'override()' },
+  ]);
+  expect(issues.some((issue) => issue.severity === 'critical' && issue.message.includes('מופיע יותר מפעם אחת'))).toBe(true);
+});
+
+test('security checks inspect executable files with uppercase extensions', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body></body></html>' },
+    { path: 'APP.JS', content: 'eval("alert(1)")' },
+  ]);
+  expect(issues.some((issue) => issue.message.includes('eval'))).toBe(true);
+  const { securityCheck } = require('../src/builder/files');
+  const security = securityCheck([{ path: 'APP.JS', content: 'fetch(endpoint)' }]);
+  expect(security.some((issue) => issue.message.includes('האפליקציה שולחת'))).toBe(true);
+});
+
 test('static check finds missing files and remote dependencies', () => {
   const issues = staticCheck([{ path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"><script src="https://cdn.x/y.js"></script></head><body><script src="app.js"></script></body></html>' }]);
   expect(issues.some((i) => /app\.js/.test(i.message))).toBe(true);
