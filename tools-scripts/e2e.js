@@ -153,11 +153,15 @@ async function waitText(page, t, ms = 20000) {
     await clickText(page, 'מה לעשות?', false).catch(() => {});
     await page.click('[aria-label="שליחה"]');
     await waitText(page, 'השיתוף ממתין לאישורך', 30000);
-    await waitText(page, 'ממתין לאישורך:');
     await waitText(page, 'אילו נתונים יוצאים');
     await waitText(page, 'אם לא תאשרי');
     await waitText(page, 'לבקש שינוי');
     await page.screenshot({ path: `${shots}/3-chat-approval.png` });
+    // The home screen reads only when it is on screen: open it and see the approval there, then go back.
+    await clickText(page, 'בית');
+    await waitText(page, 'ממתין לאישורך:');
+    await clickText(page, 'צ׳אט');
+    await waitText(page, 'לבקש שינוי');
   });
   await step('אישור פעולה והמשך הסוכן', async () => {
     const inp = await page.$('input[aria-label^="כדי לאשר"],textarea[aria-label^="כדי לאשר"]');

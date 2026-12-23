@@ -199,3 +199,13 @@ describe('spoken narration for videos', () => {
     expect(html).toContain('codecs=vp8,opus');
   });
 });
+
+describe('screens do not redraw when nothing changed', () => {
+  const { sameData } = require('../src/lib/sameData');
+  it('treats equal lists as the same and a changed row as new', () => {
+    const a = [{ id: 1, text: 'א' }, { id: 2, text: 'ב' }];
+    expect(sameData(a, JSON.parse(JSON.stringify(a)))).toBe(true);
+    expect(sameData(a, [{ id: 1, text: 'א' }, { id: 2, text: 'ג' }])).toBe(false);
+    expect(sameData(null, null)).toBe(true);
+  });
+});
