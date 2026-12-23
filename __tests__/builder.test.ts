@@ -163,6 +163,28 @@ test('full build: spec → files → runtime test fails → fix → passes → v
   expect(logs.some((l) => /סבב תיקון 1/.test(l))).toBe(true);
 });
 
+test('resumes a QA checkpoint from saved files without regenerating the app', async () => {
+  const { db, deps, logs } = await builderDeps([
+    textReply(JSON.stringify({ summary: 'בדיקת המשך הושלמה', issues: [] })),
+  ]);
+  const p = await repo.createBuilderProject(db, 'לקוחות', 'ניהול לקוחות');
+  await repo.updateBuilderProject(db, p.id, { spec: JSON.stringify(SPEC) });
+  await repo.saveBuilderFiles(db, p.id, 1, parseFileBlocks(files(GOOD_JS)));
+  const report = await buildApp(deps as any, p.id, { stage: 'qa', version: 1 });
+  expect(report.passed).toBe(true);
+  expect(logs.some((line) => line.includes('ממשיך מבדיקות האיכות של גרסה 1'))).toBe(true);
+  expect((await repo.getBuilderProject(db, p.id))!.current_version).toBe(1);
+});
+
+test('completed checkpoint returns its saved report without starting another build', async () => {
+  const { db, deps, f } = await builderDeps([]);
+  const p = await repo.createBuilderProject(db, 'לקוחות', 'ניהול לקוחות');
+  const saved = { passed: true, productionReady: true, integrationGaps: [], issues: [], runtime: null, review: 'הושלם' };
+  const result = await buildApp(deps as any, p.id, { stage: 'done', version: 1, report: saved });
+  expect(result).toEqual(saved);
+  expect(f.calls()).toBe(0);
+});
+
 test('change request creates version 2 and keeps version 1', async () => {
   const { db, deps } = await builderDeps([
     textReply(JSON.stringify(SPEC)), textReply(DESIGN), textReply(files(GOOD_JS)), textReply(JSON.stringify({ summary: 'ok', issues: [] })),
