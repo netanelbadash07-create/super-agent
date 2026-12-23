@@ -251,6 +251,12 @@ describe('security review of studio apps', () => {
     expect(m).toContain('minor:אבטחה: קישור לחלון חדש');
     expect(m).toContain('major:אבטחה: הטמעת אתר חיצוני');
   });
+  test('flags remote image, media, and CSS assets that break offline apps', () => {
+    const remoteHtml = securityCheck([{ path: 'index.html', content: '<img src="https://cdn.example.com/photo.webp"><video src="//media.example.com/demo.mp4"></video>' }]);
+    expect(remoteHtml.some((issue) => issue.severity === 'major' && issue.message.includes('טעינת תמונה'))).toBe(true);
+    const remoteCss = securityCheck([{ path: 'styles.css', content: '@import url("https://fonts.example.com/font.css"); .hero { background-image: url(//cdn.example.com/bg.webp); }' }]);
+    expect(remoteCss.some((issue) => issue.severity === 'major' && issue.message.includes('טעינת תמונה'))).toBe(true);
+  });
   test('blocks network APIs even when the destination is hidden in a variable', () => {
     const r = securityCheck([{ path: 'app.js', content: "const endpoint = getEndpoint(); fetch(endpoint); const xhr = new XMLHttpRequest(); const socket = new WebSocket(endpoint); navigator.sendBeacon(endpoint, payload);" }]);
     expect(r.filter((issue) => issue.severity === 'major' && issue.message.includes('האפליקציה שולחת או מקבלת מידע מהאינטרנט')).length).toBe(1);
