@@ -174,6 +174,7 @@ export function specQualityIssues(s: any): string[] {
 
 export async function makeSpec(deps: BuilderDeps, description: string): Promise<Spec> {
   const planner = roleById('planner')!, designer = roleById('designer')!;
+  const targetedPlaybook = productPlaybookFor(description);
   let problems: string[] = [];
   let lastError = '';
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -187,7 +188,7 @@ export async function makeSpec(deps: BuilderDeps, description: string): Promise<
 
 חשוב על המוצר עצמו: האם זו חנות, כלי יצירה, מערכת ניהול, קהילה, לימוד, בריאות, פיננסים, משחק, כלי עבודה, מערכת הזמנות או משהו אחר? בחר מבנה ומודל אינטראקציה שמתאימים דווקא אליו. תן לכל מסך תפקיד שונה, פעולה ראשית, פריסה מפורטת ורכיבים ייחודיים. הגדר מודל נתונים וזרימות עסקיות רלוונטיות; אל תוסיף התחברות, תשלומים או שרת אם אינם נחוצים. אל תחזור על אותו מבנה בכל המסכים.
 
-מדריכי חשיבה לפי סוג מוצר (בחר רק מה שרלוונטי, אל תעתיק תבנית):\n${PRODUCT_PLAYBOOK_GUIDANCE}
+מסלול מוצר ממוקד לפי הבקשה (השתמש בו ככיוון ראשוני, וסטה ממנו אם פרטי הבקשה מצדיקים זאת):\n${targetedPlaybook}\n\nמדריכי חשיבה משלימים לפי סוג מוצר (בחר רק מה שרלוונטי, אל תעתיק תבנית):\n${PRODUCT_PLAYBOOK_GUIDANCE}
 
 ${problems.length ? `התוכנית הקודמת לא עברה בדיקת איכות. תקן את כל הנקודות הבאות: ${problems.join('; ')}. אל תשמיט שדות ואל תחזיר טקסט כללי.` : ''}
 
