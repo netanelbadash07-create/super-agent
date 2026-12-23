@@ -290,6 +290,13 @@ test('product planning rejects screens that only rename the same layout', () => 
   expect(specQualityIssues(repetitive).some((x) => x.includes('דומות מדי מבחינה מבנית'))).toBe(true);
 });
 
+test('product planning enforces the requested maximum of eight screens and twelve success criteria', () => {
+  const tooManyScreens = { ...SPEC, screens: Array.from({ length: 9 }, (_, i) => ({ name: `מסך ${i + 1}`, purpose: 'מסך מפורט למשתמש', layout: `פריסה ייחודית למסך מספר ${i + 1} עם אזור עבודה מובחן`, primary_action: 'ביצוע פעולה ייחודית' })) };
+  const tooManyCriteria = { ...SPEC, success_criteria: Array.from({ length: 13 }, (_, i) => `קריטריון בדיקה ${i + 1}`) };
+  expect(specQualityIssues(tooManyScreens).some((issue) => issue.includes('8 מסכים'))).toBe(true);
+  expect(specQualityIssues(tooManyCriteria).some((issue) => issue.includes('12 קריטריוני הצלחה'))).toBe(true);
+});
+
 test('product planning rejects generic specs and retries with concrete feedback', async () => {
   const shallow = { ...SPEC, product_type: '', core_value: 'ניהול', primary_workflow: '', users: [], navigation: '', interaction_model: '', visual_direction: '', flows: [], success_criteria: [], screens: [{ name: 'ראשי', purpose: 'מסך', layout: 'כרטיסים', primary_action: '' }] };
   expect(specQualityIssues(shallow).length).toBeGreaterThan(5);
