@@ -64,7 +64,7 @@ export function securityCheck(files: GenFile[]): StaticIssue[] {
     if (!/\.(js|html|json|css)$/.test(f.path)) continue;
     const c = f.content;
     if (/AIza[0-9A-Za-z_-]{30,}|\bsk-[A-Za-z0-9]{20,}|\bghp_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(c)) add('critical', f.path, 'בקוד יש מפתח סודי. מפתחות לא נכנסים לקוד של אפליקציה');
-    if (/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon)\s*\(?\s*\(?\s*["'`](https?|wss?):/i.test(c) || /new\s+(XMLHttpRequest|WebSocket)\s*\(/.test(c)) add('major', f.path, 'האפליקציה שולחת או מקבלת מידע מהאינטרנט. אפליקציה מהסטודיו שומרת מידע רק בטלפון');
+    if (/\bfetch\s*\(/i.test(c) || /\bXMLHttpRequest\b|\bWebSocket\b|\bsendBeacon\s*\(/i.test(c)) add('major', f.path, 'האפליקציה שולחת או מקבלת מידע מהאינטרנט. אפליקציה מהסטודיו שומרת מידע רק בטלפון');
     if (/["'`]\s*javascript:/i.test(c)) add('major', f.path, 'קישור javascript: מסוכן');
     if (/document\.write\s*\(/.test(c)) add('major', f.path, 'document.write מאפשר הזרקת קוד');
     if (/\.(innerHTML|outerHTML)\s*\+?=/.test(c) || /insertAdjacentHTML\s*\(/.test(c)) {
