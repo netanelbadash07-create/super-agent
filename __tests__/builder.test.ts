@@ -222,7 +222,7 @@ test('product playbooks give different workflow guidance to major app categories
   expect(productPlaybookFor('רשת חברתית')).toContain('פיד');
   expect(productPlaybookFor('אפליקציית לימוד')).toContain('תרגול');
   expect(productPlaybookFor('כלי AI לכתיבה')).toContain('מצב יצירה');
-  expect(productPlaybookFor('מערכת ניהול פרויקטים')).toContain('תור עבודה');
+  expect(productPlaybookFor('מערכת ניהול פרויקטים')).toContain('משימות');
   expect(productPlaybookFor('מערכת ניהול פרויקטים וצוותים')).toContain('ספרינטים');
   expect(productPlaybookFor('אפליקציית תיק השקעות')).toContain('הקצאה');
   expect(productPlaybookFor('משהו מקורי')).toContain('רעיון חופשי');
