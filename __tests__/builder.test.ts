@@ -257,6 +257,15 @@ describe('security review of studio apps', () => {
     const remoteCss = securityCheck([{ path: 'styles.css', content: '@import url("https://fonts.example.com/font.css"); .hero { background-image: url(//cdn.example.com/bg.webp); }' }]);
     expect(remoteCss.some((issue) => issue.severity === 'major' && issue.message.includes('טעינת תמונה'))).toBe(true);
   });
+  test.each([
+    'const key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456";',
+    'const key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456";',
+    'const key = "github_pat_abcdefghijklmnopqrstuvwxyz1234567890";',
+    'const key = "AKIA1234567890ABCD";',
+  ])('detects modern provider credentials embedded in generated files', (content) => {
+    const findings = securityCheck([{ path: 'app.js', content }]);
+    expect(findings.some((issue) => issue.severity === 'critical' && issue.message.includes('מפתח סודי'))).toBe(true);
+  });
   test('blocks network APIs even when the destination is hidden in a variable', () => {
     const r = securityCheck([{ path: 'app.js', content: "const endpoint = getEndpoint(); fetch(endpoint); const xhr = new XMLHttpRequest(); const socket = new WebSocket(endpoint); navigator.sendBeacon(endpoint, payload);" }]);
     expect(r.filter((issue) => issue.severity === 'major' && issue.message.includes('האפליקציה שולחת או מקבלת מידע מהאינטרנט')).length).toBe(1);
