@@ -1,4 +1,4 @@
-import { parseFileBlocks, staticCheck, securityCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
+import { parseFileBlocks, staticCheck, securityCheck, utf8ByteLength, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
 import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
@@ -48,6 +48,17 @@ test('security checks inspect executable files with uppercase extensions', () =>
   expect(issues.some((issue) => issue.message.includes('eval'))).toBe(true);
   const security = securityCheck([{ path: 'APP.JS', content: 'fetch(endpoint)' }]);
   expect(security.some((issue) => issue.message.includes('האפליקציה שולחת'))).toBe(true);
+});
+
+test('file size accounting uses UTF-8 bytes for Hebrew and emoji', () => {
+  expect(utf8ByteLength('abc')).toBe(3);
+  expect(utf8ByteLength('שלום')).toBe(8);
+  expect(utf8ByteLength('🙂')).toBe(4);
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body></body></html>' },
+    { path: 'large.txt', content: 'א'.repeat(125001) },
+  ]);
+  expect(issues.some((issue) => issue.message.includes('קובץ גדול מדי'))).toBe(true);
 });
 
 test('static check finds missing files and remote dependencies', () => {
