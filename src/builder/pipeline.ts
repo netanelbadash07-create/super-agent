@@ -411,9 +411,13 @@ async function testAndFix(deps: BuilderDeps, projectId: number, spec: Spec, file
     rounds++;
     await deps.log(`סבב תיקון ${rounds} מתוך ${MAX_FIX_ROUNDS}`);
     files = await fixCode(deps, spec, files, report.issues.filter((i) => i.severity !== 'minor'));
+    // Persist the repaired files before another potentially long QA run so an interruption cannot discard this fix.
+    if (Number.isInteger(cp.version) && cp.version! > 0) {
+      await repo.saveBuilderFiles(deps.db, projectId, cp.version!, files);
+    }
+    await deps.saveCheckpoint({ ...cp, fixRounds: rounds });
     report = await runQa(deps, projectId, spec, files);
     await deps.log(`בדיקות אחרי תיקון: ${report.passed ? 'עברו' : 'נכשלו'}`);
-    await deps.saveCheckpoint({ ...cp, fixRounds: rounds });
   }
   return { files, report };
 }
