@@ -138,7 +138,7 @@ async function builderDeps(responses: any[]) {
     deps: {
       db, engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} }),
       runtimeTest: (html: string) => jsdomRuntimeTest(html),
-      log: async (l: string) => { logs.push(l); }, isCancelled: async () => false, saveCheckpoint: async () => {},
+      log: async (l: string) => { logs.push(l); }, isCancelled: async () => false, saveCheckpoint: async (_checkpoint?: Checkpoint) => {},
     },
   };
 }
