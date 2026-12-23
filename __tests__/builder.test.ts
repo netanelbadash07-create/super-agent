@@ -192,6 +192,10 @@ describe('security review of studio apps', () => {
     expect(m).toContain('minor:אבטחה: קישור לחלון חדש');
     expect(m).toContain('major:אבטחה: הטמעת אתר חיצוני');
   });
+  test('blocks network APIs even when the destination is hidden in a variable', () => {
+    const r = securityCheck([{ path: 'app.js', content: "const endpoint = getEndpoint(); fetch(endpoint); const xhr = new XMLHttpRequest(); const socket = new WebSocket(endpoint); navigator.sendBeacon(endpoint, payload);" }]);
+    expect(r.filter((issue) => issue.severity === 'major' && issue.message.includes('האפליקציה שולחת או מקבלת מידע מהאינטרנט')).length).toBe(1);
+  });
 });
 
 import { bundle as bundleFiles, TEST_HARNESS as HARNESS, runtimeIssues as rtIssues } from '../src/builder/files';
