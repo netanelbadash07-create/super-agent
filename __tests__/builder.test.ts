@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, securityCheck, utf8ByteLength, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, type Checkpoint } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -153,7 +153,7 @@ test('full build: spec → files → runtime test fails → fix → passes → v
   ]);
   const p = await repo.createBuilderProject(db, 'אפליקציה חדשה', 'ניהול לקוחות');
   let repairedFilesAtCheckpoint: string | undefined;
-  deps.saveCheckpoint = async (checkpoint: any) => {
+  deps.saveCheckpoint = async (checkpoint: Checkpoint) => {
     if (checkpoint.fixRounds === 1) {
       const savedAtCheckpoint = await repo.listBuilderFiles(db, p.id, 1);
       repairedFilesAtCheckpoint = savedAtCheckpoint.find((file) => file.path === 'app.js')?.content;
