@@ -305,6 +305,14 @@ test('product planning enforces the requested maximum of eight screens and twelv
   expect(specQualityIssues(tooManyCriteria).some((issue) => issue.includes('12 קריטריוני הצלחה'))).toBe(true);
 });
 
+test('product planning rejects missing or vague product identity fields', () => {
+  expect(specQualityIssues({ ...SPEC, name: '', summary: 'מערכת' })).toEqual(expect.arrayContaining([
+    'שם מוצר ברור חסר',
+    'תיאור קצר של המוצר חסר או כללי מדי',
+  ]));
+  expect(specQualityIssues({ ...SPEC, name: 'לקוחות', summary: 'מערכת לניהול לקוחות לעסק קטן' })).not.toContain('שם מוצר ברור חסר');
+});
+
 test('product planning rejects generic specs and retries with concrete feedback', async () => {
   const shallow = { ...SPEC, product_type: '', core_value: 'ניהול', primary_workflow: '', users: [], navigation: '', interaction_model: '', visual_direction: '', flows: [], success_criteria: [], screens: [{ name: 'ראשי', purpose: 'מסך', layout: 'כרטיסים', primary_action: '' }] };
   expect(specQualityIssues(shallow).length).toBeGreaterThan(5);
