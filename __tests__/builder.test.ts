@@ -153,8 +153,8 @@ test('full build: spec → files → runtime test fails → fix → passes → v
   ]);
   const p = await repo.createBuilderProject(db, 'אפליקציה חדשה', 'ניהול לקוחות');
   let repairedFilesAtCheckpoint: string | undefined;
-  deps.saveCheckpoint = async (checkpoint: Checkpoint) => {
-    if (checkpoint.fixRounds === 1) {
+  deps.saveCheckpoint = async (checkpoint?: Checkpoint) => {
+    if (checkpoint?.fixRounds === 1) {
       const savedAtCheckpoint = await repo.listBuilderFiles(db, p.id, 1);
       repairedFilesAtCheckpoint = savedAtCheckpoint.find((file) => file.path === 'app.js')?.content;
     }
