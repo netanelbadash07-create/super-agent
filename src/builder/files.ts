@@ -4,6 +4,16 @@
 export interface GenFile { path: string; content: string }
 
 export const LIMITS = { maxFiles: 25, maxFileBytes: 250_000, maxTotalBytes: 1_200_000 };
+
+/** Count UTF-8 bytes rather than UTF-16 code units so Hebrew and emoji respect size limits. */
+export function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+  }
+  return bytes;
+}
 const PATH_RE = /^(?!.*\.\.)[a-z0-9][a-z0-9_\-/]*\.(html|css|js|json|md|svg|txt)$/i;
 
 export function isAllowedPath(p: string): boolean {
@@ -36,9 +46,10 @@ export function staticCheck(files: GenFile[]): StaticIssue[] {
     const normalizedPath = f.path.toLowerCase();
     if (seenPaths.has(normalizedPath)) issues.push({ severity: 'critical', file: f.path, message: 'נתיב קובץ מופיע יותר מפעם אחת' });
     seenPaths.add(normalizedPath);
-    total += f.content.length;
+    const fileBytes = utf8ByteLength(f.content);
+    total += fileBytes;
     if (!isAllowedPath(f.path)) issues.push({ severity: 'critical', file: f.path, message: 'נתיב קובץ לא מורשה' });
-    if (f.content.length > LIMITS.maxFileBytes) issues.push({ severity: 'critical', file: f.path, message: 'קובץ גדול מדי' });
+    if (fileBytes > LIMITS.maxFileBytes) issues.push({ severity: 'critical', file: f.path, message: 'קובץ גדול מדי' });
     if (/TODO|\.\.\.\s*(rest|existing|more) of/i.test(f.content)) issues.push({ severity: 'major', file: f.path, message: 'הקובץ נראה חלקי (TODO או קוד חסר)' });
     if (/\.(js|html)$/i.test(f.path) && /\beval\s*\(|new\s+Function\s*\(/.test(f.content)) issues.push({ severity: 'major', file: f.path, message: 'שימוש ב־eval אסור' });
   }
