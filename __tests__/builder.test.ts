@@ -182,7 +182,7 @@ test('completed checkpoint returns its saved report without starting another bui
   const saved = { passed: true, productionReady: true, integrationGaps: [], issues: [], runtime: null, review: 'הושלם' };
   const result = await buildApp(deps as any, p.id, { stage: 'done', version: 1, report: saved });
   expect(result).toEqual(saved);
-  expect(f.calls()).toBe(0);
+  expect(f.calls).toHaveLength(0);
 });
 
 test('change request creates version 2 and keeps version 1', async () => {
