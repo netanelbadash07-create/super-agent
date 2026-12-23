@@ -244,6 +244,7 @@ test('product planning rejects generic specs and retries with concrete feedback'
   expect(planned.product_type).toBe('מערכת CRM לעסק קטן');
   expect(f.calls).toHaveLength(2);
   expect(f.calls[1].body.contents[0].parts[0].text).toContain('לא עברה בדיקת איכות');
+  expect(f.calls[0].body.contents[0].parts[0].text).toContain('ניהול: תור עבודה/לוח');
 });
 
 test('implementation contract requires every planned screen and signature component in the real HTML', () => {
