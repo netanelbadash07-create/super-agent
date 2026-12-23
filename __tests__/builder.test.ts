@@ -203,7 +203,6 @@ test('ZIP export includes a clear local-only integration status and missing requ
   expect(readme).toContain('INTEGRATION_STATUS.md');
 });
 
-import { securityCheck } from '../src/builder/files';
 describe('security review of studio apps', () => {
   const html = (body: string) => [{ path: 'index.html', content: `<!doctype html><html dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>${body}</body></html>` }];
   test('a clean app has no findings', () => {
