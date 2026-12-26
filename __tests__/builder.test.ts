@@ -1,5 +1,5 @@
-import { parseFileBlocks, staticCheck, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor } from '../src/builder/pipeline';
+import { parseFileBlocks, staticCheck, securityCheck, utf8ByteLength, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, type Checkpoint } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -29,6 +29,36 @@ test('path rules keep each project isolated', () => {
   expect(isAllowedPath('../etc/passwd.txt')).toBe(false);
   expect(isAllowedPath('/abs.js')).toBe(false);
   expect(isAllowedPath('a.exe')).toBe(false);
+});
+
+test('static checks reject duplicate paths regardless of filename case', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body></body></html>' },
+    { path: 'app.js', content: 'safe()' },
+    { path: 'APP.JS', content: 'override()' },
+  ]);
+  expect(issues.some((issue) => issue.severity === 'critical' && issue.message.includes('מופיע יותר מפעם אחת'))).toBe(true);
+});
+
+test('security checks inspect executable files with uppercase extensions', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body></body></html>' },
+    { path: 'APP.JS', content: 'eval("alert(1)")' },
+  ]);
+  expect(issues.some((issue) => issue.message.includes('eval'))).toBe(true);
+  const security = securityCheck([{ path: 'APP.JS', content: 'fetch(endpoint)' }]);
+  expect(security.some((issue) => issue.message.includes('האפליקציה שולחת'))).toBe(true);
+});
+
+test('file size accounting uses UTF-8 bytes for Hebrew and emoji', () => {
+  expect(utf8ByteLength('abc')).toBe(3);
+  expect(utf8ByteLength('שלום')).toBe(8);
+  expect(utf8ByteLength('🙂')).toBe(4);
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body></body></html>' },
+    { path: 'large.txt', content: 'א'.repeat(125001) },
+  ]);
+  expect(issues.some((issue) => issue.message.includes('קובץ גדול מדי'))).toBe(true);
 });
 
 test('static check finds missing files and remote dependencies', () => {
@@ -108,7 +138,7 @@ async function builderDeps(responses: any[]) {
     deps: {
       db, engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} }),
       runtimeTest: (html: string) => jsdomRuntimeTest(html),
-      log: async (l: string) => { logs.push(l); }, isCancelled: async () => false, saveCheckpoint: async () => {},
+      log: async (l: string) => { logs.push(l); }, isCancelled: async () => false, saveCheckpoint: async (_checkpoint?: Checkpoint) => {},
     },
   };
 }
@@ -122,6 +152,13 @@ test('full build: spec → files → runtime test fails → fix → passes → v
     textReply(JSON.stringify({ summary: 'תקין', issues: [] })),
   ]);
   const p = await repo.createBuilderProject(db, 'אפליקציה חדשה', 'ניהול לקוחות');
+  let repairedFilesAtCheckpoint: string | undefined;
+  deps.saveCheckpoint = async (checkpoint?: Checkpoint) => {
+    if (checkpoint?.fixRounds === 1) {
+      const savedAtCheckpoint = await repo.listBuilderFiles(db, p.id, 1);
+      repairedFilesAtCheckpoint = savedAtCheckpoint.find((file) => file.path === 'app.js')?.content;
+    }
+  };
   const report = await buildApp(deps as any, p.id, {});
   expect(report.passed).toBe(true);
   const saved = await repo.getBuilderProject(db, p.id);
@@ -131,6 +168,29 @@ test('full build: spec → files → runtime test fails → fix → passes → v
   const fl = await repo.listBuilderFiles(db, p.id, 1);
   expect(fl.find((x) => x.path === 'app.js')!.content).toContain("var KEY='clients'");
   expect(logs.some((l) => /סבב תיקון 1/.test(l))).toBe(true);
+  expect(repairedFilesAtCheckpoint).toContain("var KEY='clients'");
+});
+
+test('resumes a QA checkpoint from saved files without regenerating the app', async () => {
+  const { db, deps, logs } = await builderDeps([
+    textReply(JSON.stringify({ summary: 'בדיקת המשך הושלמה', issues: [] })),
+  ]);
+  const p = await repo.createBuilderProject(db, 'לקוחות', 'ניהול לקוחות');
+  await repo.updateBuilderProject(db, p.id, { spec: JSON.stringify(SPEC) });
+  await repo.saveBuilderFiles(db, p.id, 1, parseFileBlocks(files(GOOD_JS)));
+  const report = await buildApp(deps as any, p.id, { stage: 'qa', version: 1 });
+  expect(report.passed).toBe(true);
+  expect(logs.some((line) => line.includes('ממשיך מבדיקות האיכות של גרסה 1'))).toBe(true);
+  expect((await repo.getBuilderProject(db, p.id))!.current_version).toBe(1);
+});
+
+test('completed checkpoint returns its saved report without starting another build', async () => {
+  const { db, deps, f } = await builderDeps([]);
+  const p = await repo.createBuilderProject(db, 'לקוחות', 'ניהול לקוחות');
+  const saved = { passed: true, productionReady: true, integrationGaps: [], issues: [], runtime: null, review: 'הושלם' };
+  const result = await buildApp(deps as any, p.id, { stage: 'done', version: 1, report: saved });
+  expect(result).toEqual(saved);
+  expect(f.calls).toHaveLength(0);
 });
 
 test('change request creates version 2 and keeps version 1', async () => {
@@ -173,7 +233,6 @@ test('ZIP export includes a clear local-only integration status and missing requ
   expect(readme).toContain('INTEGRATION_STATUS.md');
 });
 
-import { securityCheck } from '../src/builder/files';
 describe('security review of studio apps', () => {
   const html = (body: string) => [{ path: 'index.html', content: `<!doctype html><html dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>${body}</body></html>` }];
   test('a clean app has no findings', () => {
@@ -191,6 +250,25 @@ describe('security review of studio apps', () => {
     expect(m).toContain('major:אבטחה: document.write');
     expect(m).toContain('minor:אבטחה: קישור לחלון חדש');
     expect(m).toContain('major:אבטחה: הטמעת אתר חיצוני');
+  });
+  test('flags remote image, media, and CSS assets that break offline apps', () => {
+    const remoteHtml = securityCheck([{ path: 'index.html', content: '<img src="https://cdn.example.com/photo.webp"><video src="//media.example.com/demo.mp4"></video>' }]);
+    expect(remoteHtml.some((issue) => issue.severity === 'major' && issue.message.includes('טעינת תמונה'))).toBe(true);
+    const remoteCss = securityCheck([{ path: 'styles.css', content: '@import url("https://fonts.example.com/font.css"); .hero { background-image: url(//cdn.example.com/bg.webp); }' }]);
+    expect(remoteCss.some((issue) => issue.severity === 'major' && issue.message.includes('טעינת תמונה'))).toBe(true);
+  });
+  test.each([
+    'const key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456";',
+    'const key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456";',
+    'const key = "github_pat_abcdefghijklmnopqrstuvwxyz1234567890";',
+    'const key = "AKIA1234567890ABCDEF";',
+  ])('detects modern provider credentials embedded in generated files', (content) => {
+    const findings = securityCheck([{ path: 'app.js', content }]);
+    expect(findings.some((issue) => issue.severity === 'critical' && issue.message.includes('מפתח סודי'))).toBe(true);
+  });
+  test('blocks network APIs even when the destination is hidden in a variable', () => {
+    const r = securityCheck([{ path: 'app.js', content: "const endpoint = getEndpoint(); fetch(endpoint); const xhr = new XMLHttpRequest(); const socket = new WebSocket(endpoint); navigator.sendBeacon(endpoint, payload);" }]);
+    expect(r.filter((issue) => issue.severity === 'major' && issue.message.includes('האפליקציה שולחת או מקבלת מידע מהאינטרנט')).length).toBe(1);
   });
 });
 
@@ -222,8 +300,10 @@ test('product playbooks give different workflow guidance to major app categories
   expect(productPlaybookFor('רשת חברתית')).toContain('פיד');
   expect(productPlaybookFor('אפליקציית לימוד')).toContain('תרגול');
   expect(productPlaybookFor('כלי AI לכתיבה')).toContain('מצב יצירה');
-  expect(productPlaybookFor('מערכת ניהול פרויקטים')).toContain('תור עבודה');
-  expect(productPlaybookFor('משהו מקורי')).toContain('מוצר ייעודי');
+  expect(productPlaybookFor('מערכת ניהול פרויקטים')).toContain('משימות');
+  expect(productPlaybookFor('מערכת ניהול פרויקטים וצוותים')).toContain('ספרינטים');
+  expect(productPlaybookFor('אפליקציית תיק השקעות')).toContain('הקצאה');
+  expect(productPlaybookFor('משהו מקורי')).toContain('רעיון חופשי');
 });
 test('product planning rejects screens that only rename the same layout', () => {
   const repetitive = { ...SPEC, screens: [
@@ -231,6 +311,21 @@ test('product planning rejects screens that only rename the same layout', () => 
     { name: 'משימות', purpose: 'מעקב משימות וחיפוש', layout: 'רשימת משימות עם חיפוש מהיר וסרגל פעולות קבוע בראש המסך', primary_action: 'יצירת משימה חדשה' },
   ] };
   expect(specQualityIssues(repetitive).some((x) => x.includes('דומות מדי מבחינה מבנית'))).toBe(true);
+});
+
+test('product planning enforces the requested maximum of eight screens and twelve success criteria', () => {
+  const tooManyScreens = { ...SPEC, screens: Array.from({ length: 9 }, (_, i) => ({ name: `מסך ${i + 1}`, purpose: 'מסך מפורט למשתמש', layout: `פריסה ייחודית למסך מספר ${i + 1} עם אזור עבודה מובחן`, primary_action: 'ביצוע פעולה ייחודית' })) };
+  const tooManyCriteria = { ...SPEC, success_criteria: Array.from({ length: 13 }, (_, i) => `קריטריון בדיקה ${i + 1}`) };
+  expect(specQualityIssues(tooManyScreens).some((issue) => issue.includes('8 מסכים'))).toBe(true);
+  expect(specQualityIssues(tooManyCriteria).some((issue) => issue.includes('12 קריטריוני הצלחה'))).toBe(true);
+});
+
+test('product planning rejects missing or vague product identity fields', () => {
+  expect(specQualityIssues({ ...SPEC, name: '', summary: 'מערכת' })).toEqual(expect.arrayContaining([
+    'שם מוצר ברור חסר',
+    'תיאור קצר של המוצר חסר או כללי מדי',
+  ]));
+  expect(specQualityIssues({ ...SPEC, name: 'לקוחות', summary: 'מערכת לניהול לקוחות לעסק קטן' })).not.toContain('שם מוצר ברור חסר');
 });
 
 test('product planning rejects generic specs and retries with concrete feedback', async () => {
@@ -242,6 +337,7 @@ test('product planning rejects generic specs and retries with concrete feedback'
   expect(planned.product_type).toBe('מערכת CRM לעסק קטן');
   expect(f.calls).toHaveLength(2);
   expect(f.calls[1].body.contents[0].parts[0].text).toContain('לא עברה בדיקת איכות');
+  expect(f.calls[0].body.contents[0].parts[0].text).toContain('ניהול: תור עבודה/לוח');
 });
 
 test('implementation contract requires every planned screen and signature component in the real HTML', () => {
@@ -291,6 +387,8 @@ test('developer receives a concrete design contract and must implement every sig
   expect(prompt).toContain('screens[].layout');
   expect(prompt).toContain('כל signature_element חייב להופיע כרכיב ממשי');
   expect(prompt).toContain('אייקונים/איורים מקוריים ב־SVG');
+  expect(prompt).toContain('מובייל קודם');
+  expect(prompt).toContain('מוצר SaaS/מובייל מסחרי של צוות מקצועי');
 });
 
 test('a locally tested prototype with external requirements is not marked production-ready', async () => {
@@ -388,6 +486,8 @@ test('QA rejects a generic repetitive UI even when the code runs', async () => {
   } as any, parseFileBlocks(files(GOOD_JS)));
   expect(report.passed).toBe(false);
   expect(report.issues.some((i) => i.severity === 'major' && i.message.includes('גריד כרטיסים'))).toBe(true);
+  expect(f.calls[0].body.contents[0].parts[0].text).toContain('רוחב 360px');
+  expect(f.calls[0].body.contents[0].parts[0].text).toContain('מוצר מסחרי');
 });
 
 
@@ -409,4 +509,23 @@ test('implementation contract rejects hidden and comment-only markers', () => {
   const issues = implementationContractIssues(spec as any, [{ path: 'index.html', content: html }]);
   expect(issues).toHaveLength(4);
   expect(issues.every((issue) => issue.severity === 'major')).toBe(true);
+});
+
+
+describe('freeform product intelligence', () => {
+  test.each([
+    ['משחק אסטרטגיה', /לולאת משחק.*חוקים.*משאבים/],
+    ['אפליקציית משלוחים', /הזמנה.*מסלול.*שליח/],
+    ['מערכת ניהול בית ספר', /תלמיד.*מורה.*מנהל/],
+    ['אפליקציית בריאות וכושר', /מטרות.*תוכנית.*מדדים/],
+    ['שוק לפרילנסרים', /צד מבקש.*צד מספק/],
+    ['אפליקציה לתכנון טיולים', /מסלול.*מפה/],
+  ])('recognizes product-specific mechanics for %s', (kind, expected) => {
+    expect(productPlaybookFor(kind)).toMatch(expected);
+  });
+
+  test('keeps genuinely new ideas open instead of forcing a known category', () => {
+    expect(productPlaybookFor('מערכת חדשה לתיאום החלפת כישורים בין שכנים'))
+      .toContain('אין להניח קטגוריה מוכרת');
+  });
 });

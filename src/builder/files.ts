@@ -4,6 +4,16 @@
 export interface GenFile { path: string; content: string }
 
 export const LIMITS = { maxFiles: 25, maxFileBytes: 250_000, maxTotalBytes: 1_200_000 };
+
+/** Count UTF-8 bytes rather than UTF-16 code units so Hebrew and emoji respect size limits. */
+export function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+  }
+  return bytes;
+}
 const PATH_RE = /^(?!.*\.\.)[a-z0-9][a-z0-9_\-/]*\.(html|css|js|json|md|svg|txt)$/i;
 
 export function isAllowedPath(p: string): boolean {
@@ -29,14 +39,19 @@ export interface StaticIssue { severity: 'critical' | 'major' | 'minor'; file: s
 export function staticCheck(files: GenFile[]): StaticIssue[] {
   const issues: StaticIssue[] = [];
   const byPath = new Map(files.map((f) => [f.path, f]));
+  const seenPaths = new Set<string>();
   let total = 0;
   if (files.length > LIMITS.maxFiles) issues.push({ severity: 'critical', file: '*', message: `יותר מדי קבצים (${files.length})` });
   for (const f of files) {
-    total += f.content.length;
+    const normalizedPath = f.path.toLowerCase();
+    if (seenPaths.has(normalizedPath)) issues.push({ severity: 'critical', file: f.path, message: 'נתיב קובץ מופיע יותר מפעם אחת' });
+    seenPaths.add(normalizedPath);
+    const fileBytes = utf8ByteLength(f.content);
+    total += fileBytes;
     if (!isAllowedPath(f.path)) issues.push({ severity: 'critical', file: f.path, message: 'נתיב קובץ לא מורשה' });
-    if (f.content.length > LIMITS.maxFileBytes) issues.push({ severity: 'critical', file: f.path, message: 'קובץ גדול מדי' });
+    if (fileBytes > LIMITS.maxFileBytes) issues.push({ severity: 'critical', file: f.path, message: 'קובץ גדול מדי' });
     if (/TODO|\.\.\.\s*(rest|existing|more) of/i.test(f.content)) issues.push({ severity: 'major', file: f.path, message: 'הקובץ נראה חלקי (TODO או קוד חסר)' });
-    if (/\.(js|html)$/.test(f.path) && /\beval\s*\(|new\s+Function\s*\(/.test(f.content)) issues.push({ severity: 'major', file: f.path, message: 'שימוש ב־eval אסור' });
+    if (/\.(js|html)$/i.test(f.path) && /\beval\s*\(|new\s+Function\s*\(/.test(f.content)) issues.push({ severity: 'major', file: f.path, message: 'שימוש ב־eval אסור' });
   }
   if (total > LIMITS.maxTotalBytes) issues.push({ severity: 'critical', file: '*', message: 'הפרויקט גדול מדי' });
   const index = byPath.get('index.html');
@@ -61,10 +76,11 @@ export function securityCheck(files: GenFile[]): StaticIssue[] {
   const out: StaticIssue[] = [];
   const add = (severity: StaticIssue['severity'], file: string, message: string) => out.push({ severity, file, message: `אבטחה: ${message}` });
   for (const f of files) {
-    if (!/\.(js|html|json|css)$/.test(f.path)) continue;
+    if (!/\.(js|html|json|css)$/i.test(f.path)) continue;
     const c = f.content;
-    if (/AIza[0-9A-Za-z_-]{30,}|\bsk-[A-Za-z0-9]{20,}|\bghp_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(c)) add('critical', f.path, 'בקוד יש מפתח סודי. מפתחות לא נכנסים לקוד של אפליקציה');
-    if (/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon)\s*\(?\s*\(?\s*["'`](https?|wss?):/i.test(c) || /new\s+(XMLHttpRequest|WebSocket)\s*\(/.test(c)) add('major', f.path, 'האפליקציה שולחת או מקבלת מידע מהאינטרנט. אפליקציה מהסטודיו שומרת מידע רק בטלפון');
+    if (/AIza[0-9A-Za-z_-]{30,}|\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|\bgithub_pat_[A-Za-z0-9_]{30,}|\bAKIA[0-9A-Z]{16}\b|\bghp_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(c)) add('critical', f.path, 'בקוד יש מפתח סודי. מפתחות לא נכנסים לקוד של אפליקציה');
+    if (/\bfetch\s*\(/i.test(c) || /\bXMLHttpRequest\b|\bWebSocket\b|\bsendBeacon\s*\(/i.test(c)) add('major', f.path, 'האפליקציה שולחת או מקבלת מידע מהאינטרנט. אפליקציה מהסטודיו שומרת מידע רק בטלפון');
+    if (/<(?:script|link|img|iframe|audio|video|source|object|embed)\b[^>]*?\b(?:src|href|data)\s*=\s*["']\s*(?:https?:)?\x2f\x2f/i.test(c) || /@import\s+(?:url\(\s*)?["']?\s*(?:https?:)?\x2f\x2f/i.test(c) || /url\(\s*["']?\s*(?:https?:)?\x2f\x2f/i.test(c)) add('major', f.path, 'טעינת תמונה, מדיה, סקריפט או סגנון חיצוניים עלולה להיכשל ללא רשת');
     if (/["'`]\s*javascript:/i.test(c)) add('major', f.path, 'קישור javascript: מסוכן');
     if (/document\.write\s*\(/.test(c)) add('major', f.path, 'document.write מאפשר הזרקת קוד');
     if (/\.(innerHTML|outerHTML)\s*\+?=/.test(c) || /insertAdjacentHTML\s*\(/.test(c)) {

@@ -49,6 +49,10 @@ const TECH_RULES = `כללים טכניים מחייבים:
 - עיצוב חייב להיות ייחודי לסוג המוצר ולמשתמשים שלו. אל תשתמש בפריסת Dashboard/כרטיסים/רשימות גנרית אלא אם זה באמת מתאים למוצר.
 - כל כפתור עובד. כל טופס בודק קלט ומציג הודעת שגיאה ברורה. אין alert למשוב רגיל; השתמש בהודעות בתוך העמוד.
 - בלי eval, בלי new Function, בלי innerHTML עם קלט משתמש שלא עבר escape.
+- רף ממשק מקצועי: הגדר design tokens כ־CSS variables לצבעים, ריווח, טיפוגרפיה, צללים ורדיוסים; בנה היררכיית כותרות וטקסט עקבית, קומפוזיציה מדויקת, מצבי hover/focus-visible/disabled/loading/empty/error/success לפי הצורך. אין להשאיר מראה ברירת מחדל של דפדפן.
+- מובייל קודם: בדוק רוחב 360px ללא גלילה אופקית, התאם גם לטאבלט/דסקטופ עם breakpoints, שמור על אזורי לחיצה נוחים, ואל תכווץ מסך דסקטופ לטלפון.
+- גרפים ומדדים חייבים להציג נתונים עקביים עם הרשומות במוצר; השתמש ב־SVG או CSS כשצריך המחשה, עם תוויות וערכים קריאים. אין גרפים דקורטיביים חסרי משמעות או נתונים שמוצגים כנתוני אמת כשאלה נתוני דוגמה.
+- השתמש בפרטי UI איכותיים ומדויקים: אייקונים עקביים (SVG), ריווח מאוזן, קווי הפרדה, משטחים, מצבי אינטראקציה ומשוב ברור. שמור על נגישות, ניגודיות ותמיכה ב־prefers-reduced-motion.
 - קוד מלא ושלם בכל קובץ. אסור לכתוב TODO או "שאר הקוד".`;
 
 function extractJson(text: string): any {
@@ -86,22 +90,40 @@ const PRODUCT_PLAYBOOK_GUIDANCE = `בחר מסלול מוצר לפי התחום 
 - לימוד: מסלול לימוד → שיעור → תרגול/בחינה → משוב והתקדמות. התקדמות הלומד היא חלק מרכזי מהממשק.
 - כלי AI: קלט/הנחיה → מצב עבודה/טעינה → תוצאה → עריכה/העתקה/ייצוא → היסטוריה. אין להעמיד פנים שיש יצירת AI אמיתית אם ספק לא מחובר.
 - הזמנות/תורים: בחירת שירות → בחירת מועד פנוי → פרטי הזמנה → אישור וניהול הזמנה. אין להציג זמינות חיה ללא backend.
-- פיננסים: הזנת תנועה → סיווג → תמונת מצב/תקופה → פירוט ודוחות. אין להעמיד פנים שיש חיבור לבנק.
+- פיננסים: הזנת תנועה → סיווג → תמונת מצב/תקופה → פירוט ודוחות. אין להעמיד פנים שיש חיבור לבנק.\n- השקעות: תיק והקצאת נכסים → ביצועי תקופה → פירוט החזקות → רשימת מעקב/יומן פעולות; הפרד נתוני דוגמה משוק חי והימנע מהצגת ייעוץ אישי.\n- ניהול פרויקטים: פורטפוליו → פרויקט → ספרינט/לוח משימות → תלות ואבן דרך → עומס צוות וסיכונים → דוחות; קישור בין כל ישות וסטטוס.
 - מוזיקה/מדיה: גילוי/חיפוש → דף יצירה → נגן/תוכן → שמירה/היסטוריה. תן לתוכן עצמו להיות מוקד החוויה.
+- משחקים: לולאת משחק, חוקים, משאבים, מצב ניצחון/הפסד, שלבים/מפה והתקדמות; הממשק צריך לשרת את המשחק עצמו.
+- משלוחים/לוגיסטיקה: יצירת הזמנה, הקצאה, מסלול, סטטוסים ומעקב; אין לטעון שיש מיקום חי בלי חיבור אמיתי.
+- בית ספר/חינוך: חוויות שונות לתלמיד, מורה ומנהל לפי הצורך; שיעורים, מטלות, הגשות, משוב והתקדמות.
+- בריאות/כושר: מטרות, תוכנית, רישום פעילות ומדדים, מגמות ותזכורות; נתוני דוגמה מסומנים בבירור.
+- שוק דו-צדדי/עבודה: חוויות נפרדות למציע ולמחפש, התאמה, הצעות, התקשרות וסטטוסים.
+- טיולים/אירועים/נדל״ן: תכנן סביב מפה, מסלול, ציר זמן, גילוי או גלריה לפי אופי המוצר.
+- רעיונות שלא מתאימים לאף סעיף: אל תכפה קטגוריה. הסק את המודל, הפעולות והחוויה מהבעיה שהמוצר פותר.
 אל תוסיף את כל המסכים בכל מוצר. בחר רק זרימות שמשרתות את בקשת המשתמש, והמציא קומפוזיציה ומודל ניווט המתאימים למוצר הספציפי.`;
 
 /** Domain-specific product workflow guidance, passed through planning, design and code generation. */
 export function productPlaybookFor(productType: string): string {
   const t = String(productType ?? '').toLowerCase();
+  // Discovery hints only: these are not templates and never restrict free-form ideas.
+  if (/משחק|אסטרטג|פאזל|הרפתק|game|strategy|puzzle|adventure/.test(t)) return 'משחק: הגדר לולאת משחק, מטרת ניצחון/הפסד, חוקים, משאבים, התקדמות, רמות או מפה, משוב לשחקן ושמירת מצב. בחר ממשק לפי ז׳אנר המשחק; אל תציג Dashboard עסקי.';
+  if (/משלוח|שליח|לוגיסט|הובלה|delivery|courier|logistics/.test(t)) return 'משלוחים ולוגיסטיקה: הזמנה, כתובת/מסלול, הקצאת שליח, סטטוסים לאורך הדרך, מעקב ועדכונים. בלי מיקום או backend חי, הצג סימולציה מקומית מסומנת ולא מעקב אמיתי.';
+  if (/בית ספר|כיתה|מורה|תלמיד|school|classroom|teacher|student/.test(t)) return 'מערכת חינוך: הפרד תהליכי תלמיד, מורה ומנהל לפי הצורך; שיעורים, מטלות, הגשות, משוב, נוכחות והתקדמות. בחר סביבת כיתה או לוח מטלות לפי הפעולה המרכזית.';
+  if (/בריאות|כושר|רווחה|תזונה|אימון|wellness|health|fitness|nutrition/.test(t)) return 'בריאות וכושר: מטרות, תוכנית אישית, רישום פעילות/מדדים, מגמות, תזכורות ומשוב. הימנע מאבחון רפואי והבהר כשנתונים הם דוגמה.';
+  if (/שוק|מרקטפלייס|נותני שירות|פרילנס|עצמאי|עבודה|משרות|marketplace|freelance|jobs|gig/.test(t)) return 'שוק דו-צדדי/עבודה: צד מבקש וצד מספק, פרופילים, התאמה/חיפוש, הצעות, תהליך התקשרות, סטטוסים ואמון. תכנן זרימות נפרדות לכל תפקיד.';
+  if (/טיול|נסיעות|תיירות|מסלול|travel|trip|tourism/.test(t)) return 'טיולים: גילוי יעדים, בניית מסלול לפי ימים/מפה, פרטי מקום, שמירת תוכנית ושינויים. המפה והמסלול הם חלק מהחוויה ולא קישוט.';
+  if (/אירוע|כרטיסים|כנס|event|ticket|conference/.test(t)) return 'אירועים: גילוי אירוע, פרטי אירוע, הרשמה/כרטיס, לוח זמנים, משתתפים ועדכונים; בחר ציר זמן או חוויית כרטיסים לפי המטרה.';
+  if (/נדל.?ן|דירות|נכסים|real estate|property|rent/.test(t)) return 'נדל״ן: גילוי נכסים, חיפוש וסינון, גלריה/מפה, פרטי נכס, השוואה ופנייה; התוכן החזותי והמאפיינים מובילים את החוויה.';
   if (/חנות|מסחר|קניות|store|commerce|shop/.test(t)) return 'מסחר: גילוי וחיפוש מוצרים, פרטי מוצר, סל, סיכום הזמנה; בלי תשלום אמיתי ללא ספק סליקה.';
   if (/קהילה|חברתי|רשת חברתית|social|community/.test(t)) return 'קהילה: פיד, יצירה, תגובות, פרופיל וגילוי; חוויה חברתית ולא Dashboard.';
   if (/לימוד|למידה|קורס|חינוך|education|learning|course/.test(t)) return 'לימוד: מסלול, שיעור, תרגול/בחינה, משוב והתקדמות.';
   if (/בינה מלאכותית|כלי ai|ai tool|assistant|מחולל|generator/.test(t)) return 'כלי AI: קלט, מצב יצירה, תוצאה, עריכה/ייצוא והיסטוריה; לא לזייף ספק AI מחובר.';
   if (/תורים|הזמנות|booking|reservation|appointment/.test(t)) return 'הזמנות: שירות, מועד, פרטי הזמנה, אישור וניהול; בלי זמינות חיה ללא backend.';
+  if (/השקעות|תיק השקעות|בורסה|מניות|קרנות|portfolio|investment|stocks|trading/.test(t)) return 'השקעות ותיק פיננסי: תמונת תיק ונכסים, הקצאה, ביצועי תקופות, גרפי תשואה, פירוט החזקות, רשימת מעקב ויומן פעולות; הפרד בין נתוני דוגמה לנתוני שוק חיים ואל תציג המלצות השקעה כאילו הן ייעוץ אישי.';
   if (/כספים|פיננס|תקציב|חשבונ|finance|budget|accounting/.test(t)) return 'פיננסים: הזנת תנועה, סיווג, תמונת מצב, תקופות ופירוט; בלי להעמיד פנים שיש חיבור לבנק.';
   if (/מוזיקה|שירים|מדיה|music|media|lyrics/.test(t)) return 'מדיה: גילוי/חיפוש, דף יצירה, נגן/תוכן, שמירה והיסטוריה.';
+  if (/ניהול פרויקטים|ניהול צוות|project management|team management|project pulse/.test(t)) return 'ניהול פרויקטים וצוותים: פורטפוליו פרויקטים, ספרינטים, משימות ותלויות, לוחות זמנים, אבני דרך, קיבולת ועומסי צוות, סיכונים, פעילות ודוחות; חבר בין משימה, אחראי, מועד, סטטוס והשפעה.';
   if (/ניהול|crm|פרויקטים|משימות|admin|management|dashboard/.test(t)) return 'ניהול: תור עבודה/לוח, פרטי רשומה, שינוי סטטוס, סינון והיסטוריה; בחר תצוגה לפי המשימה.';
-  return 'מוצר ייעודי: זהה את הפעולה המרכזית והמבנה הטבעי לה; אל תשתמש בפריסת Dashboard כברירת מחדל.';
+  return 'רעיון חופשי: אין להניח קטגוריה מוכרת. גזור את המוצר מהבעיה, המשתמשים והפעולה המרכזית; המצא מודל נתונים, זרימות, אינטראקציות ומבנה ניווט שמתאימים לרעיון גם אם הוא לא דומה לאף קטגוריה קיימת.';
 }
 const roleEng = (deps: BuilderDeps, role: string) => deps.engineFor?.(role) ?? deps.engine();
 
@@ -117,12 +139,15 @@ function layoutSimilarity(a: string, b: string): number {
 /** Reject shallow or template-like product plans before any code is generated. */
 export function specQualityIssues(s: any): string[] {
   const issues: string[] = [];
+  if (typeof s?.name !== 'string' || s.name.trim().length < 2) issues.push('שם מוצר ברור חסר');
+  if (typeof s?.summary !== 'string' || s.summary.trim().length < 12) issues.push('תיאור קצר של המוצר חסר או כללי מדי');
   if (typeof s?.product_type !== 'string' || s.product_type.trim().length < 3) issues.push('סוג מוצר מדויק חסר');
   if (typeof s?.core_value !== 'string' || s.core_value.trim().length < 12) issues.push('הערך המרכזי למשתמש לא מוגדר מספיק');
   if (typeof s?.primary_workflow !== 'string' || s.primary_workflow.trim().length < 20) issues.push('הזרימה המרכזית לא מתוארת מתחילתה ועד סופה');
   if (!Array.isArray(s?.users) || !s.users.some((x: any) => String(x).trim().length > 3)) issues.push('קהל היעד חסר');
   if (!Array.isArray(s?.screens) || !s.screens.length) issues.push('לא הוגדרו מסכים');
   else {
+    if (s.screens.length > 8) issues.push('תוכנית המוצר חורגת מהמגבלה של 8 מסכים');
     const names = new Set<string>();
     for (const screen of s.screens) {
       if (!String(screen?.name ?? '').trim()) issues.push('יש מסך בלי שם');
@@ -147,11 +172,13 @@ export function specQualityIssues(s: any): string[] {
   if (typeof s?.visual_direction !== 'string' || s.visual_direction.trim().length < 25) issues.push('חסרה שפה חזותית קונקרטית');
   if (!Array.isArray(s?.flows) || !s.flows.length) issues.push('לא הוגדרו זרימות משתמש');
   if (!Array.isArray(s?.success_criteria) || s.success_criteria.length < 2) issues.push('נדרשים לפחות שני קריטריוני הצלחה');
+  else if (s.success_criteria.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 קריטריוני הצלחה');
   return issues;
 }
 
 export async function makeSpec(deps: BuilderDeps, description: string): Promise<Spec> {
   const planner = roleById('planner')!, designer = roleById('designer')!;
+  const targetedPlaybook = productPlaybookFor(description);
   let problems: string[] = [];
   let lastError = '';
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -165,7 +192,7 @@ export async function makeSpec(deps: BuilderDeps, description: string): Promise<
 
 חשוב על המוצר עצמו: האם זו חנות, כלי יצירה, מערכת ניהול, קהילה, לימוד, בריאות, פיננסים, משחק, כלי עבודה, מערכת הזמנות או משהו אחר? בחר מבנה ומודל אינטראקציה שמתאימים דווקא אליו. תן לכל מסך תפקיד שונה, פעולה ראשית, פריסה מפורטת ורכיבים ייחודיים. הגדר מודל נתונים וזרימות עסקיות רלוונטיות; אל תוסיף התחברות, תשלומים או שרת אם אינם נחוצים. אל תחזור על אותו מבנה בכל המסכים.
 
-מדריכי חשיבה לפי סוג מוצר (בחר רק מה שרלוונטי, אל תעתיק תבנית):\n${PRODUCT_PLAYBOOK_GUIDANCE}
+מסלול מוצר ממוקד לפי הבקשה (השתמש בו ככיוון ראשוני, וסטה ממנו אם פרטי הבקשה מצדיקים זאת):\n${targetedPlaybook}\n\nמדריכי חשיבה משלימים לפי סוג מוצר (בחר רק מה שרלוונטי, אל תעתיק תבנית):\n${PRODUCT_PLAYBOOK_GUIDANCE}
 
 ${problems.length ? `התוכנית הקודמת לא עברה בדיקת איכות. תקן את כל הנקודות הבאות: ${problems.join('; ')}. אל תשמיט שדות ואל תחזיר טקסט כללי.` : ''}
 
@@ -265,6 +292,7 @@ export async function designUi(deps: BuilderDeps, spec: Spec): Promise<{ design:
       const res = await roleEng(deps, 'designer').generate({
         system: designer.system, json: true, temperature: 0.55, maxOutputTokens: 6500,
         contents: [{ role: 'user', parts: [{ text: `אתה מעצב מוצר בכיר. צור שפה חזותית מקורית למוצר הזה, לא ערכת UI גנרית:
+רף איכות חזותית מחייב לפי דוגמאות הייחוס של המשתמש (הן רף גימור ולא תבניות להעתקה): במוצר ניהול פרויקטים, ממשק עשיר ומלוטש עם היררכיית נתונים ברורה, מדדי התקדמות, גרפים, עומסי צוות, אבני דרך, פעילות ועדכוני AI כאשר הם רלוונטיים; במוצר פיננסי, חוויית מובייל פרימיום עם טיפוגרפיה מדויקת, צבעוניות עמוקה ומאופקת, נתוני תיק בולטים, גרף ביצועים, פירוט החזקות וניווט ייעודי. אל תעתיק את המוצרים שבתמונות ואל תכפה את הרכיבים האלה על תחומים אחרים. למד מהן את רמת הגימור: צפיפות מידע מאוזנת, גרפים אמיתיים ולא קישוט, ריווח עקבי, אייקונים עקביים, מצבי אינטראקציה, היררכיה מקצועית, פרטים קטנים ועיצוב רספונסיבי. לכל רעיון אחר המצא שפה חזותית באותה רמת איכות שמתאימה למהות המוצר.
 ${JSON.stringify({ name: spec.name, summary: spec.summary, product_type: spec.product_type, product_playbook: spec.product_playbook, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, interaction_model: spec.interaction_model, visual_direction: spec.visual_direction, avoid_patterns: spec.avoid_patterns, screens: spec.screens, first_design: spec.design })}
 תכנן מערכת עיצוב שלמה ומפורטת: קומפוזיציה, היררכיית מידע, טיפוגרפיה, צבע, ריווח, צורות, משטחים, אייקונים/איורים ורכיבים. הגדר חתימה חזותית שאפשר לזהות גם בלי לראות את שם האפליקציה. כל מסך חייב לקבל קומפוזיציה שונה לפי המשימה שלו. לכל מסך הגדר אזור מרכזי, אזורים משניים, פעולה ראשית, התנהגות אינטראקטיבית ופרט חזותי ייחודי. אל תסתפק בהחלפת צבעים של אותה תבנית. אל תבחר Dashboard עם כרטיסים אם זה לא המודל הטבעי של המוצר. הימנע מכותרת עליונה + גריד של כרטיסים + טאבים תחתונים כברירת מחדל.
 ${problems.length ? `הניסיון הקודם לא עבר בדיקת איכות. תקן במפורש: ${problems.join('; ')}. אל תחזיר תשובה חלקית.` : ''}
@@ -306,7 +334,7 @@ export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFi
   const res = await roleEng(deps, 'developer').generate({
     system: `${arch.system}\n${dev.system}`, temperature: 0.35, maxOutputTokens: 60000,
     contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nגבול יכולות מחייב: המנוע הנוכחי בונה אפליקציית ווב מקומית ללא שרת, ללא מסד נתונים מרוחק וללא ספקי צד שלישי. אם external_requirements אינו ריק, אל תעמיד פנים שחיבור כזה קיים ואל תשמור סודות או תשלומים מקומית. בנה הדגמת זרימה מקומית בטוחה בלבד, הצג בבירור מה דורש חיבור חיצוני, ואל תציג את המוצר כמוכן לייצור.\n\nחוזה מימוש העיצוב — חובה:\n1. קרא את כל אובייקט האפיון והעיצוב שמופיע למעלה. אל תתייחס אליו כהשראה כללית: תרגם בפועל את visual_direction, layout_principles, signature_elements, components, navigation, interaction_model ואת screens[].layout ל־HTML, CSS ו־JavaScript.\n2. לכל מסך באפיון בנה קומפוזיציה ייחודית לפי layout שלו. אל תסתפק בשינוי כותרת או צבע.\n3. כל signature_element חייב להופיע כרכיב ממשי ומזוהה בממשק, עם התנהגות או תוכן מתאים. אל תכתוב אותו רק כהערה או טקסט.\n4. צור זהות מוצרית שלמה: היררכיית טיפוגרפיה, מערכת ריווח, צבעי תפקיד, צורות, משטחים, אייקונים/איורים מקוריים ב־SVG ופרטי מיקרו־אינטראקציה. אל תשתמש בהם כקישוט ללא תפקיד.\n5. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור. משתמש חדש צריך להבין מה לעשות תוך שניות.\n6. אל תשתמש בפריסת Dashboard, כרטיסים, רשימות או טאבים כברירת מחדל. השתמש בהם רק אם הם הממשק הטבעי של סוג המוצר.\n7. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/שגיאה/הצלחה היכן שרלוונטי ואינטראקציות עובדות. אין כפתורי דמה.\n8. לפני סיום, בדוק בעצמך שכל מסך, רכיב חתימה וזרימה מרכזית מהאפיון אכן ממומשים בקוד.\n9. חובה לסמן כל מסך ב־HTML באמצעות data-product-screen="<מזהה>" וכל רכיב חתימה באמצעות data-product-signature="<מזהה>". המזהה הוא הטקסט באותיות קטנות עם רווחים וסימני פיסוק שהוחלפו במקף; הסימון חייב להיות על הרכיב הממשי, לא בהערה או באלמנט מוסתר.
-10. אל תשתמש בעיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
+10. אל תשתמש בעיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n11. רמת הגימור חייבת להרגיש כמו מוצר SaaS/מובייל מסחרי של צוות מקצועי: פרטים צפופים אך קריאים, היררכיה ברורה, מערכת צבעים וטיפוגרפיה עקבית, אייקונים איכותיים, גרפים/טבלאות לפי הצורך, אנימציות עדינות ומשוב מיידי. אל תסיים בשלד CRUD או מסך טופס בסיסי אם המוצר דורש סביבת עבודה עשירה.\n12. ודא שהפריסה נראית שלמה ומדויקת ברוחב 360px ובמסכים רחבים; בנה התאמות אמיתיות ולא רק הקטנת רכיבים.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
   });
   const files = parseFileBlocks(res.text);
   if (!files.length) throw new Error('המודל לא החזיר קבצים בפורמט הנדרש');
@@ -353,7 +381,7 @@ export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, fi
     const qa = roleById('qa')!;
     const res = await roleEng(deps, 'qa').generate({
       system: qa.system, json: true, temperature: 0.1, maxOutputTokens: 4000,
-      contents: [{ role: 'user', parts: [{ text: `בדוק את הקוד מול קריטריוני ההצלחה וגם בצע ביקורת מוצר ועיצוב. בדוק שהאפליקציה באמת ייחודית לסוג המוצר, שהמסכים אינם וריאציות של אותה תבנית, ושיש בה זרימות ופעולות אמיתיות. בדוק אחד-אחד שכל layout ו־signature_element שהוגדרו באפיון קיבלו מימוש חזותי והתנהגותי בקוד. זהה פער בין העיצוב שהובטח לבין מה שבאמת נבנה. דווח על בעיות קונקרטיות ולא על העדפות אישיות.
+      contents: [{ role: 'user', parts: [{ text: `בדוק את הקוד מול קריטריוני ההצלחה וגם בצע ביקורת מוצר ועיצוב. בדוק שהאפליקציה באמת ייחודית לסוג המוצר, שהמסכים אינם וריאציות של אותה תבנית, ושיש בה זרימות ופעולות אמיתיות. בדוק אחד-אחד שכל layout ו־signature_element שהוגדרו באפיון קיבלו מימוש חזותי והתנהגותי בקוד. זהה פער בין העיצוב שהובטח לבין מה שבאמת נבנה. דווח על בעיות קונקרטיות ולא על העדפות אישיות.\nרף בדיקה מקצועי: בדוק שהמוצר נראה כמו מוצר מסחרי שעבר עבודת מעצב ומתכנת מנוסים, ולא כמו דמו גנרי. בדוק היררכיית מידע, טיפוגרפיה, עקביות ריווח, איכות אייקונים, גרפים/טבלאות רלוונטיים, מצבי hover/focus/empty/error/success, משוב לפעולות, תוכן אמין ומיקרו-אינטראקציות. בדוק בנפרד שהממשק שלם ברוחב 360px ללא גלילה אופקית, ושיש התאמה למסכים רחבים. במערכת ניהול פרויקטים בדוק שמדדים, גרפים, עומסי צוות, אבני דרך ופעילות מוצגים רק אם הם משרתים את האפיון ובאופן עשיר וקריא; במוצר פיננסי בדוק תיק, ביצועים, החזקות וניווט מובייל ברמה פרימיום. אלה רפי גימור בלבד, לא תבניות. אם האפליקציה נראית כמו CRUD בסיסי, גריד כרטיסים גנרי או מסך טופס פשוט במקום מוצר שלם, החזר בעיות major עם הוראות תיקון מדויקות.
 אפיון מוצר: ${JSON.stringify({ product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, visual_direction: spec.visual_direction, screens: spec.screens, design: spec.design, external_requirements: spec.external_requirements ?? [] })}\nקריטריוני הצלחה: ${JSON.stringify(spec.success_criteria)}
 קבצים:
 ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
@@ -385,9 +413,13 @@ async function testAndFix(deps: BuilderDeps, projectId: number, spec: Spec, file
     rounds++;
     await deps.log(`סבב תיקון ${rounds} מתוך ${MAX_FIX_ROUNDS}`);
     files = await fixCode(deps, spec, files, report.issues.filter((i) => i.severity !== 'minor'));
+    // Persist the repaired files before another potentially long QA run so an interruption cannot discard this fix.
+    if (Number.isInteger(cp.version) && cp.version! > 0) {
+      await repo.saveBuilderFiles(deps.db, projectId, cp.version!, files);
+    }
+    await deps.saveCheckpoint({ ...cp, fixRounds: rounds });
     report = await runQa(deps, projectId, spec, files);
     await deps.log(`בדיקות אחרי תיקון: ${report.passed ? 'עברו' : 'נכשלו'}`);
-    await deps.saveCheckpoint({ ...cp, fixRounds: rounds });
   }
   return { files, report };
 }
@@ -396,6 +428,8 @@ async function testAndFix(deps: BuilderDeps, projectId: number, spec: Spec, file
 export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpoint): Promise<QaReport> {
   const p = await repo.getBuilderProject(deps.db, projectId);
   if (!p) throw new Error('הפרויקט לא נמצא');
+  if (cp.stage === 'done' && cp.report) return cp.report;
+
   let spec: Spec;
   if (cp.stage && cp.stage !== 'spec' && p.spec !== '{}') {
     spec = JSON.parse(p.spec);
@@ -413,14 +447,26 @@ export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpo
     await deps.log(`תוכנית: ${spec.screens.length} מסכים, ${spec.success_criteria.length} קריטריוני הצלחה`);
   }
   if (await deps.isCancelled()) throw new Error('cancelled');
-  await repo.updateBuilderProject(deps.db, projectId, { status: 'coding' });
-  await deps.log('כותב את קבצי האפליקציה');
-  const version = (p.current_version || 0) + 1;
-  let files = await generateCode(deps, spec);
-  await repo.saveBuilderFiles(deps.db, projectId, version, files);
-  await deps.log(`נכתבו ${files.length} קבצים: ${files.map((f) => f.path).join(', ')}`);
-  cp = { stage: 'qa', version };
-  await deps.saveCheckpoint(cp);
+
+  let version: number;
+  let files: GenFile[];
+  if (cp.stage === 'qa') {
+    version = Number(cp.version);
+    if (!Number.isInteger(version) || version < 1) throw new Error('נקודת החידוש של בדיקות האיכות חסרה מספר גרסה תקין');
+    files = (await repo.listBuilderFiles(deps.db, projectId, version)).map(({ path, content }) => ({ path, content }));
+    if (!files.length) throw new Error('לא נמצאו קובצי האפליקציה שנשמרו לפני בדיקות האיכות; יש להפעיל בנייה מחדש');
+    await deps.log(`ממשיך מבדיקות האיכות של גרסה ${version} מהקבצים שכבר נשמרו`);
+  } else {
+    await repo.updateBuilderProject(deps.db, projectId, { status: 'coding' });
+    await deps.log('כותב את קבצי האפליקציה');
+    version = (p.current_version || 0) + 1;
+    files = await generateCode(deps, spec);
+    await repo.saveBuilderFiles(deps.db, projectId, version, files);
+    await deps.log(`נכתבו ${files.length} קבצים: ${files.map((f) => f.path).join(', ')}`);
+    cp = { stage: 'qa', version, fixRounds: 0 };
+    await deps.saveCheckpoint(cp);
+  }
+
   await repo.updateBuilderProject(deps.db, projectId, { status: 'testing' });
   const out = await testAndFix(deps, projectId, spec, files, cp);
   files = out.files;
