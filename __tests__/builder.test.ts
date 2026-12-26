@@ -261,7 +261,7 @@ describe('security review of studio apps', () => {
     'const key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456";',
     'const key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456";',
     'const key = "github_pat_abcdefghijklmnopqrstuvwxyz1234567890";',
-    'const key = "AKIA1234567890ABCD";',
+    'const key = "AKIA1234567890ABCDEF";',
   ])('detects modern provider credentials embedded in generated files', (content) => {
     const findings = securityCheck([{ path: 'app.js', content }]);
     expect(findings.some((issue) => issue.severity === 'critical' && issue.message.includes('מפתח סודי'))).toBe(true);
