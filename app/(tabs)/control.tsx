@@ -5,6 +5,7 @@ import { C } from '../../src/ui/theme';
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
 import { initServices, jobs, device, loadSettings, hasAi } from '../../src/core/services';
+import { ApproveAll } from '../../src/ui/ApproveAll';
 import { ApprovalCard } from '../../src/ui/ApprovalCard';
 import { emitChange } from '../../src/core/bus';
 import { ROLES } from '../../src/agent/roles';
@@ -56,6 +57,7 @@ function Approvals() {
   const done = list.filter((a) => a.status !== 'pending').slice(0, 30);
   return <>
     <P dim>רמה 1: פעולות פנימיות בטוחות רצות לבד. רמה 2: פעולות שמשפיעות על העולם שבחוץ מחכות לאישורך. רמה 3: פעולות בלתי הפיכות דורשות אישור מפורש בהקלדה.</P>
+    <ApproveAll pending={pending} />
     {pending.length === 0 ? <Empty text="אין פעולות שממתינות לאישור." /> : pending.map((a) => <ApprovalCard key={a.id} a={a} />)}
     {done.length ? <Card title="יומן אישורים">{done.map((a) => (
       <View key={a.id} style={{ gap: 2, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 6 }}>

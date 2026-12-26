@@ -209,3 +209,12 @@ describe('screens do not redraw when nothing changed', () => {
     expect(sameData(null, null)).toBe(true);
   });
 });
+
+describe('approve all', () => {
+  const { bulkApprovable } = require('../src/core/bulkApproval');
+  it('covers level 2 only and leaves level 3 for its own typed approval', () => {
+    const a = (id: number, level: number, status = 'pending', tool = 'schedule_reminder') => ({ id, level, status, tool, summary: 's' + id });
+    const r = bulkApprovable([a(1, 2), a(2, 3), a(3, 2), a(4, 2, 'approved'), a(5, 2, 'pending', 'open_url'), a(6, 2, 'pending', 'compose_email')]);
+    expect(r.map((x: any) => x.id)).toEqual([1, 3]);
+  });
+});
