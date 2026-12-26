@@ -362,6 +362,23 @@ test('designer step requires a complete original design and fixes unreadable tex
   await expect(designUi(mk([textReply('לא JSON'), textReply('עדיין לא JSON')]), SPEC as any)).rejects.toThrow('לא עבר את בדיקת האיכות');
 });
 
+
+test('visual references set a finish standard without becoming product requirements', async () => {
+  let designerPrompt = '';
+  const deps = {
+    engine: () => ({
+      generate: async (req: any) => {
+        designerPrompt = req.contents[0].parts[0].text;
+        return { text: DESIGN };
+      },
+    }),
+  } as any;
+  await designUi(deps, { ...SPEC, product_type: 'משחק אסטרטגיה', summary: 'משחק מקורי לניהול ממלכה' } as any);
+  expect(designerPrompt).toContain('רף גימור בלבד');
+  expect(designerPrompt).toContain('אסור להסיק מהן את סוג האפליקציה');
+  expect(designerPrompt).toContain('אל תעתיק שמות, נתונים, מסכים');
+});
+
 test('developer receives a concrete design contract and must implement every signature element', async () => {
   let prompt = '';
   const spec = {
@@ -488,6 +505,7 @@ test('QA rejects a generic repetitive UI even when the code runs', async () => {
   expect(report.issues.some((i) => i.severity === 'major' && i.message.includes('גריד כרטיסים'))).toBe(true);
   expect(f.calls[0].body.contents[0].parts[0].text).toContain('רוחב 360px');
   expect(f.calls[0].body.contents[0].parts[0].text).toContain('מוצר מסחרי');
+  expect(f.calls[0].body.contents[0].parts[0].text).toContain('דוגמאות הייחוס הן מדד לגימור חזותי בלבד');
 });
 
 
