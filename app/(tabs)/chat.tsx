@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useMemo, useEffect, useRef, useState } from 'react';
 import { View, Text, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -41,7 +41,10 @@ export default function Chat() {
   const [msgs] = useData(async (db) => (convId ? repo.listMessages(db, convId) : []), [convId]);
   const [activeRun] = useData(async (db) => (convId ? (await repo.listRuns(db, 5)).find((r) => r.conversation_id === convId && r.status === 'running') ?? null : null), [convId], 1500);
 
-  useEffect(() => { setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100); }, [msgs?.length]);
+  // The list is drawn upside down (newest first), so a long conversation opens on its newest message and only the
+  // messages on screen are drawn. A new message jumps the view back to the newest end.
+  const newestFirst = useMemo(() => (msgs ? [...msgs].reverse() : []), [msgs]);
+  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: true }); }, [msgs?.length]);
 
   // Voice mode: a finished dictation is sent by itself, and the agent's answer is read aloud.
   const [voice, setVoice] = useState(false);
@@ -91,17 +94,19 @@ export default function Chat() {
           </ScrollView>
           {manage ? <ScrollView style={{ maxHeight: 420 }}><ConversationManager current={convId} onOpen={setConvId} onClose={() => setManage(false)} /></ScrollView> : null}
         </View>
-        <FlatList
+        {msgs && !msgs.length && !activeRun && !sending ? (
+          <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.md }}>
+            <Empty text="כתבי לסוכן מה לעשות, בעברית. הוא יתכנן, יבצע עם כלים אמיתיים ויבקש אישור לפני פעולות רגישות." />
+            {SUGGESTIONS.map((s) => <Chip key={s} text={s} onPress={() => send(s)} />)}
+          </ScrollView>
+        ) : <FlatList
           ref={listRef}
-          data={msgs ?? []}
+          inverted
+          data={newestFirst}
           keyExtractor={(m) => String(m.id)}
           contentContainerStyle={{ padding: S.lg, gap: S.md }}
-          ListEmptyComponent={
-            <View style={{ gap: S.md }}>
-              <Empty text="כתבי לסוכן מה לעשות, בעברית. הוא יתכנן, יבצע עם כלים אמיתיים ויבקש אישור לפני פעולות רגישות." />
-              {SUGGESTIONS.map((s) => <Chip key={s} text={s} onPress={() => send(s)} />)}
-            </View>
-          }
+          initialNumToRender={12}
+          windowSize={7}
           renderItem={({ item }) => (
             <View style={{ alignItems: item.role === 'user' ? 'flex-start' : 'flex-end', gap: 6 }}>
               <View style={{ maxWidth: '88%', backgroundColor: item.role === 'user' ? C.accent : C.surface, borderRadius: 16, padding: 12, borderWidth: item.role === 'user' ? 0 : 1, borderColor: C.border }}>
@@ -115,8 +120,8 @@ export default function Chat() {
               {item.run_id ? <View style={{ width: '88%' }}><RunCard runId={item.run_id} /></View> : null}
             </View>
           )}
-          ListFooterComponent={activeRun ? <View style={{ gap: 6 }}><P dim>הסוכן עובד…</P><RunCard runId={activeRun.id} /></View> : sending ? <ActivityIndicator color={C.accent} /> : undefined}
-        />
+          ListHeaderComponent={activeRun ? <View style={{ gap: 6 }}><P dim>הסוכן עובד…</P><RunCard runId={activeRun.id} /></View> : sending ? <ActivityIndicator color={C.accent} /> : undefined}
+        />}
         {err ? <P style={{ color: C.danger, paddingHorizontal: S.lg }}>{err}</P> : null}
         <View style={{ flexDirection: 'row', paddingHorizontal: S.md, paddingTop: 4 }}>
           <Chip text={voice ? '🎙 מצב קולי פעיל: מדברים, והתשובה מוקראת' : '🎙 מצב קולי'} active={voice} onPress={toggleVoice} />
