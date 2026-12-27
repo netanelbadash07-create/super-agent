@@ -131,6 +131,29 @@ test('runtime harness rejects inert buttons and forms that do not persist data',
   expect(issues.some((i) => i.severity === 'major' && i.message.includes('כפתורי דמה'))).toBe(true);
   expect(issues.some((i) => i.severity === 'major' && i.message.includes('לא שמרו נתונים'))).toBe(true);
 });
+test('runtime accessibility audit flags unlabeled fields, unnamed buttons and images without alt', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת נגישות</h1><input id="email" type="email"><button type="button"><svg></svg></button><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(1);
+  expect(r!.unnamedButtons).toBe(1);
+  expect(r!.imagesWithoutAlt).toBe(1);
+  const issues = runtimeIssues(r);
+  expect(issues.some((i) => i.message.includes('שדות ללא שם נגיש'))).toBe(true);
+  expect(issues.some((i) => i.message.includes('כפתורים ללא שם נגיש'))).toBe(true);
+  expect(issues.some((i) => i.message.includes('תמונות ללא מאפיין alt'))).toBe(true);
+});
+
+test('runtime accessibility audit accepts controls with labels and images with alt', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת נגישות</h1><label for="email">דואר אלקטרוני</label><input id="email" type="email"><button type="button" aria-label="פתיחת תפריט"><svg></svg></button><img alt="לוגו המוצר" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(0);
+  expect(r!.unnamedButtons).toBe(0);
+  expect(r!.imagesWithoutAlt).toBe(0);
+  expect(runtimeIssues(r).filter((i) => i.message.includes('נגיש'))).toEqual([]);
+});
+
 test('runtime harness catches a broken app', async () => {
   const r = await jsdomRuntimeTest(bundle(parseFileBlocks(files(BAD_JS)), TEST_HARNESS));
   expect(r!.errors.length).toBeGreaterThan(0);
