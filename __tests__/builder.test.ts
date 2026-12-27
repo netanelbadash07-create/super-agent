@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, securityCheck, utf8ByteLength, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, type Checkpoint } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, VISUAL_FINISH_CONTRACT, type Checkpoint } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -17,6 +17,14 @@ const files = (js: string) => `=== FILE: index.html ===\n${GOOD_HTML}\n=== END F
 const DESIGN_OBJECT = { primary: '#0f766e', background: '#ffffff', text: '#111827', accent: '#f59e0b', font: 'Rubik', radius: 14, style: 'אולפן יצירה עם היררכיה טיפוגרפית דרמטית', visual_direction: 'שפת עיצוב ייחודית עם אזור עבודה מרכזי, טיפוגרפיה חזקה, משטחים כהים ונקודות צבע מדודות שמכוונות את המשתמש לפעולה.', layout_principles: ['אזור עבודה מרכזי רחב', 'כלים מופיעים בהקשר לפעולה', 'היררכיה טיפוגרפית ברורה'], signature_elements: ['ציר זמן מודגש', 'מד עוצמה גרפי', 'סרגל כלים צף'], navigation: 'ניווט פרויקטים ואזור עבודה', interaction_model: 'פעולות ישירות בתוך סביבת העבודה עם משוב מיידי', avoid_patterns: ['גריד כרטיסים גנרי'], components: ['ציר זמן אינטראקטיבי', 'מד עוצמה', 'סרגל כלים צף', 'חלונית פרויקט'], screens: [{ name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי, מסלולי שמע וסרגל כלים צף.' }] };
 const DESIGN = JSON.stringify(DESIGN_OBJECT);
 const SPEC = { name: 'לקוחות', summary: 'מערכת לניהול קשרי לקוחות לעסק קטן', product_type: 'מערכת CRM לעסק קטן', core_value: 'לרכז את כל הלקוחות והמעקבים במקום אחד', primary_workflow: 'פתיחת כרטיס לקוח, תיעוד שיחה וקביעת מעקב הבא', users: ['בעל עסק קטן ונציגי שירות'], navigation: 'ניווט צדדי בין לקוחות, משימות ודוחות', interaction_model: 'חיפוש לקוח, פתיחת כרטיס ועדכון היסטוריית קשר', visual_direction: 'סביבת עבודה עסקית צפופה ומאורגנת עם טיפוגרפיה ברורה', screens: [{ name: 'ראשי', purpose: 'סקירת לקוחות ומעקב יומי', layout: 'רשימת עבודה ממוקדת עם אזור חיפוש ופעולות מהירות', primary_action: 'פתיחת לקוח חדש', elements: ['חיפוש', 'רשימת לקוחות'] }], data: [{ entity: 'לקוח', fields: ['שם', 'טלפון', 'סטטוס'] }], flows: ['יצירת לקוח ועדכון פרטי קשר'], design: { primary: '#000', background: '#fff', style: '' }, success_criteria: ['אפשר להוסיף לקוח', 'אפשר לחפש לקוח קיים'], assumptions: [] };
+
+test('visual finish contract sets professional craft quality without prescribing a copied template', () => {
+  expect(VISUAL_FINISH_CONTRACT).toContain('זהות מוצרית');
+  expect(VISUAL_FINISH_CONTRACT).toContain('תכנן בנפרד מובייל 360px ודסקטופ');
+  expect(VISUAL_FINISH_CONTRACT).toContain('אסור להעתיק את מבנה מסכי ההשראה');
+  expect(VISUAL_FINISH_CONTRACT).toContain('wireframe, CRUD בסיסי');
+  expect(VISUAL_FINISH_CONTRACT).toContain('מצבי empty/loading/error/success');
+});
 
 test('parses file blocks, including fenced content', () => {
   const f = parseFileBlocks('=== FILE: app.js ===\n```js\nx=1\n```\n=== END FILE ===');
