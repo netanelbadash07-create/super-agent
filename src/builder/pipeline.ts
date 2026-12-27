@@ -169,7 +169,11 @@ export function specQualityIssues(s: any): string[] {
       if (String(screen?.purpose ?? '').trim().length < 8) issues.push(`מטרת המסך "${screen?.name ?? '?'}" לא ברורה`);
       if (String(screen?.layout ?? '').trim().length < 20) issues.push(`הפריסה של המסך "${screen?.name ?? '?'}" כללית או חסרה`);
       if (String(screen?.primary_action ?? '').trim().length < 5) issues.push(`הפעולה המרכזית במסך "${screen?.name ?? '?'}" חסרה`);
+      const unique = Array.isArray(screen?.unique_elements) ? screen.unique_elements.map((x: any) => String(x).trim()).filter((x: string) => x.length >= 4) : [];
+      if (!unique.length) issues.push(`למסך "${screen?.name ?? '?'}" חסרים רכיבים ייחודיים שמבדילים אותו ממסכים גנריים`);
     }
+    const uniqueElements = s.screens.flatMap((screen: any) => (Array.isArray(screen?.unique_elements) ? screen.unique_elements : []).map((x: any) => String(x).trim().toLowerCase()).filter(Boolean));
+    if (new Set(uniqueElements).size !== uniqueElements.length) issues.push('אותו רכיב ייחודי הוקצה ליותר ממסך אחד; יש להגדיר לכל מסך חתימה מוצרית משלו');
     if (s.screens.length > 1) {
       const layouts = s.screens.map((x: any) => String(x?.layout ?? ''));
       if (new Set(layouts.map((x: string) => x.toLowerCase().replace(/[^א-תךםןףץa-z0-9]+/gi, ' ').trim())).size < 2) issues.push('כל המסכים משתמשים באותה פריסה');
@@ -183,6 +187,7 @@ export function specQualityIssues(s: any): string[] {
   if (typeof s?.navigation !== 'string' || s.navigation.trim().length < 12) issues.push('לא נבחר מבנה ניווט שמתאים למוצר');
   if (typeof s?.interaction_model !== 'string' || s.interaction_model.trim().length < 18) issues.push('מודל האינטראקציה לא מוגדר');
   if (typeof s?.visual_direction !== 'string' || s.visual_direction.trim().length < 25) issues.push('חסרה שפה חזותית קונקרטית');
+  if (!Array.isArray(s?.avoid_patterns) || !s.avoid_patterns.some((x: any) => String(x).trim().length >= 4)) issues.push('לא הוגדרו דפוסים גנריים שאסור לממש במוצר הזה');
   if (!Array.isArray(s?.flows) || !s.flows.length) issues.push('לא הוגדרו זרימות משתמש');
   if (!Array.isArray(s?.success_criteria) || s.success_criteria.length < 2) issues.push('נדרשים לפחות שני קריטריוני הצלחה');
   else if (s.success_criteria.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 קריטריוני הצלחה');
