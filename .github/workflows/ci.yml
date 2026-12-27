@@ -2,7 +2,7 @@ name: SUPER AGENT CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/freeform-product-intelligence]
   push:
     branches: [main]
   workflow_dispatch:
