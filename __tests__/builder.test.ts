@@ -144,6 +144,14 @@ test('runtime accessibility audit flags unlabeled fields, unnamed buttons and im
   expect(issues.some((i) => i.message.includes('תמונות ללא מאפיין alt'))).toBe(true);
 });
 
+test('runtime accessibility audit rejects broken aria-labelledby references', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת הפניות נגישות</h1><input aria-labelledby="missing-field-label"><button type="button" aria-labelledby="missing-button-label"><svg></svg></button></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(1);
+  expect(r!.unnamedButtons).toBe(1);
+});
+
 test('runtime accessibility audit accepts controls with labels and images with alt', async () => {
   const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת נגישות</h1><label for="email">דואר אלקטרוני</label><input id="email" type="email"><button type="button" aria-label="פתיחת תפריט"><svg></svg></button><img alt="לוגו המוצר" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></body></html>';
   const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
