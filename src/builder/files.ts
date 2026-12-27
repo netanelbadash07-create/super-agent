@@ -151,7 +151,7 @@ export const TEST_HARNESS = `<script>
       // Check accessible names, not just visual presence, before exercising controls.
       var labelFor=function(el){
         if(el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')||el.getAttribute('title'))return true;
-        if(el.id&&document.querySelector('label[for="'+String(el.id).replace(/"/g,'\\\"')+'"]'))return true;
+        if(el.id&&Array.prototype.some.call(document.querySelectorAll('label[for]'),function(label){return label.htmlFor===el.id;}))return true;
         return !!(el.closest&&el.closest('label'));
       };
       R.unlabeledInputs=Array.prototype.filter.call(document.querySelectorAll('input:not([type=hidden]):not([type=file]),textarea,select'),function(el){return !labelFor(el);}).length;
