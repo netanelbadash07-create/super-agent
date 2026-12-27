@@ -48,6 +48,27 @@ test('static checks reject duplicate paths regardless of filename case', () => {
   expect(issues.some((issue) => issue.severity === 'critical' && issue.message.includes('מופיע יותר מפעם אחת'))).toBe(true);
 });
 
+test('static checks reject duplicate HTML ids that can break screen navigation', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body><main id="home"></main><section id="home"></section></body></html>' },
+  ]);
+  expect(issues.some((issue) => issue.severity === 'major' && issue.message.includes('מזהה HTML כפול "home"'))).toBe(true);
+});
+
+test('static checks reject in-page navigation links with missing targets', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body><nav><a href="#settings">הגדרות</a></nav><main id="home"></main></body></html>' },
+  ]);
+  expect(issues.some((issue) => issue.severity === 'major' && issue.message.includes('יעד "#settings" שאינו קיים'))).toBe(true);
+});
+
+test('static checks accept valid unique in-page navigation targets', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body><nav><a href="#settings">הגדרות</a></nav><main id="settings"></main></body></html>' },
+  ]);
+  expect(issues.some((issue) => issue.message.includes('ניווט פנימי') || issue.message.includes('מזהה HTML כפול'))).toBe(false);
+});
+
 test('security checks inspect executable files with uppercase extensions', () => {
   const issues = staticCheck([
     { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body></body></html>' },
