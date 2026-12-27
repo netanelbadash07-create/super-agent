@@ -162,6 +162,7 @@ export const TEST_HARNESS = `<script>
       };
       R.unlabeledInputs=Array.prototype.filter.call(document.querySelectorAll('input:not([type=hidden]):not([type=file]),textarea,select'),function(el){return !labelFor(el);}).length;
       R.unnamedButtons=Array.prototype.filter.call(document.querySelectorAll('button,[role=button]'),function(el){return !hasAccessibleText(el);}).length;
+      R.customButtonsWithoutTabindex=Array.prototype.filter.call(document.querySelectorAll('[role=button]'),function(el){var tab=el.getAttribute('tabindex');return tab===null||Number(tab)<0;}).length;
       R.imagesWithoutAlt=Array.prototype.filter.call(document.querySelectorAll('img'),function(el){return !el.hasAttribute('alt');}).length;
       var inputs=document.querySelectorAll('input:not([type=hidden]):not([type=file]),textarea,select');
       inputs.forEach(function(el,i){if(i>30)return;try{
@@ -194,7 +195,7 @@ export interface RuntimeReport {
   errors: string[]; consoleErrors: string[]; clicked: number; inputs: number; forms: number;
   title: string; textLength: number; buttons: number; done: boolean;
   effectiveClicks?: number; inertButtons?: number; storageWrites?: number; storageKeys?: number;
-  unlabeledInputs?: number; unnamedButtons?: number; imagesWithoutAlt?: number;
+  unlabeledInputs?: number; unnamedButtons?: number; imagesWithoutAlt?: number; customButtonsWithoutTabindex?: number;
 }
 
 export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
@@ -206,6 +207,7 @@ export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
   if (r.buttons === 0 && r.inputs === 0) issues.push({ severity: 'major', file: 'index.html', message: 'אין באפליקציה כפתורים או שדות' });
   if ((r.unlabeledInputs ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.unlabeledInputs} שדות ללא שם נגיש; יש להוסיף label או aria-label לכל שדה` });
   if ((r.unnamedButtons ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.unnamedButtons} כפתורים ללא שם נגיש; יש להוסיף טקסט גלוי או aria-label` });
+  if ((r.customButtonsWithoutTabindex ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.customButtonsWithoutTabindex} רכיבי role=button שאינם נגישים למקלדת; יש להוסיף tabindex="0" או להשתמש בכפתור HTML רגיל` });
   if ((r.imagesWithoutAlt ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.imagesWithoutAlt} תמונות ללא מאפיין alt; יש להוסיף תיאור או alt ריק לתמונה דקורטיבית` });
   if (r.buttons > 0 && r.clicked > 0 && (r.effectiveClicks ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'לחיצה על הכפתורים שנבדקו לא שינתה את הממשק או את הנתונים; ייתכן שיש כפתורי דמה' });
   if (r.forms > 0 && (r.storageWrites ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'הטפסים שנבדקו לא שמרו נתונים ב־localStorage' });
