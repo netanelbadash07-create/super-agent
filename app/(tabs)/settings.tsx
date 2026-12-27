@@ -46,11 +46,7 @@ export default function Settings() {
 
       <PhoneControlCard />
 
-      <Card title="זמן המתנה לתשובה">
-        <Field label="זמן המתנה מרבי לתשובה (שניות)" value={timeout} onChangeText={setTimeoutSec} keyboardType="numeric" onEndEditing={() => saveSettings({ timeoutSec: Math.max(15, Math.min(180, Number(timeout) || 60)) })} />
-      </Card>
-
-      <Card title="שליטה בטלפון">
+      <Card title="מה הסוכן רשאי לעשות בטלפון">
         <Row>
           <Chip text="צפייה בלבד" active={mode === 'view'} onPress={() => setPhoneMode('view')} />
           <Chip text="ביצוע אחרי אישור" active={mode === 'approve'} onPress={() => setPhoneMode('approve')} />
@@ -60,6 +56,10 @@ export default function Settings() {
           <P dim>בחרי אילו פעולות הסוכן רשאי לבצע בלי לשאול. שליחה, שיתוף, מייל ומחיקה תמיד מחכים לאישור.</P>
           {phoneTools.map((t) => <Row key={t.name}><Chip text={auto.includes(t.name) ? '✓ מותר' : 'באישור'} active={auto.includes(t.name)} onPress={() => toggleAuto(t.name)} /><P style={{ flex: 1 }}>{t.label}</P></Row>)}
         </> : <P dim>{mode === 'view' ? 'הסוכן לא יבצע שום פעולה בטלפון.' : 'כל פעולה בטלפון תחכה לאישור שלך.'}</P>}
+      </Card>
+
+      <Card title="זמן המתנה לתשובה">
+        <Field label="זמן המתנה מרבי לתשובה (שניות)" value={timeout} onChangeText={setTimeoutSec} keyboardType="numeric" onEndEditing={() => saveSettings({ timeoutSec: Math.max(15, Math.min(180, Number(timeout) || 60)) })} />
       </Card>
 
       <CloudCard />

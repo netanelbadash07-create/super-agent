@@ -10,7 +10,8 @@ import { emitChange } from '../core/bus';
 import { stopEverything, resumeEverything, pausedSince } from '../core/stop';
 
 /** Section 29: stop all work with one press, and resume. */
-export function StopCard() {
+/** `active`: how many tasks and jobs run right now. With none, the card stays small and the button is not red. */
+export function StopCard({ active }: { active?: number } = {}) {
   const [paused, reload] = useData((db) => pausedSince(db), [], 5000);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -30,8 +31,9 @@ export function StopCard() {
         <P>הכול מושהה מאז {new Date(paused).toLocaleString('he-IL')}. אוטומציות לא ירוצו עד שתמשיכי. אפשר עדיין לתת לסוכן משימה חדשה בצ׳אט.</P>
         <Button small title="להמשיך את העבודה" busy={busy} onPress={resume} />
       </View> : <View style={{ gap: 8 }}>
-        <P dim>כפתור אחד שעוצר את כל מה שרץ: משימות סוכן, עבודות רקע, עבודת לילה ואוטומציות.</P>
-        <Button small kind="danger" title="לעצור הכול" busy={busy} onPress={stop} />
+        {active === 0 ? <P dim>שום דבר לא רץ עכשיו. הכפתור עוצר גם אוטומציות ועבודת לילה שבתור.</P>
+          : <P dim>כפתור אחד שעוצר את כל מה שרץ: משימות סוכן, עבודות רקע, עבודת לילה ואוטומציות.</P>}
+        <Button small kind={active === 0 ? 'ghost' : 'danger'} title="לעצור הכול" busy={busy} onPress={stop} />
       </View>}
       {msg ? <P style={{ color: C.muted }}>{msg}</P> : null}
     </Card>

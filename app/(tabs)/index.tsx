@@ -61,7 +61,7 @@ export default function Home() {
         <View style={{ flex: 1 }}><Button kind="ghost" title="לבנות אפליקציה" onPress={() => router.push('/studio')} /></View>
       </Row>
 
-      <StopCard />
+      <StopCard active={activeRuns.length + running.length} />
 
       <NightQueue compact />
 
