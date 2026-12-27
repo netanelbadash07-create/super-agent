@@ -8,7 +8,7 @@ import { jsdomRuntimeTest } from './jsdomRunner';
 import JSZip from 'jszip';
 
 const GOOD_HTML = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>לקוחות</title><link rel="stylesheet" href="styles.css"></head>
-<body data-product-screen="ראשי"><h1>ניהול לקוחות</h1><form id="f"><label>שם <input id="n"></label><button type="submit">הוסף</button></form><ul id="l"></ul><section aria-label="רכיבי מוצר"><span data-product-signature="ציר-זמן-מודגש">ציר זמן</span><span data-product-signature="מד-עוצמה-גרפי">מד עוצמה</span><span data-product-signature="סרגל-כלים-צף">כלים</span></section><script src="app.js"></script></body></html>`;
+<body data-product-screen="ראשי"><h1>ניהול לקוחות</h1><form id="f"><label>שם <input id="n"></label><button type="submit">הוסף</button></form><ul id="l"></ul><section aria-label="רכיבי מוצר"><span data-product-signature="ציר-זמן-מודגש">ציר זמן</span><span data-product-signature="מד-עוצמה-גרפי">מד עוצמה</span><span data-product-signature="סרגל-כלים-צף">כלים</span><span data-product-signature="תור-מעקבים-לפי-דחיפות">תור מעקבים לפי דחיפות</span></section><script src="app.js"></script></body></html>`;
 const GOOD_JS = `var KEY='clients';function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return []}}
 function render(){var l=document.getElementById('l');l.textContent='';load().forEach(function(c){var li=document.createElement('li');li.textContent=c;l.appendChild(li);});}
 document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var v=document.getElementById('n').value.trim();if(!v)return;var a=load();a.push(v);localStorage.setItem(KEY,JSON.stringify(a));render();});render();`;
@@ -593,12 +593,21 @@ test('builder does not mark an app ready when the product and design QA review f
   expect(report.review).toContain('סקירת ה־QA לא הושלמה');
 });
 
+test('implementation contract requires each screen-specific signature element in visible HTML', () => {
+  const spec = { ...SPEC, design: DESIGN_OBJECT };
+  const html = '<main data-product-screen="ראשי"><span data-product-signature="ציר-זמן-מודגש">ציר זמן</span><span data-product-signature="מד-עוצמה-גרפי">מד עוצמה</span><span data-product-signature="סרגל-כלים-צף">כלים</span></main>';
+  const issues = implementationContractIssues(spec as any, [{ path: 'index.html', content: html }]);
+  expect(issues).toHaveLength(1);
+  expect(issues[0].message).toContain('תור מעקבים לפי דחיפות');
+});
+
 test('implementation contract rejects hidden and comment-only markers', () => {
   const spec = { ...SPEC, design: DESIGN_OBJECT };
   const html = `<main hidden data-product-screen="ראשי"></main>
     <!-- <span data-product-signature="ציר-זמן-מודגש"></span> -->
     <!-- <span data-product-signature="מד-עוצמה-גרפי"></span> -->
-    <span style="display:none" data-product-signature="סרגל-כלים-צף"></span>`;
+    <span style="display:none" data-product-signature="סרגל-כלים-צף"></span>
+    <span data-product-signature="תור-מעקבים-לפי-דחיפות">תור מעקבים</span>`;
   const issues = implementationContractIssues(spec as any, [{ path: 'index.html', content: html }]);
   expect(issues).toHaveLength(4);
   expect(issues.every((issue) => issue.severity === 'major')).toBe(true);
