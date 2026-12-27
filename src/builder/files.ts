@@ -151,7 +151,7 @@ export const TEST_HARNESS = `<script>
       // Check accessible names, not just visual presence, before exercising controls.
       var hasAccessibleText=function(el){
         if((el.getAttribute('aria-label')||'').trim()||(el.getAttribute('title')||'').trim())return true;
-        var refs=(el.getAttribute('aria-labelledby')||'').trim().split(/\\s+/).filter(Boolean);
+        var refs=(el.getAttribute('aria-labelledby')||'').trim().split(/\s+/).filter(Boolean);
         if(refs.length&&refs.some(function(id){var node=document.getElementById(id);return !!(node&&(node.innerText||node.textContent||'').trim());}))return true;
         return !!((el.innerText||el.textContent||'').trim());
       };
