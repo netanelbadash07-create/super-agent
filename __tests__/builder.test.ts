@@ -16,7 +16,7 @@ const BAD_JS = `document.getElementById('missing').addEventListener('click', fun
 const files = (js: string) => `=== FILE: index.html ===\n${GOOD_HTML}\n=== END FILE ===\n=== FILE: styles.css ===\nbody{font-family:sans-serif}\n=== END FILE ===\n=== FILE: app.js ===\n${js}\n=== END FILE ===`;
 const DESIGN_OBJECT = { primary: '#0f766e', background: '#ffffff', text: '#111827', accent: '#f59e0b', font: 'Rubik', radius: 14, style: 'אולפן יצירה עם היררכיה טיפוגרפית דרמטית', visual_direction: 'שפת עיצוב ייחודית עם אזור עבודה מרכזי, טיפוגרפיה חזקה, משטחים כהים ונקודות צבע מדודות שמכוונות את המשתמש לפעולה.', layout_principles: ['אזור עבודה מרכזי רחב', 'כלים מופיעים בהקשר לפעולה', 'היררכיה טיפוגרפית ברורה'], signature_elements: ['ציר זמן מודגש', 'מד עוצמה גרפי', 'סרגל כלים צף'], navigation: 'ניווט פרויקטים ואזור עבודה', interaction_model: 'פעולות ישירות בתוך סביבת העבודה עם משוב מיידי', avoid_patterns: ['גריד כרטיסים גנרי'], components: ['ציר זמן אינטראקטיבי', 'מד עוצמה', 'סרגל כלים צף', 'חלונית פרויקט'], screens: [{ name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי, מסלולי שמע וסרגל כלים צף.' }] };
 const DESIGN = JSON.stringify(DESIGN_OBJECT);
-const SPEC = { name: 'לקוחות', summary: 'מערכת לניהול קשרי לקוחות לעסק קטן', product_type: 'מערכת CRM לעסק קטן', core_value: 'לרכז את כל הלקוחות והמעקבים במקום אחד', primary_workflow: 'פתיחת כרטיס לקוח, תיעוד שיחה וקביעת מעקב הבא', users: ['בעל עסק קטן ונציגי שירות'], navigation: 'ניווט צדדי בין לקוחות, משימות ודוחות', interaction_model: 'חיפוש לקוח, פתיחת כרטיס ועדכון היסטוריית קשר', visual_direction: 'סביבת עבודה עסקית צפופה ומאורגנת עם טיפוגרפיה ברורה', screens: [{ name: 'ראשי', purpose: 'סקירת לקוחות ומעקב יומי', layout: 'רשימת עבודה ממוקדת עם אזור חיפוש ופעולות מהירות', primary_action: 'פתיחת לקוח חדש', elements: ['חיפוש', 'רשימת לקוחות'] }], data: [{ entity: 'לקוח', fields: ['שם', 'טלפון', 'סטטוס'] }], flows: ['יצירת לקוח ועדכון פרטי קשר'], design: { primary: '#000', background: '#fff', style: '' }, success_criteria: ['אפשר להוסיף לקוח', 'אפשר לחפש לקוח קיים'], assumptions: [] };
+const SPEC = { name: 'לקוחות', summary: 'מערכת לניהול קשרי לקוחות לעסק קטן', product_type: 'מערכת CRM לעסק קטן', core_value: 'לרכז את כל הלקוחות והמעקבים במקום אחד', primary_workflow: 'פתיחת כרטיס לקוח, תיעוד שיחה וקביעת מעקב הבא', users: ['בעל עסק קטן ונציגי שירות'], navigation: 'ניווט צדדי בין לקוחות, משימות ודוחות', interaction_model: 'חיפוש לקוח, פתיחת כרטיס ועדכון היסטוריית קשר', visual_direction: 'סביבת עבודה עסקית צפופה ומאורגנת עם טיפוגרפיה ברורה', screens: [{ name: 'ראשי', purpose: 'סקירת לקוחות ומעקב יומי', layout: 'רשימת עבודה ממוקדת עם אזור חיפוש ופעולות מהירות', primary_action: 'פתיחת לקוח חדש', elements: ['חיפוש', 'רשימת לקוחות'], unique_elements: ['תור מעקבים לפי דחיפות'] }], data: [{ entity: 'לקוח', fields: ['שם', 'טלפון', 'סטטוס'] }], flows: ['יצירת לקוח ועדכון פרטי קשר'], avoid_patterns: ['גריד כרטיסים גנרי ללא קשר לזרימת העבודה'], design: { primary: '#000', background: '#fff', style: '' }, success_criteria: ['אפשר להוסיף לקוח', 'אפשר לחפש לקוח קיים'], assumptions: [] };
 
 test('visual finish contract sets professional craft quality without prescribing a copied template', () => {
   expect(VISUAL_FINISH_CONTRACT).toContain('זהות מוצרית');
@@ -604,6 +604,29 @@ test('implementation contract rejects hidden and comment-only markers', () => {
   expect(issues.every((issue) => issue.severity === 'major')).toBe(true);
 });
 
+
+describe('product-specific plan quality gates', () => {
+  test('rejects screens without a distinct product signature element', () => {
+    const spec = { ...SPEC, screens: [{ ...SPEC.screens[0], unique_elements: [] }] };
+    expect(specQualityIssues(spec as any)).toContain('למסך "ראשי" חסרים רכיבים ייחודיים שמבדילים אותו ממסכים גנריים');
+  });
+
+  test('rejects reused signature elements across different screens', () => {
+    const spec = {
+      ...SPEC,
+      screens: [
+        { ...SPEC.screens[0], unique_elements: ['תור מעקבים לפי דחיפות'] },
+        { name: 'פרטי לקוח', purpose: 'ניהול קשר עם לקוח', layout: 'ציר זמן של אינטראקציות ופרטי קשר בצד', primary_action: 'תיעוד שיחה חדשה', unique_elements: ['תור מעקבים לפי דחיפות'] },
+      ],
+    };
+    expect(specQualityIssues(spec as any)).toContain('אותו רכיב ייחודי הוקצה ליותר ממסך אחד; יש להגדיר לכל מסך חתימה מוצרית משלו');
+  });
+
+  test('requires explicit anti-template constraints in the product plan', () => {
+    const spec = { ...SPEC, avoid_patterns: [] };
+    expect(specQualityIssues(spec as any)).toContain('לא הוגדרו דפוסים גנריים שאסור לממש במוצר הזה');
+  });
+});
 
 describe('freeform product intelligence', () => {
   test.each([
