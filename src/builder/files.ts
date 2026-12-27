@@ -148,6 +148,15 @@ export const TEST_HARNESS = `<script>
   async function smoke(){
     try{
       R.title=document.title;R.textLength=(document.body&&document.body.innerText||'').length;
+      // Check accessible names, not just visual presence, before exercising controls.
+      var labelFor=function(el){
+        if(el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')||el.getAttribute('title'))return true;
+        if(el.id&&document.querySelector('label[for="'+String(el.id).replace(/"/g,'\\\"')+'"]'))return true;
+        return !!(el.closest&&el.closest('label'));
+      };
+      R.unlabeledInputs=Array.prototype.filter.call(document.querySelectorAll('input:not([type=hidden]):not([type=file]),textarea,select'),function(el){return !labelFor(el);}).length;
+      R.unnamedButtons=Array.prototype.filter.call(document.querySelectorAll('button,[role=button]'),function(el){return !(el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')||el.getAttribute('title')||(el.innerText||el.textContent||'').trim());}).length;
+      R.imagesWithoutAlt=Array.prototype.filter.call(document.querySelectorAll('img'),function(el){return !el.hasAttribute('alt');}).length;
       var inputs=document.querySelectorAll('input:not([type=hidden]):not([type=file]),textarea,select');
       inputs.forEach(function(el,i){if(i>30)return;try{
         if(el.tagName==='SELECT'){if(el.options.length>1)el.selectedIndex=1;}
@@ -179,6 +188,7 @@ export interface RuntimeReport {
   errors: string[]; consoleErrors: string[]; clicked: number; inputs: number; forms: number;
   title: string; textLength: number; buttons: number; done: boolean;
   effectiveClicks?: number; inertButtons?: number; storageWrites?: number; storageKeys?: number;
+  unlabeledInputs?: number; unnamedButtons?: number; imagesWithoutAlt?: number;
 }
 
 export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
@@ -188,6 +198,9 @@ export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
   for (const e of Array.from(new Set(r.consoleErrors)).slice(0, 5)) issues.push({ severity: 'major', file: '*', message: `console.error: ${e}` });
   if (r.textLength < 20) issues.push({ severity: 'critical', file: 'index.html', message: 'המסך כמעט ריק אחרי הטעינה' });
   if (r.buttons === 0 && r.inputs === 0) issues.push({ severity: 'major', file: 'index.html', message: 'אין באפליקציה כפתורים או שדות' });
+  if ((r.unlabeledInputs ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.unlabeledInputs} שדות ללא שם נגיש; יש להוסיף label או aria-label לכל שדה` });
+  if ((r.unnamedButtons ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.unnamedButtons} כפתורים ללא שם נגיש; יש להוסיף טקסט גלוי או aria-label` });
+  if ((r.imagesWithoutAlt ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.imagesWithoutAlt} תמונות ללא מאפיין alt; יש להוסיף תיאור או alt ריק לתמונה דקורטיבית` });
   if (r.buttons > 0 && r.clicked > 0 && (r.effectiveClicks ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'לחיצה על הכפתורים שנבדקו לא שינתה את הממשק או את הנתונים; ייתכן שיש כפתורי דמה' });
   if (r.forms > 0 && (r.storageWrites ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'הטפסים שנבדקו לא שמרו נתונים ב־localStorage' });
   return issues;
