@@ -144,6 +144,14 @@ test('runtime accessibility audit flags unlabeled fields, unnamed buttons and im
   expect(issues.some((i) => i.message.includes('תמונות ללא מאפיין alt'))).toBe(true);
 });
 
+test('runtime accessibility audit flags custom buttons that cannot receive keyboard focus', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת מקלדת</h1><div role="button" aria-label="ללא מיקוד"></div><div role="button" aria-label="נגיש" tabindex="0"></div></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.customButtonsWithoutTabindex).toBe(1);
+  expect(runtimeIssues(r).some((i) => i.message.includes('אינם נגישים למקלדת'))).toBe(true);
+});
+
 test('runtime accessibility audit rejects broken aria-labelledby references', async () => {
   const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת הפניות נגישות</h1><input aria-labelledby="missing-field-label"><button type="button" aria-labelledby="missing-button-label"><svg></svg></button></body></html>';
   const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
