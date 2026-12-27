@@ -395,8 +395,9 @@ test('implementation contract requires every planned screen and signature compon
   expect(implementationContractIssues(spec as any, complete)).toEqual([]);
   const incomplete = [{ path: 'index.html', content: '<main data-product-screen="ראשי"></main>' }];
   const issues = implementationContractIssues(spec as any, incomplete);
-  expect(issues).toHaveLength(3);
+  expect(issues).toHaveLength(4);
   expect(issues.every((i) => i.severity === 'major')).toBe(true);
+  expect(issues.some((i) => i.message.includes('תור מעקבים לפי דחיפות'))).toBe(true);
 });
 test('designer step requires a complete original design and fixes unreadable text', async () => {
   const mk = (r: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(r).impl, sleep: async () => {} }) }) as any;
