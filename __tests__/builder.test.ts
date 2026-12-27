@@ -517,6 +517,34 @@ test('QA rejects a generic repetitive UI even when the code runs', async () => {
 });
 
 
+test('QA records a blocking issue when runtime verification returns null', async () => {
+  const db = await testDb();
+  const engine = () => new GeminiEngine({
+    apiKey: 'K',
+    fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'הקוד נבדק סטטית בלבד', issues: [] }))]).impl,
+    sleep: async () => {},
+  });
+  const deps = { db, engine, runtimeTest: async () => null, log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.productionReady).toBe(false);
+  expect(report.runtime).toBeNull();
+  expect(report.issues.some((i) => i.severity === 'major' && i.message.includes('לא החזירה תוצאה'))).toBe(true);
+});
+
+test('QA converts runtime harness exceptions into an explicit blocking finding', async () => {
+  const db = await testDb();
+  const engine = () => new GeminiEngine({
+    apiKey: 'K',
+    fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'בדיקה חלקית', issues: [] }))]).impl,
+    sleep: async () => {},
+  });
+  const deps = { db, engine, runtimeTest: async () => { throw new Error('browser harness unavailable'); }, log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.issues.some((i) => i.severity === 'major' && i.message.includes('browser harness unavailable'))).toBe(true);
+});
+
 test('builder does not mark an app ready when the product and design QA review fails', async () => {
   const db = await testDb();
   const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply('not valid JSON')]).impl, sleep: async () => {} });
