@@ -149,13 +149,19 @@ export const TEST_HARNESS = `<script>
     try{
       R.title=document.title;R.textLength=(document.body&&document.body.innerText||'').length;
       // Check accessible names, not just visual presence, before exercising controls.
+      var hasAccessibleText=function(el){
+        if((el.getAttribute('aria-label')||'').trim()||(el.getAttribute('title')||'').trim())return true;
+        var refs=(el.getAttribute('aria-labelledby')||'').trim().split(/\\s+/).filter(Boolean);
+        if(refs.length&&refs.some(function(id){var node=document.getElementById(id);return !!(node&&(node.innerText||node.textContent||'').trim());}))return true;
+        return !!((el.innerText||el.textContent||'').trim());
+      };
       var labelFor=function(el){
-        if(el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')||el.getAttribute('title'))return true;
+        if(hasAccessibleText(el))return true;
         if(el.id&&Array.prototype.some.call(document.querySelectorAll('label[for]'),function(label){return label.htmlFor===el.id;}))return true;
         return !!(el.closest&&el.closest('label'));
       };
       R.unlabeledInputs=Array.prototype.filter.call(document.querySelectorAll('input:not([type=hidden]):not([type=file]),textarea,select'),function(el){return !labelFor(el);}).length;
-      R.unnamedButtons=Array.prototype.filter.call(document.querySelectorAll('button,[role=button]'),function(el){return !(el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')||el.getAttribute('title')||(el.innerText||el.textContent||'').trim());}).length;
+      R.unnamedButtons=Array.prototype.filter.call(document.querySelectorAll('button,[role=button]'),function(el){return !hasAccessibleText(el);}).length;
       R.imagesWithoutAlt=Array.prototype.filter.call(document.querySelectorAll('img'),function(el){return !el.hasAttribute('alt');}).length;
       var inputs=document.querySelectorAll('input:not([type=hidden]):not([type=file]),textarea,select');
       inputs.forEach(function(el,i){if(i>30)return;try{
