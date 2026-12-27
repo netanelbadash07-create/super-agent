@@ -385,9 +385,18 @@ export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, fi
   await deps.log(security.length ? `בדיקת אבטחה: ${security.length} ממצאים (${security.filter((i) => i.severity !== 'minor').length} חשובים)` : 'בדיקת אבטחה: לא נמצאו בעיות');
   let runtime: RuntimeReport | null = null;
   if (!issues.some((i) => i.severity === 'critical' && i.file === 'index.html')) {
-    runtime = await deps.runtimeTest(bundle(files, TEST_HARNESS), projectId);
-    issues.push(...runtimeIssues(runtime));
-    issues.push(...dataPersistenceIssues(spec, runtime));
+    try {
+      runtime = await deps.runtimeTest(bundle(files, TEST_HARNESS), projectId);
+      if (!runtime) {
+        issues.push({ severity: 'major', file: '*', message: 'בדיקת הריצה לא החזירה תוצאה. אין לסמן את האפליקציה כתקינה בלי אימות התנהגותי; יש לבדוק את סביבת ההרצה ולנסות שוב.' });
+      } else {
+        issues.push(...runtimeIssues(runtime));
+        issues.push(...dataPersistenceIssues(spec, runtime));
+      }
+    } catch (e: any) {
+      const reason = String(e?.message ?? e).slice(0, 180);
+      issues.push({ severity: 'major', file: '*', message: `בדיקת הריצה נכשלה ולא אומתה: ${reason}. אין לסמן את האפליקציה כתקינה בלי בדיקה התנהגותית מוצלחת.` });
+    }
   }
   let review = '';
   try {
