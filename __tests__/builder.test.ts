@@ -450,6 +450,7 @@ test('developer receives a concrete design contract and must implement every sig
   expect(prompt).toContain('signature_elements');
   expect(prompt).toContain('screens[].layout');
   expect(prompt).toContain('כל signature_element חייב להופיע כרכיב ממשי');
+  expect(prompt).toContain('כל unique_element שמוגדר בתוך screens[]');
   expect(prompt).toContain('אייקונים/איורים מקוריים ב־SVG');
   expect(prompt).toContain('מובייל קודם');
   expect(prompt).toContain('מוצר SaaS/מובייל מסחרי של צוות מקצועי');
