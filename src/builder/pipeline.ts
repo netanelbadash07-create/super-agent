@@ -270,7 +270,10 @@ export function implementationContractIssues(spec: Spec, files: GenFile[]): Stat
     const token = implementationContractToken(screen.name);
     if (token && !hasVisibleContractMarker(html, 'data-product-screen', token)) issues.push({ severity: 'major', file: 'index.html', message: 'מימוש חסר: המסך "' + screen.name + '" לא סומן על רכיב גלוי בממשק כ־data-product-screen="' + token + '"' });
   }
-  const signatures = spec.design?.signature_elements ?? [];
+  const signatures = Array.from(new Set([
+    ...(spec.design?.signature_elements ?? []),
+    ...(spec.screens ?? []).flatMap((screen) => screen.unique_elements ?? []),
+  ].map((value) => String(value).trim()).filter(Boolean)));
   for (const signature of signatures) {
     const token = implementationContractToken(signature);
     if (token && !hasVisibleContractMarker(html, 'data-product-signature', token)) issues.push({ severity: 'major', file: 'index.html', message: 'מימוש חסר: רכיב החתימה "' + signature + '" לא קיים כרכיב גלוי בממשק עם data-product-signature="' + token + '"' });
