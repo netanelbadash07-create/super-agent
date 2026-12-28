@@ -61,14 +61,14 @@ export function staticCheck(files: GenFile[]): StaticIssue[] {
   }
   if (!/<html[\s>]/i.test(index.content) || !/<\/html>/i.test(index.content)) issues.push({ severity: 'critical', file: 'index.html', message: 'מבנה HTML לא שלם' });
   // IDs connect in-page navigation, labels and interactive controls; catch broken contracts before runtime.
-  const ids = Array.from(index.content.matchAll(/\\bid\\s*=\\s*["']([^"'\\s]+)["']/gi), (m) => m[1]);
+  const ids = Array.from(index.content.matchAll(/\bid\s*=\s*["']([^"'\s]+)["']/gi), (m) => m[1]);
   const idCounts = new Map<string, number>();
   for (const id of ids) idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
   for (const [id, count] of idCounts) {
     if (count > 1) issues.push({ severity: 'major', file: 'index.html', message: `מזהה HTML כפול "${id}" מופיע ${count} פעמים ועלול לשבור ניווט וקישור בין רכיבים` });
   }
   const knownIds = new Set(ids);
-  const fragmentTargets = Array.from(index.content.matchAll(/\\bhref\\s*=\\s*["']#([^"'\\s]+)["']/gi), (m) => m[1]).filter((id) => id && id !== 'top');
+  const fragmentTargets = Array.from(index.content.matchAll(/\bhref\s*=\s*["']#([^"'\s]+)["']/gi), (m) => m[1]).filter((id) => id && id !== 'top');
   for (const id of new Set(fragmentTargets)) {
     if (!knownIds.has(id)) issues.push({ severity: 'major', file: 'index.html', message: `קישור ניווט פנימי מפנה ליעד "#${id}" שאינו קיים במסמך` });
   }
