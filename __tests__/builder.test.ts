@@ -201,6 +201,14 @@ test('runtime accessibility audit accepts controls with labels and images with a
   expect(runtimeIssues(r).filter((i) => i.message.includes('נגיש'))).toEqual([]);
 });
 
+test('runtime QA fails closed when the harness returns an unfinished report', () => {
+  const partial = { errors: [], consoleErrors: [], clicked: 0, inputs: 0, forms: 0, title: 'בדיקה', textLength: 100, buttons: 1, done: false } as any;
+  const issues = runtimeIssues(partial);
+  expect(issues).toHaveLength(1);
+  expect(issues[0].severity).toBe('critical');
+  expect(issues[0].message).toContain('דוח חלקי בלבד');
+});
+
 test('runtime harness catches a broken app', async () => {
   const r = await jsdomRuntimeTest(bundle(parseFileBlocks(files(BAD_JS)), TEST_HARNESS));
   expect(r!.errors.length).toBeGreaterThan(0);
