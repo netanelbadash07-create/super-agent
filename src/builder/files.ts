@@ -84,7 +84,8 @@ export function securityCheck(files: GenFile[]): StaticIssue[] {
     if (/["'`]\s*javascript:/i.test(c)) add('major', f.path, 'קישור javascript: מסוכן');
     if (/document\.write\s*\(/.test(c)) add('major', f.path, 'document.write מאפשר הזרקת קוד');
     if (/\.(innerHTML|outerHTML)\s*\+?=/.test(c) || /insertAdjacentHTML\s*\(/.test(c)) {
-      if (!/(escape|esc|sanitize|textContent|createTextNode)/i.test(c)) add('major', f.path, 'מכניסים HTML בלי ניקוי. טקסט שהמשתמשת מקלידה צריך לעבור דרך textContent או פונקציית ניקוי');
+      // Do not let an unrelated textContent call hide a separate unsafe HTML sink.
+      add('major', f.path, 'מכניסים HTML בלי ניקוי. טקסט שהמשתמשת מקלידה צריך לעבור דרך textContent או פונקציית ניקוי');
     }
     if (/localStorage\.setItem\(\s*["'`][^"'`]*(password|passwd|סיסמ|token|secret)/i.test(c)) add('major', f.path, 'שמירת סיסמה או מפתח ב־localStorage');
     if (/target=["']_blank["'](?![^>]*rel=["'][^"']*noopener)/i.test(c)) add('minor', f.path, 'קישור לחלון חדש בלי rel="noopener"');
