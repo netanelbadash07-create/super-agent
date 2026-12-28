@@ -251,6 +251,10 @@ describe('security review of studio apps', () => {
     expect(m).toContain('minor:אבטחה: קישור לחלון חדש');
     expect(m).toContain('major:אבטחה: הטמעת אתר חיצוני');
   });
+  test('does not let an unrelated textContent use hide an unsafe HTML injection sink', () => {
+    const findings = securityCheck([{ path: 'app.js', content: "label.textContent = 'בטוח'; list.innerHTML = userInput;" }]);
+    expect(findings.some((issue) => issue.severity === 'major' && issue.message.includes('מכניסים HTML בלי ניקוי'))).toBe(true);
+  });
   test('flags remote image, media, and CSS assets that break offline apps', () => {
     const remoteHtml = securityCheck([{ path: 'index.html', content: '<img src="https://cdn.example.com/photo.webp"><video src="//media.example.com/demo.mp4"></video>' }]);
     expect(remoteHtml.some((issue) => issue.severity === 'major' && issue.message.includes('טעינת תמונה'))).toBe(true);
