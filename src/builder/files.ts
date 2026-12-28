@@ -144,7 +144,7 @@ export function isPreviewNavigationAllowed(requestUrl: string, baseUrl: string):
 /** Script injected first into the test run: records errors and runs a smoke test of the UI. */
 export const TEST_HARNESS = `<script>
 (function(){
-  var R={errors:[],consoleErrors:[],clicked:0,effectiveClicks:0,inertButtons:0,inputs:0,forms:0,storageWrites:0,storageKeys:0,title:'',textLength:0,buttons:0,done:false};
+  var R={errors:[],consoleErrors:[],clicked:0,effectiveClicks:0,inertButtons:0,inputs:0,forms:0,storageWrites:0,storageKeys:0,inputStorageWrites:0,clickStorageWrites:0,formStorageWrites:0,storageReadBackFailures:0,title:'',textLength:0,buttons:0,done:false};
   function post(){try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'qa',result:R}));}catch(e){} if(window.__qaDone)window.__qaDone(R);try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'qa',result:R},'*');}catch(e){}}
   function wait(ms){return new Promise(function(resolve){setTimeout(resolve,ms);});}
   function snapshot(){
@@ -152,7 +152,8 @@ export const TEST_HARNESS = `<script>
     try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);stored.push(k+':'+localStorage.getItem(k));}}catch(e){}
     return window.location.href+'|'+body+'|'+JSON.stringify(stored);
   }
-  try{var originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){R.storageWrites++;return originalSetItem.call(this,k,v);};}catch(e){}
+  var phase='idle';
+  try{var originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){R.storageWrites++;if(phase==='input')R.inputStorageWrites++;if(phase==='click')R.clickStorageWrites++;if(phase==='form')R.formStorageWrites++;var result=originalSetItem.call(this,k,v);try{if(this.getItem(k)!==String(v))R.storageReadBackFailures++;}catch(readError){R.storageReadBackFailures++;}return result;};}catch(e){}
   window.addEventListener('error',function(e){R.errors.push(String(e.message||e.error||'error')+(e.lineno?(' @'+e.lineno):''));});
   window.addEventListener('unhandledrejection',function(e){R.errors.push('Unhandled promise: '+String(e.reason&&e.reason.message||e.reason));});
   var ce=console.error;console.error=function(){try{R.consoleErrors.push(Array.prototype.join.call(arguments,' ').slice(0,300));}catch(x){} ce&&ce.apply(console,arguments);};
@@ -184,16 +185,16 @@ export const TEST_HARNESS = `<script>
         else if(el.type==='checkbox'||el.type==='radio'){el.checked=true;}
         else if(el.type==='email'){el.value='test@example.com';}
         else{el.value='בדיקה';}
-        el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));R.inputs++;
+        phase='input';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));phase='idle';R.inputs++;
       }catch(e){R.errors.push('input: '+e.message);}});
       var btns=Array.prototype.slice.call(document.querySelectorAll('button,[role=button],a[href^="#"],nav a,.tab'));
       R.buttons=btns.length;
       for(var j=0;j<Math.min(btns.length,25);j++){
         var before=snapshot();
-        try{btns[j].click();R.clicked++;await wait(100);if(snapshot()!==before)R.effectiveClicks++;else R.inertButtons++;}
+        try{phase='click';btns[j].click();phase='idle';R.clicked++;await wait(100);if(snapshot()!==before)R.effectiveClicks++;else R.inertButtons++;}
         catch(e){R.errors.push('click: '+e.message);}
       }
-      document.querySelectorAll('form').forEach(function(f,i){if(i>5)return;try{f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));R.forms++;}catch(e){R.errors.push('submit: '+e.message);}});
+      document.querySelectorAll('form').forEach(function(f,i){if(i>5)return;try{phase='form';f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));phase='idle';R.forms++;}catch(e){phase='idle';R.errors.push('submit: '+e.message);}});
       await wait(150);
       try{R.storageKeys=localStorage.length;}catch(e){}
     }catch(e){R.errors.push('smoke: '+e.message);}
@@ -207,6 +208,7 @@ export interface RuntimeReport {
   errors: string[]; consoleErrors: string[]; clicked: number; inputs: number; forms: number;
   title: string; textLength: number; buttons: number; done: boolean;
   effectiveClicks?: number; inertButtons?: number; storageWrites?: number; storageKeys?: number;
+  inputStorageWrites?: number; clickStorageWrites?: number; formStorageWrites?: number; storageReadBackFailures?: number;
   unlabeledInputs?: number; unnamedButtons?: number; imagesWithoutAlt?: number; customButtonsWithoutTabindex?: number;
 }
 
@@ -222,6 +224,7 @@ export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
   if ((r.customButtonsWithoutTabindex ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.customButtonsWithoutTabindex} רכיבי role=button שאינם נגישים למקלדת; יש להוסיף tabindex="0" או להשתמש בכפתור HTML רגיל` });
   if ((r.imagesWithoutAlt ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.imagesWithoutAlt} תמונות ללא מאפיין alt; יש להוסיף תיאור או alt ריק לתמונה דקורטיבית` });
   if (r.buttons > 0 && r.clicked > 0 && (r.effectiveClicks ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'לחיצה על הכפתורים שנבדקו לא שינתה את הממשק או את הנתונים; ייתכן שיש כפתורי דמה' });
-  if (r.forms > 0 && (r.storageWrites ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'הטפסים שנבדקו לא שמרו נתונים ב־localStorage' });
+  if (r.forms > 0 && (r.formStorageWrites ?? r.storageWrites ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'הטפסים שנבדקו לא שמרו נתונים ב־localStorage בזמן שליחה' });
+  if ((r.storageReadBackFailures ?? 0) > 0) issues.push({ severity: 'major', file: '*', message: 'נמצאו כתיבות לאחסון שלא ניתן היה לקרוא בחזרה; שמירת הנתונים אינה מאומתת' });
   return issues;
 }
