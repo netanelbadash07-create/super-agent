@@ -670,6 +670,33 @@ describe('product-specific plan quality gates', () => {
   });
 });
 
+describe('five-category planning regression', () => {
+  test.each([
+    ['חנות אונליין למוצרי ספורט', /מסחר: גילוי וחיפוש מוצרים.*פרטי מוצר.*סל/],
+    ['רשת חברתית לשיתוף תמונות', /קהילה: פיד.*יצירה.*תגובות.*פרופיל/],
+    ['מערכת CRM לניהול לקוחות', /ניהול: תור עבודה.*פרטי רשומה.*שינוי סטטוס/],
+    ['אפליקציית בריאות וכושר', /בריאות וכושר: מטרות.*תוכנית אישית.*רישום פעילות/],
+    ['כלי AI לכתיבת תוכן', /כלי AI: קלט.*מצב יצירה.*תוצאה.*עריכה/],
+  ])('passes domain-specific product guidance to the planner for %s', async (description, expectedGuidance) => {
+    const fake = fakeGemini([textReply(JSON.stringify(SPEC))]);
+    const engine = new GeminiEngine({ apiKey: 'K', fetchImpl: fake.impl, sleep: async () => {} });
+    await makeSpec({ engine: () => engine } as any, description);
+    const plannerPrompt = fake.calls[0].body.contents[0].parts[0].text;
+    expect(plannerPrompt).toMatch(expectedGuidance);
+    expect(plannerPrompt).toContain('אל תתחיל מתבנית מוכנה');
+    expect(plannerPrompt).toContain('אל תחזור על אותו מבנה בכל המסכים');
+  });
+
+  test('does not force an unfamiliar idea into a known product category', async () => {
+    const fake = fakeGemini([textReply(JSON.stringify(SPEC))]);
+    const engine = new GeminiEngine({ apiKey: 'K', fetchImpl: fake.impl, sleep: async () => {} });
+    await makeSpec({ engine: () => engine } as any, 'מיזם לתיאום החלפת כישורים בין שכנים בבניין');
+    const plannerPrompt = fake.calls[0].body.contents[0].parts[0].text;
+    expect(plannerPrompt).toContain('אין להניח קטגוריה מוכרת');
+    expect(plannerPrompt).toContain('הסק את המוצר מהבעיה');
+  });
+});
+
 describe('freeform product intelligence', () => {
   test.each([
     ['משחק אסטרטגיה', /לולאת משחק.*חוקים.*משאבים/],
