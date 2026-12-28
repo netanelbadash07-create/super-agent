@@ -148,6 +148,13 @@ test('planned data entities require runtime evidence of persistence', () => {
   expect(dataPersistenceIssues({ data: [] } as any, noWrite)).toEqual([]);
   expect(dataPersistenceIssues(spec as any, null)).toEqual([]);
 });
+test('runtime QA does not mistake unrelated writes for form persistence and flags failed read-back', () => {
+  const unrelatedWrite = { errors: [], consoleErrors: [], clicked: 1, inputs: 1, forms: 1, title: 'בדיקה', textLength: 40, buttons: 1, done: true, storageWrites: 1, formStorageWrites: 0 } as any;
+  expect(runtimeIssues(unrelatedWrite).some((issue) => issue.message.includes('בזמן שליחה'))).toBe(true);
+  const failedReadBack = { ...unrelatedWrite, forms: 0, formStorageWrites: 0, storageReadBackFailures: 1 } as any;
+  expect(runtimeIssues(failedReadBack).some((issue) => issue.message.includes('לקרוא בחזרה'))).toBe(true);
+});
+
 test('runtime harness rejects inert buttons and forms that do not persist data', async () => {
   const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת פעולות</h1><button type="button">כפתור ללא פעולה</button><form><label>שם<input id="name"></label><button type="submit">שמירה</button></form></body></html>';
   const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
