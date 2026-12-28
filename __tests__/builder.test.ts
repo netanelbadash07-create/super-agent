@@ -693,7 +693,7 @@ describe('five-category planning regression', () => {
     await makeSpec({ engine: () => engine } as any, 'מיזם לתיאום החלפת כישורים בין שכנים בבניין');
     const plannerPrompt = fake.calls[0].body.contents[0].parts[0].text;
     expect(plannerPrompt).toContain('אין להניח קטגוריה מוכרת');
-    expect(plannerPrompt).toContain('הסק את המוצר מהבעיה');
+    expect(plannerPrompt).toContain('הסק את המודל, הפעולות והחוויה מהבעיה');
   });
 });
 
