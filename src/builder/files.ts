@@ -144,7 +144,7 @@ export function isPreviewNavigationAllowed(requestUrl: string, baseUrl: string):
 /** Script injected first into the test run: records errors and runs a smoke test of the UI. */
 export const TEST_HARNESS = `<script>
 (function(){
-  var R={errors:[],consoleErrors:[],clicked:0,effectiveClicks:0,inertButtons:0,inputs:0,forms:0,storageWrites:0,storageKeys:0,title:'',textLength:0,buttons:0,done:false};
+  var R={errors:[],consoleErrors:[],clicked:0,effectiveClicks:0,inertButtons:0,inputs:0,forms:0,storageWrites:0,formStorageWrites:0,storageKeys:0,title:'',textLength:0,buttons:0,done:false};
   function post(){try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'qa',result:R}));}catch(e){} if(window.__qaDone)window.__qaDone(R);try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'qa',result:R},'*');}catch(e){}}
   function wait(ms){return new Promise(function(resolve){setTimeout(resolve,ms);});}
   function snapshot(){
@@ -193,8 +193,13 @@ export const TEST_HARNESS = `<script>
         try{btns[j].click();R.clicked++;await wait(100);if(snapshot()!==before)R.effectiveClicks++;else R.inertButtons++;}
         catch(e){R.errors.push('click: '+e.message);}
       }
-      document.querySelectorAll('form').forEach(function(f,i){if(i>5)return;try{f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));R.forms++;}catch(e){R.errors.push('submit: '+e.message);}});
-      await wait(150);
+      var forms=Array.prototype.slice.call(document.querySelectorAll('form'));
+      for(var fi=0;fi<Math.min(forms.length,6);fi++){
+        var form=forms[fi];var writesBefore=R.storageWrites;
+        try{form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));R.forms++;await wait(60);R.formStorageWrites=(R.formStorageWrites||0)+Math.max(0,R.storageWrites-writesBefore);}
+        catch(e){R.errors.push('submit: '+e.message);}
+      }
+      await wait(90);
       try{R.storageKeys=localStorage.length;}catch(e){}
     }catch(e){R.errors.push('smoke: '+e.message);}
     R.done=true;post();
@@ -206,7 +211,7 @@ export const TEST_HARNESS = `<script>
 export interface RuntimeReport {
   errors: string[]; consoleErrors: string[]; clicked: number; inputs: number; forms: number;
   title: string; textLength: number; buttons: number; done: boolean;
-  effectiveClicks?: number; inertButtons?: number; storageWrites?: number; storageKeys?: number;
+  effectiveClicks?: number; inertButtons?: number; storageWrites?: number; formStorageWrites?: number; storageKeys?: number;
   unlabeledInputs?: number; unnamedButtons?: number; imagesWithoutAlt?: number; customButtonsWithoutTabindex?: number;
 }
 
@@ -222,6 +227,6 @@ export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
   if ((r.customButtonsWithoutTabindex ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.customButtonsWithoutTabindex} רכיבי role=button שאינם נגישים למקלדת; יש להוסיף tabindex="0" או להשתמש בכפתור HTML רגיל` });
   if ((r.imagesWithoutAlt ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.imagesWithoutAlt} תמונות ללא מאפיין alt; יש להוסיף תיאור או alt ריק לתמונה דקורטיבית` });
   if (r.buttons > 0 && r.clicked > 0 && (r.effectiveClicks ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'לחיצה על הכפתורים שנבדקו לא שינתה את הממשק או את הנתונים; ייתכן שיש כפתורי דמה' });
-  if (r.forms > 0 && (r.storageWrites ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'הטפסים שנבדקו לא שמרו נתונים ב־localStorage' });
+  if (r.forms > 0 && (r.formStorageWrites ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'שליחת הטפסים שנבדקו לא שמרה נתונים ב־localStorage; כתיבה בזמן הקלדה בלבד אינה נחשבת לשמירת טופס' });
   return issues;
 }
