@@ -133,7 +133,10 @@ test('runtime harness verifies real button effects and form persistence', async 
   const r = await jsdomRuntimeTest(bundle(parseFileBlocks(files(GOOD_JS)), TEST_HARNESS));
   expect(r!.effectiveClicks).toBeGreaterThan(0);
   expect(r!.storageWrites).toBeGreaterThan(0);
+  expect(r!.formStorageWrites).toBeGreaterThan(0);
+  expect(r!.storageReadBackFailures).toBe(0);
   expect(runtimeIssues(r).some((i) => i.message.includes('כפתורי דמה'))).toBe(false);
+  expect(runtimeIssues(r).some((i) => i.message.includes('בזמן שליחה'))).toBe(false);
 });
 
 test('planned data entities require runtime evidence of persistence', () => {
