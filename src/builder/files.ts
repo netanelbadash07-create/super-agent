@@ -217,6 +217,7 @@ export interface RuntimeReport {
 
 export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
   if (!r) return [{ severity: 'critical', file: '*', message: 'הבדיקה בזמן ריצה לא הסתיימה (האפליקציה נתקעה או לא נטענה)' }];
+  if (!r.done) return [{ severity: 'critical', file: '*', message: 'בדיקת זמן הריצה החזירה דוח חלקי בלבד; אין לאשר את האפליקציה לפני שהבדיקה מסתיימת' }];
   const issues: StaticIssue[] = [];
   for (const e of Array.from(new Set(r.errors)).slice(0, 10)) issues.push({ severity: 'critical', file: '*', message: `שגיאת JavaScript: ${e}` });
   for (const e of Array.from(new Set(r.consoleErrors)).slice(0, 5)) issues.push({ severity: 'major', file: '*', message: `console.error: ${e}` });
