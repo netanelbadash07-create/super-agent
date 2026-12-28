@@ -2,9 +2,9 @@ name: SUPER AGENT CI
 
 on:
   pull_request:
-    branches: [main, feat/freeform-product-intelligence, feat/builder-navigation-integrity, feat/builder-data-persistence-verification]
+    branches: [main, feat/freeform-product-intelligence, feat/builder-navigation-integrity, feat/builder-data-persistence-verification, feat/builder-category-regression]
   push:
-    branches: [main, feat/professional-visual-quality-bar, feat/builder-navigation-integrity, feat/builder-data-persistence-verification, feat/builder-category-regression]
+    branches: [main, feat/professional-visual-quality-bar, feat/builder-navigation-integrity, feat/builder-data-persistence-verification, feat/builder-category-regression, feat/builder-category-runtime-qa]
   workflow_dispatch:
 
 permissions:
