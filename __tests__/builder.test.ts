@@ -464,6 +464,21 @@ test('product planning validates screen components, external dependencies and de
   expect(issues).toContain('צבע המותג הראשי אינו קוד HEX תקין');
 });
 
+test('product planning detects duplicates despite case and whitespace differences', () => {
+  const issues = specQualityIssues({
+    ...SPEC,
+    screens: [
+      { ...SPEC.screens[0], name: 'ראשי' },
+      { ...SPEC.screens[0], name: ' ראשי  ' , unique_elements: ['רכיב אחר'] },
+    ],
+    flows: ['פתיחת כרטיס לקוח ועדכון הפרטים במערכת', ' פתיחת כרטיס לקוח ועדכון הפרטים במערכת '],
+    data: [{ entity: 'לקוח', fields: ['שם', 'טלפון'] }, { entity: ' לקוח ', fields: ['מזהה', 'כתובת'] }],
+  });
+  expect(issues).toContain('שם המסך " ראשי  " חוזר');
+  expect(issues).toContain('נמצאו זרימות משתמש כפולות; יש לתאר מסלולים שונים במוצר');
+  expect(issues).toContain('ישות הנתונים " לקוח " מוגדרת יותר מפעם אחת');
+});
+
 test('product planning rejects duplicate or vague success criteria', () => {
   const issues = specQualityIssues({ ...SPEC, success_criteria: ['עובד', 'עובד'] });
   expect(issues).toContain('קריטריוני הצלחה חייבים להיות מדידים ומפורטים, לא כותרות כלליות');
