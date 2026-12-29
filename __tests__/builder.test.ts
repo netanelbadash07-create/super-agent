@@ -62,6 +62,21 @@ test('static checks reject in-page navigation links with missing targets', () =>
   expect(issues.some((issue) => issue.severity === 'major' && issue.message.includes('יעד "#settings" שאינו קיים'))).toBe(true);
 });
 
+test('static navigation checks ignore IDs inside comments and inline script strings', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body><!-- <div id="home"></div><a href="#ghost"> --><main id="home"></main><script>var example = \'<section id="home"><a href="#ghost">\';</script><a href="#home">בית</a></body></html>' },
+  ]);
+  expect(issues.some((issue) => issue.message.includes('מזהה HTML כפול "home"'))).toBe(false);
+  expect(issues.some((issue) => issue.message.includes('יעד "#ghost"'))).toBe(false);
+});
+
+test('static navigation checks support valid unquoted HTML id and href attributes', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir=rtl><head><meta name=viewport></head><body><nav><a href=#settings>הגדרות</a></nav><main id=settings></main></body></html>' },
+  ]);
+  expect(issues.some((issue) => issue.message.includes('ניווט פנימי') || issue.message.includes('מזהה HTML כפול'))).toBe(false);
+});
+
 test('static checks accept valid unique in-page navigation targets', () => {
   const issues = staticCheck([
     { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body><nav><a href="#settings">הגדרות</a></nav><main id="settings"></main></body></html>' },
