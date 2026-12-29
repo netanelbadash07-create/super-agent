@@ -368,7 +368,7 @@ function designQualityIssues(d: any, spec: Spec): string[] {
   const rawLayouts = Array.isArray(d?.screens) ? d.screens : [];
   const namedLayouts = rawLayouts.filter((s: any) => s && typeof s.name === 'string' && s.name.trim());
   if (namedLayouts.length !== rawLayouts.length) problems.push('יש קומפוזיציה ללא שם מסך תקין');
-  const declaredNames = namedLayouts.map((s: any) => normalizeScreenName(s.name));
+  const declaredNames: string[] = namedLayouts.map((s: any) => normalizeScreenName(s.name));
   const expectedNames = new Set((spec.screens ?? []).map((s) => normalizeScreenName(s.name)));
   const counts = new Map<string, number>();
   for (const name of declaredNames) counts.set(name, (counts.get(name) ?? 0) + 1);
