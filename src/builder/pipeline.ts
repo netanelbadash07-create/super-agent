@@ -189,8 +189,37 @@ export function specQualityIssues(s: any): string[] {
   if (typeof s?.visual_direction !== 'string' || s.visual_direction.trim().length < 25) issues.push('חסרה שפה חזותית קונקרטית');
   if (!Array.isArray(s?.avoid_patterns) || !s.avoid_patterns.some((x: any) => String(x).trim().length >= 4)) issues.push('לא הוגדרו דפוסים גנריים שאסור לממש במוצר הזה');
   if (!Array.isArray(s?.flows) || !s.flows.length) issues.push('לא הוגדרו זרימות משתמש');
+  else {
+    if (s.flows.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 זרימות משתמש');
+    const flows = s.flows.map((x: any) => String(x ?? '').trim());
+    if (flows.some((x: string) => x.length < 20)) issues.push('כל זרימת משתמש חייבת לתאר פעולה ותוצאה, ולא רק כותרת קצרה');
+    if (new Set(flows.map((x: string) => x.toLowerCase())).size !== flows.length) issues.push('נמצאו זרימות משתמש כפולות; יש לתאר מסלולים שונים במוצר');
+  }
+  if (!Array.isArray(s?.data)) issues.push('מודל הנתונים חייב להיות מערך ישויות מפורש');
+  else {
+    if (s.data.length > 20) issues.push('מודל הנתונים חורג מהמגבלה של 20 ישויות');
+    const entities = new Set<string>();
+    for (const entity of s.data) {
+      const name = String(entity?.entity ?? '').trim();
+      const key = name.toLowerCase();
+      if (name.length < 2) issues.push('נמצאה ישות נתונים ללא שם ברור');
+      else if (entities.has(key)) issues.push(`ישות הנתונים "${name}" מוגדרת יותר מפעם אחת`);
+      else entities.add(key);
+      if (!Array.isArray(entity?.fields) || entity.fields.length < 2) issues.push(`לישות "${name || '?'}" נדרשים לפחות שני שדות נתונים מוגדרים`);
+      else {
+        const fields = entity.fields.map((x: any) => String(x ?? '').trim().toLowerCase());
+        if (fields.some((x: string) => !x)) issues.push(`לישות "${name || '?'}" יש שדה ריק`);
+        if (new Set(fields).size !== fields.length) issues.push(`לישות "${name || '?'}" יש שדות כפולים`);
+      }
+    }
+  }
   if (!Array.isArray(s?.success_criteria) || s.success_criteria.length < 2) issues.push('נדרשים לפחות שני קריטריוני הצלחה');
-  else if (s.success_criteria.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 קריטריוני הצלחה');
+  else {
+    if (s.success_criteria.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 קריטריוני הצלחה');
+    const criteria = s.success_criteria.map((x: any) => String(x ?? '').trim());
+    if (criteria.some((x: string) => x.length < 12)) issues.push('קריטריוני הצלחה חייבים להיות מדידים ומפורטים, לא כותרות כלליות');
+    if (new Set(criteria.map((x: string) => x.toLowerCase())).size !== criteria.length) issues.push('נמצאו קריטריוני הצלחה כפולים');
+  }
   return issues;
 }
 
