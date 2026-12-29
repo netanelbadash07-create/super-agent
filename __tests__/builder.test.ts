@@ -162,6 +162,16 @@ test('planned data entities require runtime evidence of persistence', () => {
   expect(dataPersistenceIssues({ data: [] } as any, noWrite)).toEqual([]);
   expect(dataPersistenceIssues(spec as any, null)).toEqual([]);
 });
+test('runtime harness recognizes live checkbox and radio state changes as effective interactions', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת מצב חי</h1><input id="choice" type="checkbox"><button type="button" id="toggle">החלף מצב</button><script>document.getElementById("toggle").addEventListener("click",function(){document.getElementById("choice").checked=!document.getElementById("choice").checked;});</script></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.clicked).toBeGreaterThan(0);
+  expect(r!.effectiveClicks).toBeGreaterThan(0);
+  expect(r!.inertButtons).toBe(0);
+  expect(runtimeIssues(r).some((i) => i.message.includes('כפתורי דמה'))).toBe(false);
+});
+
 test('runtime harness rejects inert buttons and forms that do not persist data', async () => {
   const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת פעולות</h1><button type="button">כפתור ללא פעולה</button><form><label>שם<input id="name"></label><button type="submit">שמירה</button></form></body></html>';
   const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
