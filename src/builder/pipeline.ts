@@ -153,7 +153,7 @@ function layoutSimilarity(a: string, b: string): number {
 export function specQualityIssues(s: any): string[] {
   const issues: string[] = [];
   // Compare user-authored labels consistently without treating harmless whitespace/case differences as distinct.
-  const normalized = (value: any) => String(value ?? '').trim().replace(/\\s+/g, ' ').toLocaleLowerCase();
+  const normalized = (value: any) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   if (typeof s?.name !== 'string' || s.name.trim().length < 2) issues.push('שם מוצר ברור חסר');
   if (typeof s?.summary !== 'string' || s.summary.trim().length < 12) issues.push('תיאור קצר של המוצר חסר או כללי מדי');
   if (typeof s?.product_type !== 'string' || s.product_type.trim().length < 3) issues.push('סוג מוצר מדויק חסר');
