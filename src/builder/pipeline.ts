@@ -501,6 +501,10 @@ ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
     if (j.issues.some((item: any) => !item || !['critical', 'major', 'minor'].includes(item.severity) || typeof item.message !== 'string' || !item.message.trim() || (item.file !== undefined && typeof item.file !== 'string'))) {
       throw new Error('דוח ה־QA מכיל ממצא בפורמט לא תקין');
     }
+    const knownFiles = new Set(files.map((file) => file.path));
+    if (j.issues.some((item: any) => item.file !== undefined && item.file !== '*' && !knownFiles.has(item.file))) {
+      throw new Error('דוח ה־QA מפנה לקובץ שאינו קיים בפרויקט');
+    }
     review = j.summary.trim();
     for (const i of j.issues.slice(0, 10)) {
       if (['critical', 'major', 'minor'].includes(i.severity)) issues.push({ severity: i.severity, file: String(i.file ?? '*'), message: `QA: ${String(i.message ?? '')}` });
