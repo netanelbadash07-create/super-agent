@@ -17,7 +17,9 @@ export function utf8ByteLength(value: string): number {
 const PATH_RE = /^(?!.*\.\.)[a-z0-9][a-z0-9_\-/]*\.(html|css|js|json|md|svg|txt)$/i;
 
 export function isAllowedPath(p: string): boolean {
-  return PATH_RE.test(p) && !p.startsWith('/') && p.split('/').length <= 3;
+  if (!PATH_RE.test(p) || p.startsWith('/')) return false;
+  const segments = p.split('/');
+  return segments.length <= 3 && segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..') && !segments[segments.length - 1].startsWith('.');
 }
 
 /** Parse "=== FILE: path ===\n...\n=== END FILE ===" blocks. Tolerates code fences inside a block. */
@@ -60,6 +62,24 @@ export function staticCheck(files: GenFile[]): StaticIssue[] {
     return issues;
   }
   if (!/<html[\s>]/i.test(index.content) || !/<\/html>/i.test(index.content)) issues.push({ severity: 'critical', file: 'index.html', message: 'מבנה HTML לא שלם' });
+  // Inspect actual markup only: comments and inline scripts can contain example strings that are not DOM IDs.
+  const markup = index.content
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '');
+  const attributeValue = (match: RegExpMatchArray): string => match[1] ?? match[2] ?? match[3] ?? '';
+  // IDs connect in-page navigation, labels and interactive controls; support quoted and valid unquoted HTML attributes.
+  const ids = Array.from(markup.matchAll(/\sid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>\x60]+))/gi), (m) => attributeValue(m)).filter(Boolean);
+  const idCounts = new Map<string, number>();
+  for (const id of ids) idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+  for (const [id, count] of idCounts) {
+    if (count > 1) issues.push({ severity: 'major', file: 'index.html', message: `מזהה HTML כפול "${id}" מופיע ${count} פעמים ועלול לשבור ניווט וקישור בין רכיבים` });
+  }
+  const knownIds = new Set(ids);
+  const fragmentTargets = Array.from(markup.matchAll(/\shref\s*=\s*(?:"#([^"]*)"|'#([^']*)'|#([^\s"'=<>\x60]+))/gi), (m) => attributeValue(m)).filter((id) => id && id !== 'top');
+  for (const id of new Set(fragmentTargets)) {
+    if (!knownIds.has(id)) issues.push({ severity: 'major', file: 'index.html', message: `קישור ניווט פנימי מפנה ליעד "#${id}" שאינו קיים במסמך` });
+  }
   if (!/dir=["']rtl["']/i.test(index.content)) issues.push({ severity: 'minor', file: 'index.html', message: 'חסר dir="rtl"' });
   if (!/name=["']viewport["']/i.test(index.content)) issues.push({ severity: 'minor', file: 'index.html', message: 'חסר viewport לטלפון' });
   for (const ref of localRefs(index.content)) {
@@ -133,13 +153,17 @@ export function isPreviewNavigationAllowed(requestUrl: string, baseUrl: string):
 /** Script injected first into the test run: records errors and runs a smoke test of the UI. */
 export const TEST_HARNESS = `<script>
 (function(){
-  var R={errors:[],consoleErrors:[],clicked:0,effectiveClicks:0,inertButtons:0,inputs:0,forms:0,storageWrites:0,storageKeys:0,title:'',textLength:0,buttons:0,done:false};
+  var R={errors:[],consoleErrors:[],clicked:0,effectiveClicks:0,inertButtons:0,inputs:0,forms:0,storageWrites:0,interactionStorageWrites:0,formStorageWrites:0,storageKeys:0,title:'',textLength:0,buttons:0,done:false};
   function post(){try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'qa',result:R}));}catch(e){} if(window.__qaDone)window.__qaDone(R);try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'qa',result:R},'*');}catch(e){}}
   function wait(ms){return new Promise(function(resolve){setTimeout(resolve,ms);});}
   function snapshot(){
-    var body=document.body?document.body.innerHTML:'';var stored=[];
+    var body=document.body?document.body.innerHTML:'';var stored=[];var controls=[];
     try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);stored.push(k+':'+localStorage.getItem(k));}}catch(e){}
-    return window.location.href+'|'+body+'|'+JSON.stringify(stored);
+    // Live form-control properties do not necessarily update their HTML attributes (checkbox/radio checked state, for example).
+    try{Array.prototype.forEach.call(document.querySelectorAll('input,textarea,select,option,details'),function(el){
+      controls.push({tag:el.tagName,type:el.type||'',id:el.id||'',name:el.name||'',value:el.value,checked:!!el.checked,selected:!!el.selected,selectedIndex:el.selectedIndex,open:!!el.open,indeterminate:!!el.indeterminate});
+    });}catch(e){}
+    return window.location.href+'|'+body+'|'+JSON.stringify(controls)+'|'+JSON.stringify(stored);
   }
   try{var originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){R.storageWrites++;return originalSetItem.call(this,k,v);};}catch(e){}
   window.addEventListener('error',function(e){R.errors.push(String(e.message||e.error||'error')+(e.lineno?(' @'+e.lineno):''));});
@@ -148,7 +172,24 @@ export const TEST_HARNESS = `<script>
   window.alert=function(){};window.confirm=function(){return true;};window.prompt=function(){return 'בדיקה';};window.open=function(){return null;};
   async function smoke(){
     try{
+      var storageWritesAtStart=R.storageWrites;
       R.title=document.title;R.textLength=(document.body&&document.body.innerText||'').length;
+      // Check accessible names, not just visual presence, before exercising controls.
+      var hasAccessibleText=function(el){
+        if((el.getAttribute('aria-label')||'').trim()||(el.getAttribute('title')||'').trim())return true;
+        var refs=(el.getAttribute('aria-labelledby')||'').trim().split(/\s+/).filter(Boolean);
+        if(refs.length&&refs.some(function(id){var node=document.getElementById(id);return !!(node&&(node.innerText||node.textContent||'').trim());}))return true;
+        return !!((el.innerText||el.textContent||'').trim());
+      };
+      var labelFor=function(el){
+        if(hasAccessibleText(el))return true;
+        if(el.id&&Array.prototype.some.call(document.querySelectorAll('label[for]'),function(label){return label.htmlFor===el.id;}))return true;
+        return !!(el.closest&&el.closest('label'));
+      };
+      R.unlabeledInputs=Array.prototype.filter.call(document.querySelectorAll('input:not([type=hidden]):not([type=file]),textarea,select'),function(el){return !labelFor(el);}).length;
+      R.unnamedButtons=Array.prototype.filter.call(document.querySelectorAll('button,[role=button]'),function(el){return !hasAccessibleText(el);}).length;
+      R.customButtonsWithoutTabindex=Array.prototype.filter.call(document.querySelectorAll('[role=button]'),function(el){var tab=el.getAttribute('tabindex');return tab===null||Number(tab)<0;}).length;
+      R.imagesWithoutAlt=Array.prototype.filter.call(document.querySelectorAll('img'),function(el){return !el.hasAttribute('alt');}).length;
       var inputs=document.querySelectorAll('input:not([type=hidden]):not([type=file]),textarea,select');
       inputs.forEach(function(el,i){if(i>30)return;try{
         if(el.tagName==='SELECT'){if(el.options.length>1)el.selectedIndex=1;}
@@ -166,8 +207,14 @@ export const TEST_HARNESS = `<script>
         try{btns[j].click();R.clicked++;await wait(100);if(snapshot()!==before)R.effectiveClicks++;else R.inertButtons++;}
         catch(e){R.errors.push('click: '+e.message);}
       }
-      document.querySelectorAll('form').forEach(function(f,i){if(i>5)return;try{f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));R.forms++;}catch(e){R.errors.push('submit: '+e.message);}});
-      await wait(150);
+      var forms=Array.prototype.slice.call(document.querySelectorAll('form'));
+      for(var fi=0;fi<Math.min(forms.length,6);fi++){
+        var form=forms[fi];var writesBefore=R.storageWrites;
+        try{form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));R.forms++;await wait(60);R.formStorageWrites=(R.formStorageWrites||0)+Math.max(0,R.storageWrites-writesBefore);}
+        catch(e){R.errors.push('submit: '+e.message);}
+      }
+      await wait(90);
+      R.interactionStorageWrites=Math.max(0,R.storageWrites-storageWritesAtStart);
       try{R.storageKeys=localStorage.length;}catch(e){}
     }catch(e){R.errors.push('smoke: '+e.message);}
     R.done=true;post();
@@ -179,17 +226,23 @@ export const TEST_HARNESS = `<script>
 export interface RuntimeReport {
   errors: string[]; consoleErrors: string[]; clicked: number; inputs: number; forms: number;
   title: string; textLength: number; buttons: number; done: boolean;
-  effectiveClicks?: number; inertButtons?: number; storageWrites?: number; storageKeys?: number;
+  effectiveClicks?: number; inertButtons?: number; storageWrites?: number; interactionStorageWrites?: number; formStorageWrites?: number; storageKeys?: number;
+  unlabeledInputs?: number; unnamedButtons?: number; imagesWithoutAlt?: number; customButtonsWithoutTabindex?: number;
 }
 
 export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
   if (!r) return [{ severity: 'critical', file: '*', message: 'הבדיקה בזמן ריצה לא הסתיימה (האפליקציה נתקעה או לא נטענה)' }];
+  if (!r.done) return [{ severity: 'critical', file: '*', message: 'בדיקת זמן הריצה החזירה דוח חלקי בלבד; אין לאשר את האפליקציה לפני שהבדיקה מסתיימת' }];
   const issues: StaticIssue[] = [];
   for (const e of Array.from(new Set(r.errors)).slice(0, 10)) issues.push({ severity: 'critical', file: '*', message: `שגיאת JavaScript: ${e}` });
   for (const e of Array.from(new Set(r.consoleErrors)).slice(0, 5)) issues.push({ severity: 'major', file: '*', message: `console.error: ${e}` });
   if (r.textLength < 20) issues.push({ severity: 'critical', file: 'index.html', message: 'המסך כמעט ריק אחרי הטעינה' });
   if (r.buttons === 0 && r.inputs === 0) issues.push({ severity: 'major', file: 'index.html', message: 'אין באפליקציה כפתורים או שדות' });
+  if ((r.unlabeledInputs ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.unlabeledInputs} שדות ללא שם נגיש; יש להוסיף label או aria-label לכל שדה` });
+  if ((r.unnamedButtons ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.unnamedButtons} כפתורים ללא שם נגיש; יש להוסיף טקסט גלוי או aria-label` });
+  if ((r.customButtonsWithoutTabindex ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.customButtonsWithoutTabindex} רכיבי role=button שאינם נגישים למקלדת; יש להוסיף tabindex="0" או להשתמש בכפתור HTML רגיל` });
+  if ((r.imagesWithoutAlt ?? 0) > 0) issues.push({ severity: 'major', file: 'index.html', message: `נמצאו ${r.imagesWithoutAlt} תמונות ללא מאפיין alt; יש להוסיף תיאור או alt ריק לתמונה דקורטיבית` });
   if (r.buttons > 0 && r.clicked > 0 && (r.effectiveClicks ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'לחיצה על הכפתורים שנבדקו לא שינתה את הממשק או את הנתונים; ייתכן שיש כפתורי דמה' });
-  if (r.forms > 0 && (r.storageWrites ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'הטפסים שנבדקו לא שמרו נתונים ב־localStorage' });
+  if (r.forms > 0 && (r.formStorageWrites ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'שליחת הטפסים שנבדקו לא שמרה נתונים ב־localStorage; כתיבה בזמן הקלדה בלבד אינה נחשבת לשמירת טופס' });
   return issues;
 }

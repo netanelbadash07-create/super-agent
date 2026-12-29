@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, securityCheck, utf8ByteLength, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, type Checkpoint } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, VISUAL_FINISH_CONTRACT, PRODUCT_DISCOVERY_CONTRACT, type Checkpoint } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -8,7 +8,7 @@ import { jsdomRuntimeTest } from './jsdomRunner';
 import JSZip from 'jszip';
 
 const GOOD_HTML = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>לקוחות</title><link rel="stylesheet" href="styles.css"></head>
-<body data-product-screen="ראשי"><h1>ניהול לקוחות</h1><form id="f"><label>שם <input id="n"></label><button type="submit">הוסף</button></form><ul id="l"></ul><section aria-label="רכיבי מוצר"><span data-product-signature="ציר-זמן-מודגש">ציר זמן</span><span data-product-signature="מד-עוצמה-גרפי">מד עוצמה</span><span data-product-signature="סרגל-כלים-צף">כלים</span></section><script src="app.js"></script></body></html>`;
+<body data-product-screen="ראשי"><h1>ניהול לקוחות</h1><form id="f"><label>שם <input id="n"></label><button type="submit">הוסף</button></form><ul id="l"></ul><section aria-label="רכיבי מוצר"><span data-product-signature="ציר-זמן-מודגש">ציר זמן</span><span data-product-signature="מד-עוצמה-גרפי">מד עוצמה</span><span data-product-signature="סרגל-כלים-צף">כלים</span><span data-product-signature="תור-מעקבים-לפי-דחיפות">תור מעקבים לפי דחיפות</span></section><script src="app.js"></script></body></html>`;
 const GOOD_JS = `var KEY='clients';function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return []}}
 function render(){var l=document.getElementById('l');l.textContent='';load().forEach(function(c){var li=document.createElement('li');li.textContent=c;l.appendChild(li);});}
 document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var v=document.getElementById('n').value.trim();if(!v)return;var a=load();a.push(v);localStorage.setItem(KEY,JSON.stringify(a));render();});render();`;
@@ -16,7 +16,15 @@ const BAD_JS = `document.getElementById('missing').addEventListener('click', fun
 const files = (js: string) => `=== FILE: index.html ===\n${GOOD_HTML}\n=== END FILE ===\n=== FILE: styles.css ===\nbody{font-family:sans-serif}\n=== END FILE ===\n=== FILE: app.js ===\n${js}\n=== END FILE ===`;
 const DESIGN_OBJECT = { primary: '#0f766e', background: '#ffffff', text: '#111827', accent: '#f59e0b', font: 'Rubik', radius: 14, style: 'אולפן יצירה עם היררכיה טיפוגרפית דרמטית', visual_direction: 'שפת עיצוב ייחודית עם אזור עבודה מרכזי, טיפוגרפיה חזקה, משטחים כהים ונקודות צבע מדודות שמכוונות את המשתמש לפעולה.', layout_principles: ['אזור עבודה מרכזי רחב', 'כלים מופיעים בהקשר לפעולה', 'היררכיה טיפוגרפית ברורה'], signature_elements: ['ציר זמן מודגש', 'מד עוצמה גרפי', 'סרגל כלים צף'], navigation: 'ניווט פרויקטים ואזור עבודה', interaction_model: 'פעולות ישירות בתוך סביבת העבודה עם משוב מיידי', avoid_patterns: ['גריד כרטיסים גנרי'], components: ['ציר זמן אינטראקטיבי', 'מד עוצמה', 'סרגל כלים צף', 'חלונית פרויקט'], screens: [{ name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי, מסלולי שמע וסרגל כלים צף.' }] };
 const DESIGN = JSON.stringify(DESIGN_OBJECT);
-const SPEC = { name: 'לקוחות', summary: 'מערכת לניהול קשרי לקוחות לעסק קטן', product_type: 'מערכת CRM לעסק קטן', core_value: 'לרכז את כל הלקוחות והמעקבים במקום אחד', primary_workflow: 'פתיחת כרטיס לקוח, תיעוד שיחה וקביעת מעקב הבא', users: ['בעל עסק קטן ונציגי שירות'], navigation: 'ניווט צדדי בין לקוחות, משימות ודוחות', interaction_model: 'חיפוש לקוח, פתיחת כרטיס ועדכון היסטוריית קשר', visual_direction: 'סביבת עבודה עסקית צפופה ומאורגנת עם טיפוגרפיה ברורה', screens: [{ name: 'ראשי', purpose: 'סקירת לקוחות ומעקב יומי', layout: 'רשימת עבודה ממוקדת עם אזור חיפוש ופעולות מהירות', primary_action: 'פתיחת לקוח חדש', elements: ['חיפוש', 'רשימת לקוחות'] }], data: [{ entity: 'לקוח', fields: ['שם', 'טלפון', 'סטטוס'] }], flows: ['יצירת לקוח ועדכון פרטי קשר'], design: { primary: '#000', background: '#fff', style: '' }, success_criteria: ['אפשר להוסיף לקוח', 'אפשר לחפש לקוח קיים'], assumptions: [] };
+const SPEC = { name: 'לקוחות', summary: 'מערכת לניהול קשרי לקוחות לעסק קטן', product_type: 'מערכת CRM לעסק קטן', core_value: 'לרכז את כל הלקוחות והמעקבים במקום אחד', primary_workflow: 'פתיחת כרטיס לקוח, תיעוד שיחה וקביעת מעקב הבא', users: ['בעל עסק קטן ונציגי שירות'], navigation: 'ניווט צדדי בין לקוחות, משימות ודוחות', interaction_model: 'חיפוש לקוח, פתיחת כרטיס ועדכון היסטוריית קשר', visual_direction: 'סביבת עבודה עסקית צפופה ומאורגנת עם טיפוגרפיה ברורה', screens: [{ name: 'ראשי', purpose: 'סקירת לקוחות ומעקב יומי', layout: 'רשימת עבודה ממוקדת עם אזור חיפוש ופעולות מהירות', primary_action: 'פתיחת לקוח חדש', elements: ['חיפוש', 'רשימת לקוחות'], unique_elements: ['תור מעקבים לפי דחיפות'] }], data: [{ entity: 'לקוח', fields: ['שם', 'טלפון', 'סטטוס'] }], flows: ['יצירת לקוח ועדכון פרטי קשר'], avoid_patterns: ['גריד כרטיסים גנרי ללא קשר לזרימת העבודה'], design: { primary: '#000', background: '#fff', style: '' }, success_criteria: ['אפשר להוסיף לקוח', 'אפשר לחפש לקוח קיים'], assumptions: [] };
+
+test('visual finish contract sets professional craft quality without prescribing a copied template', () => {
+  expect(VISUAL_FINISH_CONTRACT).toContain('זהות מוצרית');
+  expect(VISUAL_FINISH_CONTRACT).toContain('תכנן בנפרד מובייל 360px ודסקטופ');
+  expect(VISUAL_FINISH_CONTRACT).toContain('אסור להעתיק את מבנה מסכי ההשראה');
+  expect(VISUAL_FINISH_CONTRACT).toContain('wireframe, CRUD בסיסי');
+  expect(VISUAL_FINISH_CONTRACT).toContain('מצבי empty/loading/error/success');
+});
 
 test('parses file blocks, including fenced content', () => {
   const f = parseFileBlocks('=== FILE: app.js ===\n```js\nx=1\n```\n=== END FILE ===');
@@ -29,6 +37,12 @@ test('path rules keep each project isolated', () => {
   expect(isAllowedPath('../etc/passwd.txt')).toBe(false);
   expect(isAllowedPath('/abs.js')).toBe(false);
   expect(isAllowedPath('a.exe')).toBe(false);
+  expect(isAllowedPath('assets//logo.svg')).toBe(false);
+  expect(isAllowedPath('assets///logo.svg')).toBe(false);
+  expect(isAllowedPath('assets/.js')).toBe(false);
+  expect(isAllowedPath('assets/.hidden.js')).toBe(false);
+  expect(isAllowedPath('assets/icons/logo.svg')).toBe(true);
+  expect(isAllowedPath('assets/icons/brand/logo.svg')).toBe(false);
 });
 
 test('static checks reject duplicate paths regardless of filename case', () => {
@@ -38,6 +52,42 @@ test('static checks reject duplicate paths regardless of filename case', () => {
     { path: 'APP.JS', content: 'override()' },
   ]);
   expect(issues.some((issue) => issue.severity === 'critical' && issue.message.includes('מופיע יותר מפעם אחת'))).toBe(true);
+});
+
+test('static checks reject duplicate HTML ids that can break screen navigation', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body><main id="home"></main><section id="home"></section></body></html>' },
+  ]);
+  expect(issues.some((issue) => issue.severity === 'major' && issue.message.includes('מזהה HTML כפול "home"'))).toBe(true);
+});
+
+test('static checks reject in-page navigation links with missing targets', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body><nav><a href="#settings">הגדרות</a></nav><main id="home"></main></body></html>' },
+  ]);
+  expect(issues.some((issue) => issue.severity === 'major' && issue.message.includes('יעד "#settings" שאינו קיים'))).toBe(true);
+});
+
+test('static navigation checks ignore IDs inside comments and inline script strings', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body><!-- <div id="home"></div><a href="#ghost"> --><main id="home"></main><script>var example = \'<section id="home"><a href="#ghost">\';</script><a href="#home">בית</a></body></html>' },
+  ]);
+  expect(issues.some((issue) => issue.message.includes('מזהה HTML כפול "home"'))).toBe(false);
+  expect(issues.some((issue) => issue.message.includes('יעד "#ghost"'))).toBe(false);
+});
+
+test('static navigation checks support valid unquoted HTML id and href attributes without matching data attributes', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir=rtl><head><meta name=viewport></head><body><nav><a data-href="#missing" href=#settings>הגדרות</a></nav><main data-id="fake" id=settings></main></body></html>' },
+  ]);
+  expect(issues.some((issue) => issue.message.includes('ניווט פנימי') || issue.message.includes('מזהה HTML כפול'))).toBe(false);
+});
+
+test('static checks accept valid unique in-page navigation targets', () => {
+  const issues = staticCheck([
+    { path: 'index.html', content: '<html dir="rtl"><head><meta name="viewport"></head><body><nav><a href="#settings">הגדרות</a></nav><main id="settings"></main></body></html>' },
+  ]);
+  expect(issues.some((issue) => issue.message.includes('ניווט פנימי') || issue.message.includes('מזהה HTML כפול'))).toBe(false);
 });
 
 test('security checks inspect executable files with uppercase extensions', () => {
@@ -97,6 +147,7 @@ test('runtime harness runs a working app with no errors', async () => {
   expect(r!.errors).toEqual([]);
   expect(r!.forms).toBe(1);
   expect(r!.storageWrites).toBeGreaterThan(0);
+  expect(r!.formStorageWrites).toBeGreaterThan(0);
   expect(runtimeIssues(r).filter((i) => i.severity === 'critical')).toEqual([]);
 });
 
@@ -104,25 +155,92 @@ test('runtime harness verifies real button effects and form persistence', async 
   const r = await jsdomRuntimeTest(bundle(parseFileBlocks(files(GOOD_JS)), TEST_HARNESS));
   expect(r!.effectiveClicks).toBeGreaterThan(0);
   expect(r!.storageWrites).toBeGreaterThan(0);
+  expect(r!.formStorageWrites).toBeGreaterThan(0);
   expect(runtimeIssues(r).some((i) => i.message.includes('כפתורי דמה'))).toBe(false);
 });
 
 test('planned data entities require runtime evidence of persistence', () => {
   const spec = { data: [{ entity: 'לקוחות', fields: ['name'] }] };
   const noWrite = { done: true, storageWrites: 0 } as any;
-  const persisted = { done: true, storageWrites: 2 } as any;
+  const persisted = { done: true, storageWrites: 2, interactionStorageWrites: 1 } as any;
   expect(dataPersistenceIssues(spec as any, noWrite)).toHaveLength(1);
   expect(dataPersistenceIssues(spec as any, persisted)).toEqual([]);
+  expect(dataPersistenceIssues(spec as any, { done: true, storageWrites: 2, interactionStorageWrites: 0 } as any)).toHaveLength(1);
   expect(dataPersistenceIssues({ data: [] } as any, noWrite)).toEqual([]);
   expect(dataPersistenceIssues(spec as any, null)).toEqual([]);
 });
+test('runtime harness recognizes live checkbox and radio state changes as effective interactions', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת מצב חי</h1><input id="choice" type="checkbox"><button type="button" id="toggle">החלף מצב</button><script>document.getElementById("toggle").addEventListener("click",function(){document.getElementById("choice").checked=!document.getElementById("choice").checked;});</script></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.clicked).toBeGreaterThan(0);
+  expect(r!.effectiveClicks).toBeGreaterThan(0);
+  expect(r!.inertButtons).toBe(0);
+  expect(runtimeIssues(r).some((i) => i.message.includes('כפתורי דמה'))).toBe(false);
+});
+
 test('runtime harness rejects inert buttons and forms that do not persist data', async () => {
   const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת פעולות</h1><button type="button">כפתור ללא פעולה</button><form><label>שם<input id="name"></label><button type="submit">שמירה</button></form></body></html>';
   const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
   const issues = runtimeIssues(r);
   expect(issues.some((i) => i.severity === 'major' && i.message.includes('כפתורי דמה'))).toBe(true);
-  expect(issues.some((i) => i.severity === 'major' && i.message.includes('לא שמרו נתונים'))).toBe(true);
+  expect(issues.some((i) => i.severity === 'major' && i.message.includes('שליחת הטפסים'))).toBe(true);
 });
+test('runtime harness does not mistake input autosave for successful form submission persistence', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת שמירת טופס</h1><form><label>שם<input id="name"></label><button type="submit">שמירה</button></form><script>document.getElementById("name").addEventListener("input",function(){localStorage.setItem("draft",this.value)});</script></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r!.storageWrites).toBeGreaterThan(0);
+  expect(r!.formStorageWrites).toBe(0);
+  expect(runtimeIssues(r).some((i) => i.message.includes('שליחת הטפסים'))).toBe(true);
+});
+
+test('runtime accessibility audit flags unlabeled fields, unnamed buttons and images without alt', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת נגישות</h1><input id="email" type="email"><button type="button"><svg></svg></button><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(1);
+  expect(r!.unnamedButtons).toBe(1);
+  expect(r!.imagesWithoutAlt).toBe(1);
+  const issues = runtimeIssues(r);
+  expect(issues.some((i) => i.message.includes('שדות ללא שם נגיש'))).toBe(true);
+  expect(issues.some((i) => i.message.includes('כפתורים ללא שם נגיש'))).toBe(true);
+  expect(issues.some((i) => i.message.includes('תמונות ללא מאפיין alt'))).toBe(true);
+});
+
+test('runtime accessibility audit flags custom buttons that cannot receive keyboard focus', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת מקלדת</h1><div role="button" aria-label="ללא מיקוד"></div><div role="button" aria-label="נגיש" tabindex="0"></div></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.customButtonsWithoutTabindex).toBe(1);
+  expect(runtimeIssues(r).some((i) => i.message.includes('אינם נגישים למקלדת'))).toBe(true);
+});
+
+test('runtime accessibility audit rejects broken aria-labelledby references', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת הפניות נגישות</h1><input aria-labelledby="missing-field-label"><button type="button" aria-labelledby="missing-button-label"><svg></svg></button></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(1);
+  expect(r!.unnamedButtons).toBe(1);
+});
+
+test('runtime accessibility audit accepts controls with labels and images with alt', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת נגישות</h1><label for="email">דואר אלקטרוני</label><input id="email" type="email"><button type="button" aria-label="פתיחת תפריט"><svg></svg></button><img alt="לוגו המוצר" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(0);
+  expect(r!.unnamedButtons).toBe(0);
+  expect(r!.imagesWithoutAlt).toBe(0);
+  expect(runtimeIssues(r).filter((i) => i.message.includes('נגיש'))).toEqual([]);
+});
+
+test('runtime QA fails closed when the harness returns an unfinished report', () => {
+  const partial = { errors: [], consoleErrors: [], clicked: 0, inputs: 0, forms: 0, title: 'בדיקה', textLength: 100, buttons: 1, done: false } as any;
+  const issues = runtimeIssues(partial);
+  expect(issues).toHaveLength(1);
+  expect(issues[0].severity).toBe('critical');
+  expect(issues[0].message).toContain('דוח חלקי בלבד');
+});
+
 test('runtime harness catches a broken app', async () => {
   const r = await jsdomRuntimeTest(bundle(parseFileBlocks(files(BAD_JS)), TEST_HARNESS));
   expect(r!.errors.length).toBeGreaterThan(0);
@@ -299,6 +417,13 @@ test('clarifying questions are asked before building and the answers go into the
 });
 
 
+test('product discovery contract starts from the problem and protects original cross-category ideas', () => {
+  expect(PRODUCT_DISCOVERY_CONTRACT).toContain('הבעיה שהמשתמש מנסה לפתור');
+  expect(PRODUCT_DISCOVERY_CONTRACT).toContain('לולאת הערך המרכזית');
+  expect(PRODUCT_DISCOVERY_CONTRACT).toContain('אל תכפה עליו קטגוריה מוכרת');
+  expect(PRODUCT_DISCOVERY_CONTRACT).toContain('הפרד בין יכולת מקומית');
+});
+
 test('product playbooks give different workflow guidance to major app categories', () => {
   expect(productPlaybookFor('חנות מסחרית')).toContain('סל');
   expect(productPlaybookFor('רשת חברתית')).toContain('פיד');
@@ -332,6 +457,64 @@ test('product planning rejects missing or vague product identity fields', () => 
   expect(specQualityIssues({ ...SPEC, name: 'לקוחות', summary: 'מערכת לניהול לקוחות לעסק קטן' })).not.toContain('שם מוצר ברור חסר');
 });
 
+test('product planning rejects incomplete and duplicate data models and shallow user flows', () => {
+  const badData = { ...SPEC, data: [
+    { entity: 'לקוח', fields: ['שם', 'שם'] },
+    { entity: 'לקוח', fields: ['טלפון'] },
+  ], flows: ['הוספת לקוח'] };
+  const issues = specQualityIssues(badData);
+  expect(issues.some((x) => x.includes('זרימת משתמש חייבת לתאר'))).toBe(true);
+  expect(issues.some((x) => x.includes('ישות הנתונים "לקוח" מוגדרת יותר מפעם אחת'))).toBe(true);
+  expect(issues.some((x) => x.includes('שדות כפולים'))).toBe(true);
+  expect(issues.some((x) => x.includes('לפחות שני שדות'))).toBe(true);
+});
+
+test('product planning validates screen components, external dependencies and design colors', () => {
+  const issues = specQualityIssues({
+    ...SPEC,
+    screens: [{ ...SPEC.screens[0], elements: ['חיפוש', 'חיפוש'] }],
+    external_requirements: ['סליקה', 'סליקה'],
+    design: { primary: 'blue', background: '#ffffff' },
+  });
+  expect(issues).toContain('במסך "ראשי" יש רכיבים כפולים');
+  expect(issues).toContain('נמצאו דרישות חיצוניות כפולות');
+  expect(issues).toContain('צבע המותג הראשי אינו קוד HEX תקין');
+});
+
+test('product planning detects duplicates despite case and whitespace differences', () => {
+  const issues = specQualityIssues({
+    ...SPEC,
+    screens: [
+      { ...SPEC.screens[0], name: 'ראשי' },
+      { ...SPEC.screens[0], name: ' ראשי  ' , unique_elements: ['רכיב אחר'] },
+    ],
+    flows: ['פתיחת כרטיס לקוח ועדכון הפרטים במערכת', ' פתיחת כרטיס לקוח ועדכון הפרטים במערכת '],
+    data: [{ entity: 'לקוח', fields: ['שם', 'טלפון'] }, { entity: ' לקוח ', fields: ['מזהה', 'כתובת'] }],
+  });
+  expect(issues).toContain('שם המסך " ראשי  " חוזר');
+  expect(issues).toContain('נמצאו זרימות משתמש כפולות; יש לתאר מסלולים שונים במוצר');
+  expect(issues).toContain('ישות הנתונים "לקוח" מוגדרת יותר מפעם אחת');
+});
+
+test('product planning requires distinct purposes and primary actions across screens', () => {
+  const base = SPEC.screens[0];
+  const issues = specQualityIssues({
+    ...SPEC,
+    screens: [
+      { ...base, name: 'לקוחות', purpose: 'ניהול רשומות לקוחות וחיפוש', primary_action: 'פתיחת כרטיס לקוח חדש', unique_elements: ['כרטיס לקוח עם היסטוריית קשר'] },
+      { ...base, name: 'חשבוניות', purpose: 'ניהול רשומות לקוחות וחיפוש', primary_action: 'פתיחת כרטיס לקוח חדש', unique_elements: ['ציר חיובים וחשבוניות לפי תקופה'] },
+    ],
+  });
+  expect(issues).toContain('לכמה מסכים הוגדרה אותה מטרה; יש להפריד בין תפקידיהם במוצר');
+  expect(issues).toContain('לכמה מסכים הוגדרה אותה פעולה ראשית; יש להגדיר פעולה ייעודית לכל מסך');
+});
+
+test('product planning rejects duplicate or vague success criteria', () => {
+  const issues = specQualityIssues({ ...SPEC, success_criteria: ['עובד', 'עובד'] });
+  expect(issues).toContain('קריטריוני הצלחה חייבים להיות מדידים ומפורטים, לא כותרות כלליות');
+  expect(issues).toContain('נמצאו קריטריוני הצלחה כפולים');
+});
+
 test('product planning rejects generic specs and retries with concrete feedback', async () => {
   const shallow = { ...SPEC, product_type: '', core_value: 'ניהול', primary_workflow: '', users: [], navigation: '', interaction_model: '', visual_direction: '', flows: [], success_criteria: [], screens: [{ name: 'ראשי', purpose: 'מסך', layout: 'כרטיסים', primary_action: '' }] };
   expect(specQualityIssues(shallow).length).toBeGreaterThan(5);
@@ -352,8 +535,9 @@ test('implementation contract requires every planned screen and signature compon
   expect(implementationContractIssues(spec as any, complete)).toEqual([]);
   const incomplete = [{ path: 'index.html', content: '<main data-product-screen="ראשי"></main>' }];
   const issues = implementationContractIssues(spec as any, incomplete);
-  expect(issues).toHaveLength(3);
+  expect(issues).toHaveLength(4);
   expect(issues.every((i) => i.severity === 'major')).toBe(true);
+  expect(issues.some((i) => i.message.includes('תור מעקבים לפי דחיפות'))).toBe(true);
 });
 test('designer step requires a complete original design and fixes unreadable text', async () => {
   const mk = (r: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(r).impl, sleep: async () => {} }) }) as any;
@@ -364,6 +548,70 @@ test('designer step requires a complete original design and fixes unreadable tex
   expect(contrast(pale.design.text!, '#ffffff')).toBeGreaterThanOrEqual(4.5);
   expect(pale.note).toContain('קריא');
   await expect(designUi(mk([textReply('לא JSON'), textReply('עדיין לא JSON')]), SPEC as any)).rejects.toThrow('לא עבר את בדיקת האיכות');
+});
+
+
+test('designer rejects duplicate and unknown screen compositions instead of silently accepting partial coverage', async () => {
+  const duplicate = {
+    ...DESIGN_OBJECT,
+    screens: [
+      { name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי ומסלולי שמע מפורטים.' },
+      { name: ' ראשי ', layout: 'אזור עריכה נוסף עם כלים ומידע משני בצד ימין.' },
+    ],
+  };
+  const unknown = {
+    ...DESIGN_OBJECT,
+    screens: [
+      { name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי ומסלולי שמע מפורטים.' },
+      { name: 'מסך מומצא', layout: 'אזור עריכה נוסף עם כלים ומידע משני בצד ימין.' },
+    ],
+  };
+  const mk = (responses: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(responses).impl, sleep: async () => {} }) }) as any;
+  await expect(designUi(mk([textReply(JSON.stringify(duplicate)), textReply(JSON.stringify(duplicate))]), SPEC as any))
+    .rejects.toThrow('לא עבר את בדיקת האיכות');
+  await expect(designUi(mk([textReply(JSON.stringify(unknown)), textReply(JSON.stringify(unknown))]), SPEC as any))
+    .rejects.toThrow('לא עבר את בדיקת האיכות');
+});
+
+test('designer rejects duplicate screen declarations even when one duplicate has an incomplete layout', async () => {
+  const design = {
+    ...DESIGN_OBJECT,
+    screens: [
+      { name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי ומסלולי שמע מפורטים.' },
+      { name: ' ראשי ', layout: 'קצר' },
+    ],
+  };
+  const mk = (responses: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(responses).impl, sleep: async () => {} }) }) as any;
+  await expect(designUi(mk([textReply(JSON.stringify(design)), textReply(JSON.stringify(design))]), SPEC as any))
+    .rejects.toThrow('לא עבר את בדיקת האיכות');
+});
+
+test('designer matches screen names after collapsing repeated internal whitespace', async () => {
+  const spec = { ...SPEC, screens: [{ ...SPEC.screens[0], name: 'מסך   ראשי' }] };
+  const design = { ...DESIGN_OBJECT, screens: [{ name: 'מסך ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי ומסלולי שמע מפורטים.' }] };
+  const deps = {
+    engine: () => ({
+      generate: async () => ({ text: JSON.stringify(design) }),
+    }),
+  } as any;
+  const result = await designUi(deps, spec as any);
+  expect(result.design.screens?.[0].name).toBe('מסך ראשי');
+});
+
+test('visual references set a finish standard without becoming product requirements', async () => {
+  let designerPrompt = '';
+  const deps = {
+    engine: () => ({
+      generate: async (req: any) => {
+        designerPrompt = req.contents[0].parts[0].text;
+        return { text: DESIGN };
+      },
+    }),
+  } as any;
+  await designUi(deps, { ...SPEC, product_type: 'משחק אסטרטגיה', summary: 'משחק מקורי לניהול ממלכה' } as any);
+  expect(designerPrompt).toContain('רף גימור בלבד');
+  expect(designerPrompt).toContain('אסור להסיק מהן את סוג האפליקציה');
+  expect(designerPrompt).toContain('אל תעתיק שמות, נתונים, מסכים');
 });
 
 test('developer receives a concrete design contract and must implement every signature element', async () => {
@@ -390,6 +638,7 @@ test('developer receives a concrete design contract and must implement every sig
   expect(prompt).toContain('signature_elements');
   expect(prompt).toContain('screens[].layout');
   expect(prompt).toContain('כל signature_element חייב להופיע כרכיב ממשי');
+  expect(prompt).toContain('כל unique_element שמוגדר בתוך screens[]');
   expect(prompt).toContain('אייקונים/איורים מקוריים ב־SVG');
   expect(prompt).toContain('מובייל קודם');
   expect(prompt).toContain('מוצר SaaS/מובייל מסחרי של צוות מקצועי');
@@ -492,8 +741,73 @@ test('QA rejects a generic repetitive UI even when the code runs', async () => {
   expect(report.issues.some((i) => i.severity === 'major' && i.message.includes('גריד כרטיסים'))).toBe(true);
   expect(f.calls[0].body.contents[0].parts[0].text).toContain('רוחב 360px');
   expect(f.calls[0].body.contents[0].parts[0].text).toContain('מוצר מסחרי');
+  expect(f.calls[0].body.contents[0].parts[0].text).toContain('דוגמאות הייחוס הן מדד לגימור חזותי בלבד');
 });
 
+
+test('QA records a blocking issue when runtime verification returns null', async () => {
+  const db = await testDb();
+  const engine = () => new GeminiEngine({
+    apiKey: 'K',
+    fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'הקוד נבדק סטטית בלבד', issues: [] }))]).impl,
+    sleep: async () => {},
+  });
+  const deps = { db, engine, runtimeTest: async () => null, log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.productionReady).toBe(false);
+  expect(report.runtime).toBeNull();
+  expect(report.issues.some((i) => i.severity === 'major' && i.message.includes('לא החזירה תוצאה'))).toBe(true);
+});
+
+test('QA converts runtime harness exceptions into an explicit blocking finding', async () => {
+  const db = await testDb();
+  const engine = () => new GeminiEngine({
+    apiKey: 'K',
+    fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'בדיקה חלקית', issues: [] }))]).impl,
+    sleep: async () => {},
+  });
+  const deps = { db, engine, runtimeTest: async () => { throw new Error('browser harness unavailable'); }, log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.issues.some((i) => i.severity === 'major' && i.message.includes('browser harness unavailable'))).toBe(true);
+});
+
+test('QA fails closed when a syntactically valid review omits its summary', async () => {
+  const db = await testDb();
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ issues: [] }))]).impl, sleep: async () => {} });
+  const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.review).toContain('דוח ה־QA חסר סיכום ביקורת תקין');
+});
+
+test('QA fails closed when a syntactically valid review has a non-array findings field', async () => {
+  const db = await testDb();
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'בדיקה הושלמה', issues: 'none' }))]).impl, sleep: async () => {} });
+  const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.review).toContain('דוח ה־QA חסרה רשימת ממצאים תקינה');
+});
+
+test('QA fails closed when a review contains a malformed finding', async () => {
+  const db = await testDb();
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'הביקורת הסתיימה', issues: [{ severity: 'unknown', message: 'בעיה' }] }))]).impl, sleep: async () => {} });
+  const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.review).toContain('דוח ה־QA מכיל ממצא בפורמט לא תקין');
+});
+
+test('QA fails closed when a finding references a file outside the generated project', async () => {
+  const db = await testDb();
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'הביקורת הסתיימה', issues: [{ severity: 'major', file: '../secrets.txt', message: 'בעיה' }] }))]).impl, sleep: async () => {} });
+  const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.review).toContain('דוח ה־QA מפנה לקובץ שאינו קיים בפרויקט');
+});
 
 test('builder does not mark an app ready when the product and design QA review fails', async () => {
   const db = await testDb();
@@ -504,17 +818,109 @@ test('builder does not mark an app ready when the product and design QA review f
   expect(report.review).toContain('סקירת ה־QA לא הושלמה');
 });
 
+test('implementation contract requires each screen-specific signature element in visible HTML', () => {
+  const spec = { ...SPEC, design: DESIGN_OBJECT };
+  const html = '<main data-product-screen="ראשי"><span data-product-signature="ציר-זמן-מודגש">ציר זמן</span><span data-product-signature="מד-עוצמה-גרפי">מד עוצמה</span><span data-product-signature="סרגל-כלים-צף">כלים</span></main>';
+  const issues = implementationContractIssues(spec as any, [{ path: 'index.html', content: html }]);
+  expect(issues).toHaveLength(1);
+  expect(issues[0].message).toContain('תור מעקבים לפי דחיפות');
+});
+
+test('implementation contract accepts single-quoted markers and rejects aria-hidden elements', () => {
+  const spec = { ...SPEC, design: DESIGN_OBJECT };
+  const html = `<main data-product-screen = 'ראשי'>
+    <span data-product-signature = 'ציר-זמן-מודגש'>ציר זמן</span>
+    <span data-product-signature='מד-עוצמה-גרפי' aria-hidden='true'>מד</span>
+    <span data-product-signature='סרגל-כלים-צף'>כלים</span>
+    <span data-product-signature='תור-מעקבים-לפי-דחיפות'>תור</span>
+  </main>`;
+  const issues = implementationContractIssues(spec as any, [{ path: 'index.html', content: html }]);
+  expect(issues).toHaveLength(1);
+  expect(issues[0].message).toContain('מד עוצמה גרפי');
+});
+
+test('implementation contract rejects unquoted hidden and display-none markers', () => {
+  const spec = { ...SPEC, design: DESIGN_OBJECT };
+  const cases = [
+    `<main data-product-screen="ראשי">
+      <span data-product-signature="ציר-זמן-מודגש">ציר</span>
+      <span data-product-signature="מד-עוצמה-גרפי" aria-hidden=true>מד</span>
+      <span data-product-signature="סרגל-כלים-צף">כלים</span>
+      <span data-product-signature="תור-מעקבים-לפי-דחיפות">תור</span>
+    </main>`,
+    `<main data-product-screen="ראשי">
+      <span data-product-signature="ציר-זמן-מודגש">ציר</span>
+      <span data-product-signature="מד-עוצמה-גרפי" style=display:none>מד</span>
+      <span data-product-signature="סרגל-כלים-צף">כלים</span>
+      <span data-product-signature="תור-מעקבים-לפי-דחיפות">תור</span>
+    </main>`,
+  ];
+  for (const html of cases) {
+    const issues = implementationContractIssues(spec as any, [{ path: 'index.html', content: html }]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0].message).toContain('מד עוצמה גרפי');
+  }
+});
+
+test('implementation contract ignores marker-like strings inside scripts and styles', () => {
+  const spec = { ...SPEC, design: DESIGN_OBJECT };
+  const html = `<main data-product-screen="ראשי">
+    <span data-product-signature="ציר-זמן-מודגש">ציר זמן</span>
+    <span data-product-signature="מד-עוצמה-גרפי">מד</span>
+    <span data-product-signature="סרגל-כלים-צף">כלים</span>
+    <script>const example = '<span data-product-signature="תור-מעקבים-לפי-דחיפות">';</script>
+    <style>.example::after { content: '<span data-product-signature="תור-מעקבים-לפי-דחיפות">'; }</style>
+  </main>`;
+  const issues = implementationContractIssues(spec as any, [{ path: 'index.html', content: html }]);
+  expect(issues).toHaveLength(1);
+  expect(issues[0].message).toContain('תור מעקבים לפי דחיפות');
+});
+test('implementation contract accepts valid unquoted HTML markers', () => {
+  const spec = { ...SPEC, design: DESIGN_OBJECT };
+  const html = `<main data-product-screen=ראשי>
+    <span data-product-signature=ציר-זמן-מודגש>ציר זמן</span>
+    <span data-product-signature=מד-עוצמה-גרפי>מד</span>
+    <span data-product-signature=סרגל-כלים-צף>כלים</span>
+    <span data-product-signature=תור-מעקבים-לפי-דחיפות>תור</span>
+  </main>`;
+  expect(implementationContractIssues(spec as any, [{ path: 'index.html', content: html }])).toHaveLength(0);
+});
+
 test('implementation contract rejects hidden and comment-only markers', () => {
   const spec = { ...SPEC, design: DESIGN_OBJECT };
   const html = `<main hidden data-product-screen="ראשי"></main>
     <!-- <span data-product-signature="ציר-זמן-מודגש"></span> -->
     <!-- <span data-product-signature="מד-עוצמה-גרפי"></span> -->
-    <span style="display:none" data-product-signature="סרגל-כלים-צף"></span>`;
+    <span style="display:none" data-product-signature="סרגל-כלים-צף"></span>
+    <span data-product-signature="תור-מעקבים-לפי-דחיפות">תור מעקבים</span>`;
   const issues = implementationContractIssues(spec as any, [{ path: 'index.html', content: html }]);
   expect(issues).toHaveLength(4);
   expect(issues.every((issue) => issue.severity === 'major')).toBe(true);
 });
 
+
+describe('product-specific plan quality gates', () => {
+  test('rejects screens without a distinct product signature element', () => {
+    const spec = { ...SPEC, screens: [{ ...SPEC.screens[0], unique_elements: [] }] };
+    expect(specQualityIssues(spec as any)).toContain('למסך "ראשי" חסרים רכיבים ייחודיים שמבדילים אותו ממסכים גנריים');
+  });
+
+  test('rejects reused signature elements across different screens', () => {
+    const spec = {
+      ...SPEC,
+      screens: [
+        { ...SPEC.screens[0], unique_elements: ['תור מעקבים לפי דחיפות'] },
+        { name: 'פרטי לקוח', purpose: 'ניהול קשר עם לקוח', layout: 'ציר זמן של אינטראקציות ופרטי קשר בצד', primary_action: 'תיעוד שיחה חדשה', unique_elements: ['תור מעקבים לפי דחיפות'] },
+      ],
+    };
+    expect(specQualityIssues(spec as any)).toContain('אותו רכיב ייחודי הוקצה ליותר ממסך אחד; יש להגדיר לכל מסך חתימה מוצרית משלו');
+  });
+
+  test('requires explicit anti-template constraints in the product plan', () => {
+    const spec = { ...SPEC, avoid_patterns: [] };
+    expect(specQualityIssues(spec as any)).toContain('לא הוגדרו דפוסים גנריים שאסור לממש במוצר הזה');
+  });
+});
 
 describe('freeform product intelligence', () => {
   test.each([
