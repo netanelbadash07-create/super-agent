@@ -154,9 +154,13 @@ export const TEST_HARNESS = `<script>
   function post(){try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'qa',result:R}));}catch(e){} if(window.__qaDone)window.__qaDone(R);try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'qa',result:R},'*');}catch(e){}}
   function wait(ms){return new Promise(function(resolve){setTimeout(resolve,ms);});}
   function snapshot(){
-    var body=document.body?document.body.innerHTML:'';var stored=[];
+    var body=document.body?document.body.innerHTML:'';var stored=[];var controls=[];
     try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);stored.push(k+':'+localStorage.getItem(k));}}catch(e){}
-    return window.location.href+'|'+body+'|'+JSON.stringify(stored);
+    // Live form-control properties do not necessarily update their HTML attributes (checkbox/radio checked state, for example).
+    try{Array.prototype.forEach.call(document.querySelectorAll('input,textarea,select,option,details'),function(el){
+      controls.push({tag:el.tagName,type:el.type||'',id:el.id||'',name:el.name||'',value:el.value,checked:!!el.checked,selected:!!el.selected,selectedIndex:el.selectedIndex,open:!!el.open,indeterminate:!!el.indeterminate});
+    });}catch(e){}
+    return window.location.href+'|'+body+'|'+JSON.stringify(controls)+'|'+JSON.stringify(stored);
   }
   try{var originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){R.storageWrites++;return originalSetItem.call(this,k,v);};}catch(e){}
   window.addEventListener('error',function(e){R.errors.push(String(e.message||e.error||'error')+(e.lineno?(' @'+e.lineno):''));});
