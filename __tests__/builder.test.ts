@@ -41,6 +41,7 @@ test('path rules keep each project isolated', () => {
   expect(isAllowedPath('assets///logo.svg')).toBe(false);
   expect(isAllowedPath('assets/.js')).toBe(false);
   expect(isAllowedPath('assets/icons/logo.svg')).toBe(true);
+  expect(isAllowedPath('assets/icons/brand/logo.svg')).toBe(false);
 });
 
 test('static checks reject duplicate paths regardless of filename case', () => {
