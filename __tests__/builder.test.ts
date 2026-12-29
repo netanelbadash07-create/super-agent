@@ -479,6 +479,19 @@ test('product planning detects duplicates despite case and whitespace difference
   expect(issues).toContain('ישות הנתונים "לקוח" מוגדרת יותר מפעם אחת');
 });
 
+test('product planning requires distinct purposes and primary actions across screens', () => {
+  const base = SPEC.screens[0];
+  const issues = specQualityIssues({
+    ...SPEC,
+    screens: [
+      { ...base, name: 'לקוחות', purpose: 'ניהול רשומות לקוחות וחיפוש', primary_action: 'פתיחת כרטיס לקוח חדש', unique_elements: ['כרטיס לקוח עם היסטוריית קשר'] },
+      { ...base, name: 'חשבוניות', purpose: 'ניהול רשומות לקוחות וחיפוש', primary_action: 'פתיחת כרטיס לקוח חדש', unique_elements: ['ציר חיובים וחשבוניות לפי תקופה'] },
+    ],
+  });
+  expect(issues).toContain('לכמה מסכים הוגדרה אותה מטרה; יש להפריד בין תפקידיהם במוצר');
+  expect(issues).toContain('לכמה מסכים הוגדרה אותה פעולה ראשית; יש להגדיר פעולה ייעודית לכל מסך');
+});
+
 test('product planning rejects duplicate or vague success criteria', () => {
   const issues = specQualityIssues({ ...SPEC, success_criteria: ['עובד', 'עובד'] });
   expect(issues).toContain('קריטריוני הצלחה חייבים להיות מדידים ומפורטים, לא כותרות כלליות');
