@@ -67,14 +67,14 @@ export function staticCheck(files: GenFile[]): StaticIssue[] {
     .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '');
   const attributeValue = (match: RegExpMatchArray): string => match[1] ?? match[2] ?? match[3] ?? '';
   // IDs connect in-page navigation, labels and interactive controls; support quoted and valid unquoted HTML attributes.
-  const ids = Array.from(markup.matchAll(/\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>\x60]+))/gi), (m) => attributeValue(m)).filter(Boolean);
+  const ids = Array.from(markup.matchAll(/\sid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>\x60]+))/gi), (m) => attributeValue(m)).filter(Boolean);
   const idCounts = new Map<string, number>();
   for (const id of ids) idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
   for (const [id, count] of idCounts) {
     if (count > 1) issues.push({ severity: 'major', file: 'index.html', message: `מזהה HTML כפול "${id}" מופיע ${count} פעמים ועלול לשבור ניווט וקישור בין רכיבים` });
   }
   const knownIds = new Set(ids);
-  const fragmentTargets = Array.from(markup.matchAll(/\bhref\s*=\s*(?:"#([^"]*)"|'#([^']*)'|#([^\s"'=<>\x60]+))/gi), (m) => attributeValue(m)).filter((id) => id && id !== 'top');
+  const fragmentTargets = Array.from(markup.matchAll(/\shref\s*=\s*(?:"#([^"]*)"|'#([^']*)'|#([^\s"'=<>\x60]+))/gi), (m) => attributeValue(m)).filter((id) => id && id !== 'top');
   for (const id of new Set(fragmentTargets)) {
     if (!knownIds.has(id)) issues.push({ severity: 'major', file: 'index.html', message: `קישור ניווט פנימי מפנה ליעד "#${id}" שאינו קיים במסמך` });
   }
