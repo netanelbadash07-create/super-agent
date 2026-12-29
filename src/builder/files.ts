@@ -17,7 +17,9 @@ export function utf8ByteLength(value: string): number {
 const PATH_RE = /^(?!.*\.\.)[a-z0-9][a-z0-9_\-/]*\.(html|css|js|json|md|svg|txt)$/i;
 
 export function isAllowedPath(p: string): boolean {
-  return PATH_RE.test(p) && !p.startsWith('/') && p.split('/').length <= 3;
+  if (!PATH_RE.test(p) || p.startsWith('/')) return false;
+  const segments = p.split('/');
+  return segments.length <= 3 && segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
 }
 
 /** Parse "=== FILE: path ===\n...\n=== END FILE ===" blocks. Tolerates code fences inside a block. */
