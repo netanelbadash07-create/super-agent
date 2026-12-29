@@ -382,7 +382,7 @@ export async function fixCode(deps: BuilderDeps, spec: Spec, files: GenFile[], i
 
 /** If the product plan contains persisted data entities, require runtime evidence of a local write. */
 export function dataPersistenceIssues(spec: Pick<Spec, 'data'>, runtime: RuntimeReport | null): StaticIssue[] {
-  if (!spec.data.length || !runtime?.done || (runtime.storageWrites ?? 0) > 0) return [];
+  if (!spec.data.length || !runtime?.done || (runtime.interactionStorageWrites ?? 0) > 0) return [];
   return [{ severity: 'major', file: '*', message: 'האפיון כולל נתונים, אבל בדיקת הריצה לא זיהתה שמירה ל־localStorage' }];
 }
 export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, files: GenFile[]): Promise<QaReport> {
