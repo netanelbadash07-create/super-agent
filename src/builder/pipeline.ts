@@ -96,6 +96,17 @@ export function withAnswers(description: string, qa: { q: string; a: string }[])
   return answered.length ? `${description}\n\nתשובות לשאלות הבהרה:\n${answered.map((x) => `- ${x.q} ${x.a.trim()}`).join('\n')}` : description;
 }
 
+/** Forces discovery from the user's actual problem before category heuristics are considered. */
+export const PRODUCT_DISCOVERY_CONTRACT = `חוזה גילוי מוצר — חובה לפני בחירת מסכים או עיצוב:
+1. נסח את הבעיה שהמשתמש מנסה לפתור, מי חווה אותה, באיזה רגע ולמה הפתרונות הקיימים אינם מספיקים.
+2. זהה את האובייקטים והשחקנים האמיתיים בתחום (אנשים, פריטים, אירועים, החלטות, משאבים או תהליכים). אל תמציא ישויות CRUD רק כדי למלא מודל נתונים.
+3. תאר את לולאת הערך המרכזית: טריגר → קלט/בחירה → פעולה → תוצאה → משוב או צעד המשך. כל מסך חייב לשרת שלב או צורך ממשי בלולאה.
+4. בחר מודל אינטראקציה לפי אופי הפעולה: קנבס, עורך, ציר זמן, מפה, שיחה, פיד, לוח, טבלה, סימולטור, משחק, זרימת שלבים או שילוב מוצדק. אין ברירת מחדל של Dashboard.
+5. הגדר מצבי קצה רלוונטיים: אין נתונים, אין תוצאות, קלט לא תקין, פעולה שנכשלה, ביטול, חזרה ושמירה. אל תוסיף מצבים שאינם הגיוניים למוצר.
+6. בדוק שכל מסך, ישות ופעולה נובעים מהבעיה המקורית. הסר רכיבים גנריים שאפשר להדביק לכל מוצר בלי שינוי.
+7. אם הרעיון חדש או חוצה קטגוריות, שמור על המודל הייחודי שלו; אל תכפה עליו קטגוריה מוכרת ואל תחליף אותו בגרסת CRM/חנות/Dashboard.
+8. הפרד בין יכולת מקומית שאפשר לממש בקבצים לבין יכולת שדורשת שרת, ספק חיצוני, נתוני אמת או הרשאות. אל תציג תלות חיצונית כאילו היא כבר מחוברת.`;
+
 const PRODUCT_PLAYBOOK_GUIDANCE = `בחר מסלול מוצר לפי התחום — אלה עקרונות חשיבה, לא תבניות להעתקה:
 - חנות/מסחר: גילוי מוצרים → חיפוש/סינון → פרטי מוצר → סל → סיכום הזמנה. תן למוצר ולתהליך הקנייה להיות מרכז החוויה; אין להציג תשלום אמיתי אם אין ספק סליקה מחובר.
 - קהילה/רשת חברתית: פיד תוכן → יצירה/פרסום → תגובות/תגובות מהירות → פרופיל/גילוי. בנה אינטראקציות חברתיות, לא Dashboard של כרטיסים.
@@ -152,6 +163,8 @@ function layoutSimilarity(a: string, b: string): number {
 /** Reject shallow or template-like product plans before any code is generated. */
 export function specQualityIssues(s: any): string[] {
   const issues: string[] = [];
+  // Compare user-authored labels consistently without treating harmless whitespace/case differences as distinct.
+  const normalized = (value: any) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   if (typeof s?.name !== 'string' || s.name.trim().length < 2) issues.push('שם מוצר ברור חסר');
   if (typeof s?.summary !== 'string' || s.summary.trim().length < 12) issues.push('תיאור קצר של המוצר חסר או כללי מדי');
   if (typeof s?.product_type !== 'string' || s.product_type.trim().length < 3) issues.push('סוג מוצר מדויק חסר');
@@ -164,19 +177,33 @@ export function specQualityIssues(s: any): string[] {
     const names = new Set<string>();
     for (const screen of s.screens) {
       if (!String(screen?.name ?? '').trim()) issues.push('יש מסך בלי שם');
-      else if (names.has(String(screen.name).trim())) issues.push(`שם המסך "${screen.name}" חוזר`);
-      else names.add(String(screen.name).trim());
+      else if (names.has(normalized(screen.name))) issues.push(`שם המסך "${screen.name}" חוזר`);
+      else names.add(normalized(screen.name));
       if (String(screen?.purpose ?? '').trim().length < 8) issues.push(`מטרת המסך "${screen?.name ?? '?'}" לא ברורה`);
       if (String(screen?.layout ?? '').trim().length < 20) issues.push(`הפריסה של המסך "${screen?.name ?? '?'}" כללית או חסרה`);
       if (String(screen?.primary_action ?? '').trim().length < 5) issues.push(`הפעולה המרכזית במסך "${screen?.name ?? '?'}" חסרה`);
       const unique = Array.isArray(screen?.unique_elements) ? screen.unique_elements.map((x: any) => String(x).trim()).filter((x: string) => x.length >= 4) : [];
       if (!unique.length) issues.push(`למסך "${screen?.name ?? '?'}" חסרים רכיבים ייחודיים שמבדילים אותו ממסכים גנריים`);
+      if (screen?.elements !== undefined) {
+        if (!Array.isArray(screen.elements)) issues.push(`רשימת הרכיבים במסך "${screen?.name ?? '?'}" אינה תקינה`);
+        else {
+          const elements = screen.elements.map((x: any) => String(x ?? '').trim());
+          if (elements.some((x: string) => x.length < 2)) issues.push(`במסך "${screen?.name ?? '?'}" יש רכיב ללא תיאור ברור`);
+          if (new Set(elements.map((x: string) => normalized(x))).size !== elements.length) issues.push(`במסך "${screen?.name ?? '?'}" יש רכיבים כפולים`);
+        }
+      }
     }
-    const uniqueElements = s.screens.flatMap((screen: any) => (Array.isArray(screen?.unique_elements) ? screen.unique_elements : []).map((x: any) => String(x).trim().toLowerCase()).filter(Boolean));
+    const uniqueElements = s.screens.flatMap((screen: any) => (Array.isArray(screen?.unique_elements) ? screen.unique_elements : []).map((x: any) => normalized(x)).filter(Boolean));
     if (new Set(uniqueElements).size !== uniqueElements.length) issues.push('אותו רכיב ייחודי הוקצה ליותר ממסך אחד; יש להגדיר לכל מסך חתימה מוצרית משלו');
     if (s.screens.length > 1) {
+      const purposes = s.screens.map((screen: any) => normalized(screen?.purpose));
+      if (purposes.every(Boolean) && new Set(purposes).size !== purposes.length) issues.push('לכמה מסכים הוגדרה אותה מטרה; יש להפריד בין תפקידיהם במוצר');
+      const actions = s.screens.map((screen: any) => normalized(screen?.primary_action));
+      if (actions.every(Boolean) && new Set(actions).size !== actions.length) issues.push('לכמה מסכים הוגדרה אותה פעולה ראשית; יש להגדיר פעולה ייעודית לכל מסך');
+    }
+    if (s.screens.length > 1) {
       const layouts = s.screens.map((x: any) => String(x?.layout ?? ''));
-      if (new Set(layouts.map((x: string) => x.toLowerCase().replace(/[^א-תךםןףץa-z0-9]+/gi, ' ').trim())).size < 2) issues.push('כל המסכים משתמשים באותה פריסה');
+      if (new Set(layouts.map((x: string) => normalized(x).replace(/[^א-תךםןףץa-z0-9]+/gi, ' '))).size < 2) issues.push('כל המסכים משתמשים באותה פריסה');
       else {
         for (let i = 0; i < layouts.length; i++) for (let j = i + 1; j < layouts.length; j++) {
           if (layoutSimilarity(layouts[i], layouts[j]) >= 0.72) issues.push('הפריסות של ' + s.screens[i].name + ' ו־' + s.screens[j].name + ' דומות מדי מבחינה מבנית');
@@ -189,8 +216,53 @@ export function specQualityIssues(s: any): string[] {
   if (typeof s?.visual_direction !== 'string' || s.visual_direction.trim().length < 25) issues.push('חסרה שפה חזותית קונקרטית');
   if (!Array.isArray(s?.avoid_patterns) || !s.avoid_patterns.some((x: any) => String(x).trim().length >= 4)) issues.push('לא הוגדרו דפוסים גנריים שאסור לממש במוצר הזה');
   if (!Array.isArray(s?.flows) || !s.flows.length) issues.push('לא הוגדרו זרימות משתמש');
+  else {
+    if (s.flows.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 זרימות משתמש');
+    const flows = s.flows.map((x: any) => String(x ?? '').trim());
+    if (flows.some((x: string) => x.length < 20)) issues.push('כל זרימת משתמש חייבת לתאר פעולה ותוצאה, ולא רק כותרת קצרה');
+    if (new Set(flows.map((x: string) => normalized(x))).size !== flows.length) issues.push('נמצאו זרימות משתמש כפולות; יש לתאר מסלולים שונים במוצר');
+  }
+  if (!Array.isArray(s?.data)) issues.push('מודל הנתונים חייב להיות מערך ישויות מפורש');
+  else {
+    if (s.data.length > 20) issues.push('מודל הנתונים חורג מהמגבלה של 20 ישויות');
+    const entities = new Set<string>();
+    for (const entity of s.data) {
+      const name = String(entity?.entity ?? '').trim();
+      const key = normalized(name);
+      if (name.length < 2) issues.push('נמצאה ישות נתונים ללא שם ברור');
+      else if (entities.has(key)) issues.push(`ישות הנתונים "${name}" מוגדרת יותר מפעם אחת`);
+      else entities.add(key);
+      if (!Array.isArray(entity?.fields) || entity.fields.length < 2) issues.push(`לישות "${name || '?'}" נדרשים לפחות שני שדות נתונים מוגדרים`);
+      else {
+        const fields = entity.fields.map((x: any) => normalized(x));
+        if (fields.some((x: string) => !x)) issues.push(`לישות "${name || '?'}" יש שדה ריק`);
+        if (new Set(fields).size !== fields.length) issues.push(`לישות "${name || '?'}" יש שדות כפולים`);
+      }
+    }
+  }
+  const requirements = s?.external_requirements;
+  if (requirements !== undefined) {
+    if (!Array.isArray(requirements)) issues.push('רשימת הדרישות החיצוניות אינה תקינה');
+    else {
+      if (requirements.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 דרישות חיצוניות');
+      const values = requirements.map((x: any) => String(x ?? '').trim());
+      if (values.some((x: string) => x.length < 4)) issues.push('כל דרישה חיצונית חייבת להסביר איזה חיבור או שירות נדרש');
+      if (new Set(values.map((x: string) => normalized(x))).size !== values.length) issues.push('נמצאו דרישות חיצוניות כפולות');
+    }
+  }
+  if (!s?.design || typeof s.design !== 'object' || Array.isArray(s.design)) issues.push('חסרה הגדרת שפה חזותית בסיסית');
+  else {
+    const color = (value: any) => typeof value === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim());
+    if (!color(s.design.primary)) issues.push('צבע המותג הראשי אינו קוד HEX תקין');
+    if (!color(s.design.background)) issues.push('צבע הרקע אינו קוד HEX תקין');
+  }
   if (!Array.isArray(s?.success_criteria) || s.success_criteria.length < 2) issues.push('נדרשים לפחות שני קריטריוני הצלחה');
-  else if (s.success_criteria.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 קריטריוני הצלחה');
+  else {
+    if (s.success_criteria.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 קריטריוני הצלחה');
+    const criteria = s.success_criteria.map((x: any) => String(x ?? '').trim());
+    if (criteria.some((x: string) => x.length < 12)) issues.push('קריטריוני הצלחה חייבים להיות מדידים ומפורטים, לא כותרות כלליות');
+    if (new Set(criteria.map((x: string) => normalized(x))).size !== criteria.length) issues.push('נמצאו קריטריוני הצלחה כפולים');
+  }
   return issues;
 }
 
@@ -208,7 +280,7 @@ export async function makeSpec(deps: BuilderDeps, description: string): Promise<
 
 הבקשה: ${description}
 
-חשוב על המוצר עצמו: האם זו חנות, כלי יצירה, מערכת ניהול, קהילה, לימוד, בריאות, פיננסים, משחק, כלי עבודה, מערכת הזמנות או משהו אחר? בחר מבנה ומודל אינטראקציה שמתאימים דווקא אליו. תן לכל מסך תפקיד שונה, פעולה ראשית, פריסה מפורטת ורכיבים ייחודיים. הגדר מודל נתונים וזרימות עסקיות רלוונטיות; אל תוסיף התחברות, תשלומים או שרת אם אינם נחוצים. אל תחזור על אותו מבנה בכל המסכים.
+חשוב על המוצר עצמו מתוך הבעיה והפעולה, ולא מתוך קטלוג קטגוריות. קודם יישם את חוזה גילוי המוצר הבא:\n${PRODUCT_DISCOVERY_CONTRACT}\n\nרק לאחר מכן השתמש בקטגוריות מוכרות כרמזים אפשריים, ולעולם אל תכפה אותן על רעיון חופשי. חשוב על המוצר עצמו: האם זו חנות, כלי יצירה, מערכת ניהול, קהילה, לימוד, בריאות, פיננסים, משחק, כלי עבודה, מערכת הזמנות או משהו אחר? בחר מבנה ומודל אינטראקציה שמתאימים דווקא אליו. תן לכל מסך תפקיד שונה, פעולה ראשית, פריסה מפורטת ורכיבים ייחודיים. הגדר מודל נתונים וזרימות עסקיות רלוונטיות; אל תוסיף התחברות, תשלומים או שרת אם אינם נחוצים. אל תחזור על אותו מבנה בכל המסכים.
 
 מסלול מוצר ממוקד לפי הבקשה (השתמש בו ככיוון ראשוני, וסטה ממנו אם פרטי הבקשה מצדיקים זאת):\n${targetedPlaybook}\n\nמדריכי חשיבה משלימים לפי סוג מוצר (בחר רק מה שרלוונטי, אל תעתיק תבנית):\n${PRODUCT_PLAYBOOK_GUIDANCE}
 
@@ -254,12 +326,19 @@ export function implementationContractToken(value: string): string {
 
 /** A contract marker must belong to a real, non-hidden opening tag, never a comment or hidden placeholder. */
 function hasVisibleContractMarker(html: string, attribute: string, token: string): boolean {
-  const source = html.replace(/<!--[\s\S]*?-->/g, '');
+  // Only inspect literal document markup. Tag-like text inside scripts or styles is not a rendered element.
+  const source = html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '');
   const tags = source.match(/<[a-z][^>]*>/gi) ?? [];
-  return tags.some((tag) =>
-    tag.includes(attribute + '="' + token + '"') &&
-    !/\bhidden\b|\baria-hidden\s*=\s*["']true["']|\bstyle\s*=\s*["'][^"']*display\s*:\s*none/i.test(tag)
-  );
+  const marker = new RegExp('(?:^|\\s)' + attribute + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'=<>]+))', 'i');
+  const hidden = /(?:^|\s)hidden(?:\s|=|\/?>)|\baria-hidden\s*=\s*(?:"true"|'true'|true(?=\s|\/?>))|\bstyle\s*=\s*(?:"[^"]*display\s*:\s*none\b[^"]*"|'[^']*display\s*:\s*none\b[^']*'|[^\s>]*display\s*:\s*none\b)/i;
+  return tags.some((tag) => {
+    const match = tag.match(marker);
+    const value = match?.[1] ?? match?.[2] ?? match?.[3];
+    return value === token && !hidden.test(tag);
+  });
 }
 
 /** Require explicit implementation markers on visible elements in the actual HTML. */
@@ -289,9 +368,20 @@ function designQualityIssues(d: any, spec: Spec): string[] {
   if (!Array.isArray(d?.layout_principles) || d.layout_principles.filter((x: any) => String(x).trim()).length < 3) problems.push('נדרשים לפחות 3 עקרונות פריסה קונקרטיים');
   if (!Array.isArray(d?.signature_elements) || d.signature_elements.filter((x: any) => String(x).trim()).length < 3) problems.push('נדרשים לפחות 3 אלמנטים חזותיים ייחודיים למוצר');
   if (!Array.isArray(d?.components) || d.components.filter((x: any) => String(x).trim()).length < 4) problems.push('נדרשים לפחות 4 רכיבי ממשק ייחודיים ושימושיים');
-  const layouts = Array.isArray(d?.screens) ? d.screens.filter((s: any) => s?.name && typeof s.layout === 'string' && s.layout.trim().length >= 25) : [];
-  const names = new Set(layouts.map((s: any) => String(s.name).trim()));
-  const missing = spec.screens.filter((s) => !names.has(s.name)).map((s) => s.name);
+  const normalizeScreenName = (value: any) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  const rawLayouts = Array.isArray(d?.screens) ? d.screens : [];
+  const namedLayouts = rawLayouts.filter((s: any) => s && typeof s.name === 'string' && s.name.trim());
+  if (namedLayouts.length !== rawLayouts.length) problems.push('יש קומפוזיציה ללא שם מסך תקין');
+  const declaredNames: string[] = namedLayouts.map((s: any) => normalizeScreenName(s.name));
+  const expectedNames = new Set((spec.screens ?? []).map((s) => normalizeScreenName(s.name)));
+  const counts = new Map<string, number>();
+  for (const name of declaredNames) counts.set(name, (counts.get(name) ?? 0) + 1);
+  if (Array.from(counts.values()).some((count) => count > 1)) problems.push('המעצב החזיר קומפוזיציה כפולה לאותו מסך; נדרשת הגדרה אחת ייחודית לכל מסך');
+  if (declaredNames.some((name) => !expectedNames.has(name))) problems.push('המעצב החזיר קומפוזיציה למסך שלא קיים באפיון המוצר');
+  const layouts = namedLayouts.filter((s: any) => typeof s.layout === 'string' && s.layout.trim().length >= 25);
+  const layoutNames = layouts.map((s: any) => normalizeScreenName(s.name));
+  const names = new Set(layoutNames);
+  const missing = (spec.screens ?? []).filter((s) => !names.has(normalizeScreenName(s.name))).map((s) => s.name);
   if (missing.length) problems.push(`חסרה קומפוזיציה מפורטת למסכים: ${missing.join(', ')}`);
   const uniqueLayouts = new Set(layouts.map((s: any) => String(s.layout).toLowerCase().replace(/[^א-תa-z0-9]+/gi, ' ').trim()));
   if (spec.screens.length > 1 && uniqueLayouts.size < Math.min(2, spec.screens.length)) problems.push('הפריסות חוזרות על עצמן במקום להתאים לתפקיד של כל מסך');
@@ -382,7 +472,7 @@ export async function fixCode(deps: BuilderDeps, spec: Spec, files: GenFile[], i
 
 /** If the product plan contains persisted data entities, require runtime evidence of a local write. */
 export function dataPersistenceIssues(spec: Pick<Spec, 'data'>, runtime: RuntimeReport | null): StaticIssue[] {
-  if (!spec.data.length || !runtime?.done || (runtime.storageWrites ?? 0) > 0) return [];
+  if (!spec.data.length || !runtime?.done || (runtime.interactionStorageWrites ?? 0) > 0) return [];
   return [{ severity: 'major', file: '*', message: 'האפיון כולל נתונים, אבל בדיקת הריצה לא זיהתה שמירה ל־localStorage' }];
 }
 export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, files: GenFile[]): Promise<QaReport> {
@@ -418,8 +508,23 @@ ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
 החזר JSON: {"summary":"...","issues":[{"severity":"critical|major|minor","file":"...","message":"..."}]}. אם המסכים נראים גנריים, זהה בדיוק מה חסר ואיזה שינוי יפתור זאת.` }] }],
     });
     const j = extractJson(res.text);
-    review = String(j.summary ?? '');
-    for (const i of (j.issues ?? []).slice(0, 10)) {
+    // A syntactically valid JSON response is not a completed QA review unless its
+    // required summary and findings list are both present and correctly typed.
+    if (typeof j?.summary !== 'string' || !j.summary.trim()) {
+      throw new Error('דוח ה־QA חסר סיכום ביקורת תקין');
+    }
+    if (!Array.isArray(j?.issues)) {
+      throw new Error('דוח ה־QA חסרה רשימת ממצאים תקינה');
+    }
+    if (j.issues.some((item: any) => !item || !['critical', 'major', 'minor'].includes(item.severity) || typeof item.message !== 'string' || !item.message.trim() || (item.file !== undefined && typeof item.file !== 'string'))) {
+      throw new Error('דוח ה־QA מכיל ממצא בפורמט לא תקין');
+    }
+    const knownFiles = new Set(files.map((file) => file.path));
+    if (j.issues.some((item: any) => item.file !== undefined && item.file !== '*' && !knownFiles.has(item.file))) {
+      throw new Error('דוח ה־QA מפנה לקובץ שאינו קיים בפרויקט');
+    }
+    review = j.summary.trim();
+    for (const i of j.issues.slice(0, 10)) {
       if (['critical', 'major', 'minor'].includes(i.severity)) issues.push({ severity: i.severity, file: String(i.file ?? '*'), message: `QA: ${String(i.message ?? '')}` });
     }
   } catch (e: any) {
