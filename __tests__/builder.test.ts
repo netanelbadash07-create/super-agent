@@ -734,6 +734,15 @@ test('QA fails closed when a syntactically valid review has a non-array findings
   expect(report.review).toContain('דוח ה־QA חסרה רשימת ממצאים תקינה');
 });
 
+test('QA fails closed when a review contains a malformed finding', async () => {
+  const db = await testDb();
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'הביקורת הסתיימה', issues: [{ severity: 'unknown', message: 'בעיה' }] }))]).impl, sleep: async () => {} });
+  const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.review).toContain('דוח ה־QA מכיל ממצא בפורמט לא תקין');
+});
+
 test('builder does not mark an app ready when the product and design QA review fails', async () => {
   const db = await testDb();
   const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply('not valid JSON')]).impl, sleep: async () => {} });
