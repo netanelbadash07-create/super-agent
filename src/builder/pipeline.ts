@@ -490,8 +490,16 @@ ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
 החזר JSON: {"summary":"...","issues":[{"severity":"critical|major|minor","file":"...","message":"..."}]}. אם המסכים נראים גנריים, זהה בדיוק מה חסר ואיזה שינוי יפתור זאת.` }] }],
     });
     const j = extractJson(res.text);
-    review = String(j.summary ?? '');
-    for (const i of (j.issues ?? []).slice(0, 10)) {
+    // A syntactically valid JSON response is not a completed QA review unless its
+    // required summary and findings list are both present and correctly typed.
+    if (typeof j?.summary !== 'string' || !j.summary.trim()) {
+      throw new Error('דוח ה־QA חסר סיכום ביקורת תקין');
+    }
+    if (!Array.isArray(j?.issues)) {
+      throw new Error('דוח ה־QA חסרה רשימת ממצאים תקינה');
+    }
+    review = j.summary.trim();
+    for (const i of j.issues.slice(0, 10)) {
       if (['critical', 'major', 'minor'].includes(i.severity)) issues.push({ severity: i.severity, file: String(i.file ?? '*'), message: `QA: ${String(i.message ?? '')}` });
     }
   } catch (e: any) {
