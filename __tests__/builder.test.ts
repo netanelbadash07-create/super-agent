@@ -476,7 +476,7 @@ test('product planning detects duplicates despite case and whitespace difference
   });
   expect(issues).toContain('שם המסך " ראשי  " חוזר');
   expect(issues).toContain('נמצאו זרימות משתמש כפולות; יש לתאר מסלולים שונים במוצר');
-  expect(issues).toContain('ישות הנתונים " לקוח " מוגדרת יותר מפעם אחת');
+  expect(issues).toContain('ישות הנתונים "לקוח" מוגדרת יותר מפעם אחת');
 });
 
 test('product planning rejects duplicate or vague success criteria', () => {
