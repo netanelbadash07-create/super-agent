@@ -223,7 +223,7 @@ export const TEST_HARNESS = `<script>
 export interface RuntimeReport {
   errors: string[]; consoleErrors: string[]; clicked: number; inputs: number; forms: number;
   title: string; textLength: number; buttons: number; done: boolean;
-  effectiveClicks?: number; inertButtons?: number; storageWrites?: number; formStorageWrites?: number; storageKeys?: number;
+  effectiveClicks?: number; inertButtons?: number; storageWrites?: number; interactionStorageWrites?: number; formStorageWrites?: number; storageKeys?: number;
   unlabeledInputs?: number; unnamedButtons?: number; imagesWithoutAlt?: number; customButtonsWithoutTabindex?: number;
 }
 
