@@ -563,6 +563,19 @@ test('designer rejects duplicate and unknown screen compositions instead of sile
     .rejects.toThrow('לא עבר את בדיקת האיכות');
 });
 
+test('designer rejects duplicate screen declarations even when one duplicate has an incomplete layout', async () => {
+  const design = {
+    ...DESIGN_OBJECT,
+    screens: [
+      { name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי ומסלולי שמע מפורטים.' },
+      { name: ' ראשי ', layout: 'קצר' },
+    ],
+  };
+  const mk = (responses: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(responses).impl, sleep: async () => {} }) }) as any;
+  await expect(designUi(mk([textReply(JSON.stringify(design)), textReply(JSON.stringify(design))]), SPEC as any))
+    .rejects.toThrow('לא עבר את בדיקת האיכות');
+});
+
 test('designer matches screen names after collapsing repeated internal whitespace', async () => {
   const spec = { ...SPEC, screens: [{ ...SPEC.screens[0], name: 'מסך   ראשי' }] };
   const design = { ...DESIGN_OBJECT, screens: [{ name: 'מסך ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי ומסלולי שמע מפורטים.' }] };
