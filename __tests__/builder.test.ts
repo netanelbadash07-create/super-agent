@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, securityCheck, utf8ByteLength, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, VISUAL_FINISH_CONTRACT, type Checkpoint } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, VISUAL_FINISH_CONTRACT, PRODUCT_DISCOVERY_CONTRACT, type Checkpoint } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -406,6 +406,13 @@ test('clarifying questions are asked before building and the answers go into the
   expect(d).not.toContain('התחברות');
 });
 
+
+test('product discovery contract starts from the problem and protects original cross-category ideas', () => {
+  expect(PRODUCT_DISCOVERY_CONTRACT).toContain('הבעיה שהמשתמש מנסה לפתור');
+  expect(PRODUCT_DISCOVERY_CONTRACT).toContain('לולאת הערך המרכזית');
+  expect(PRODUCT_DISCOVERY_CONTRACT).toContain('אל תכפה עליו קטגוריה מוכרת');
+  expect(PRODUCT_DISCOVERY_CONTRACT).toContain('הפרד בין יכולת מקומית');
+});
 
 test('product playbooks give different workflow guidance to major app categories', () => {
   expect(productPlaybookFor('חנות מסחרית')).toContain('סל');
