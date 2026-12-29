@@ -19,7 +19,7 @@ const PATH_RE = /^(?!.*\.\.)[a-z0-9][a-z0-9_\-/]*\.(html|css|js|json|md|svg|txt)
 export function isAllowedPath(p: string): boolean {
   if (!PATH_RE.test(p) || p.startsWith('/')) return false;
   const segments = p.split('/');
-  return segments.length <= 3 && segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
+  return segments.length <= 3 && segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..') && !segments[segments.length - 1].startsWith('.');
 }
 
 /** Parse "=== FILE: path ===\n...\n=== END FILE ===" blocks. Tolerates code fences inside a block. */
