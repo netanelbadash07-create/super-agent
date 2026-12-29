@@ -829,6 +829,17 @@ test('implementation contract accepts single-quoted markers and rejects aria-hid
   expect(issues[0].message).toContain('מד עוצמה גרפי');
 });
 
+test('implementation contract accepts valid unquoted HTML markers', () => {
+  const spec = { ...SPEC, design: DESIGN_OBJECT };
+  const html = `<main data-product-screen=ראשי>
+    <span data-product-signature=ציר-זמן-מודגש>ציר זמן</span>
+    <span data-product-signature=מד-עוצמה-גרפי>מד</span>
+    <span data-product-signature=סרגל-כלים-צף>כלים</span>
+    <span data-product-signature=תור-מעקבים-לפי-דחיפות>תור</span>
+  </main>`;
+  expect(implementationContractIssues(spec as any, [{ path: 'index.html', content: html }])).toHaveLength(0);
+});
+
 test('implementation contract rejects hidden and comment-only markers', () => {
   const spec = { ...SPEC, design: DESIGN_OBJECT };
   const html = `<main hidden data-product-screen="ראשי"></main>
