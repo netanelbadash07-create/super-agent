@@ -150,7 +150,7 @@ export function isPreviewNavigationAllowed(requestUrl: string, baseUrl: string):
 /** Script injected first into the test run: records errors and runs a smoke test of the UI. */
 export const TEST_HARNESS = `<script>
 (function(){
-  var R={errors:[],consoleErrors:[],clicked:0,effectiveClicks:0,inertButtons:0,inputs:0,forms:0,storageWrites:0,formStorageWrites:0,storageKeys:0,title:'',textLength:0,buttons:0,done:false};
+  var R={errors:[],consoleErrors:[],clicked:0,effectiveClicks:0,inertButtons:0,inputs:0,forms:0,storageWrites:0,interactionStorageWrites:0,formStorageWrites:0,storageKeys:0,title:'',textLength:0,buttons:0,done:false};
   function post(){try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'qa',result:R}));}catch(e){} if(window.__qaDone)window.__qaDone(R);try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'qa',result:R},'*');}catch(e){}}
   function wait(ms){return new Promise(function(resolve){setTimeout(resolve,ms);});}
   function snapshot(){
@@ -169,6 +169,7 @@ export const TEST_HARNESS = `<script>
   window.alert=function(){};window.confirm=function(){return true;};window.prompt=function(){return 'בדיקה';};window.open=function(){return null;};
   async function smoke(){
     try{
+      var storageWritesAtStart=R.storageWrites;
       R.title=document.title;R.textLength=(document.body&&document.body.innerText||'').length;
       // Check accessible names, not just visual presence, before exercising controls.
       var hasAccessibleText=function(el){
@@ -210,6 +211,7 @@ export const TEST_HARNESS = `<script>
         catch(e){R.errors.push('submit: '+e.message);}
       }
       await wait(90);
+      R.interactionStorageWrites=Math.max(0,R.storageWrites-storageWritesAtStart);
       try{R.storageKeys=localStorage.length;}catch(e){}
     }catch(e){R.errors.push('smoke: '+e.message);}
     R.done=true;post();
