@@ -563,6 +563,18 @@ test('designer rejects duplicate and unknown screen compositions instead of sile
     .rejects.toThrow('לא עבר את בדיקת האיכות');
 });
 
+test('designer matches screen names after collapsing repeated internal whitespace', async () => {
+  const spec = { ...SPEC, screens: [{ ...SPEC.screens[0], name: 'מסך   ראשי' }] };
+  const design = { ...DESIGN_OBJECT, screens: [{ name: 'מסך ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי ומסלולי שמע מפורטים.' }] };
+  const deps = {
+    engine: () => ({
+      generate: async () => ({ text: JSON.stringify(design) }),
+    }),
+  } as any;
+  const result = await designUi(deps, spec as any);
+  expect(result.design.screens?.[0].name).toBe('מסך ראשי');
+});
+
 test('visual references set a finish standard without becoming product requirements', async () => {
   let designerPrompt = '';
   const deps = {
