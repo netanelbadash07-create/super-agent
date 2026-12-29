@@ -440,6 +440,24 @@ test('product planning rejects missing or vague product identity fields', () => 
   expect(specQualityIssues({ ...SPEC, name: 'לקוחות', summary: 'מערכת לניהול לקוחות לעסק קטן' })).not.toContain('שם מוצר ברור חסר');
 });
 
+test('product planning rejects incomplete and duplicate data models and shallow user flows', () => {
+  const badData = { ...SPEC, data: [
+    { entity: 'לקוח', fields: ['שם', 'שם'] },
+    { entity: 'לקוח', fields: ['טלפון'] },
+  ], flows: ['הוספת לקוח'] };
+  const issues = specQualityIssues(badData);
+  expect(issues.some((x) => x.includes('זרימת משתמש חייבת לתאר'))).toBe(true);
+  expect(issues.some((x) => x.includes('ישות הנתונים "לקוח" מוגדרת יותר מפעם אחת'))).toBe(true);
+  expect(issues.some((x) => x.includes('שדות כפולים'))).toBe(true);
+  expect(issues.some((x) => x.includes('לפחות שני שדות'))).toBe(true);
+});
+
+test('product planning rejects duplicate or vague success criteria', () => {
+  const issues = specQualityIssues({ ...SPEC, success_criteria: ['עובד', 'עובד'] });
+  expect(issues).toContain('קריטריוני הצלחה חייבים להיות מדידים ומפורטים, לא כותרות כלליות');
+  expect(issues).toContain('נמצאו קריטריוני הצלחה כפולים');
+});
+
 test('product planning rejects generic specs and retries with concrete feedback', async () => {
   const shallow = { ...SPEC, product_type: '', core_value: 'ניהול', primary_workflow: '', users: [], navigation: '', interaction_model: '', visual_direction: '', flows: [], success_criteria: [], screens: [{ name: 'ראשי', purpose: 'מסך', layout: 'כרטיסים', primary_action: '' }] };
   expect(specQualityIssues(shallow).length).toBeGreaterThan(5);
