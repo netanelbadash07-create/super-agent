@@ -67,7 +67,7 @@ describe('five-category app builder runtime regression', () => {
         primary_action: scenario.action,
         unique_elements: [scenario.signature],
       }],
-      data: [{ entity: scenario.entity, fields: [scenario.field] }],
+      data: [{ entity: scenario.entity, fields: [scenario.field, 'תאריך יצירה'] }],
       flows: [scenario.workflow],
       design: { primary: '#155e75', background: '#ffffff', style: `עיצוב ייעודי ל${scenario.category}` },
       external_requirements: [],
