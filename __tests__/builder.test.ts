@@ -716,6 +716,24 @@ test('QA converts runtime harness exceptions into an explicit blocking finding',
   expect(report.issues.some((i) => i.severity === 'major' && i.message.includes('browser harness unavailable'))).toBe(true);
 });
 
+test('QA fails closed when a syntactically valid review omits its summary', async () => {
+  const db = await testDb();
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ issues: [] }))]).impl, sleep: async () => {} });
+  const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.review).toContain('דוח ה־QA חסר סיכום ביקורת תקין');
+});
+
+test('QA fails closed when a syntactically valid review has a non-array findings field', async () => {
+  const db = await testDb();
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'בדיקה הושלמה', issues: 'none' }))]).impl, sleep: async () => {} });
+  const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
+  const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+  expect(report.passed).toBe(false);
+  expect(report.review).toContain('דוח ה־QA חסרה רשימת ממצאים תקינה');
+});
+
 test('builder does not mark an app ready when the product and design QA review fails', async () => {
   const db = await testDb();
   const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply('not valid JSON')]).impl, sleep: async () => {} });
