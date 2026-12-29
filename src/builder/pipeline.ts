@@ -185,6 +185,12 @@ export function specQualityIssues(s: any): string[] {
     const uniqueElements = s.screens.flatMap((screen: any) => (Array.isArray(screen?.unique_elements) ? screen.unique_elements : []).map((x: any) => normalized(x)).filter(Boolean));
     if (new Set(uniqueElements).size !== uniqueElements.length) issues.push('אותו רכיב ייחודי הוקצה ליותר ממסך אחד; יש להגדיר לכל מסך חתימה מוצרית משלו');
     if (s.screens.length > 1) {
+      const purposes = s.screens.map((screen: any) => normalized(screen?.purpose));
+      if (purposes.every(Boolean) && new Set(purposes).size !== purposes.length) issues.push('לכמה מסכים הוגדרה אותה מטרה; יש להפריד בין תפקידיהם במוצר');
+      const actions = s.screens.map((screen: any) => normalized(screen?.primary_action));
+      if (actions.every(Boolean) && new Set(actions).size !== actions.length) issues.push('לכמה מסכים הוגדרה אותה פעולה ראשית; יש להגדיר פעולה ייעודית לכל מסך');
+    }
+    if (s.screens.length > 1) {
       const layouts = s.screens.map((x: any) => String(x?.layout ?? ''));
       if (new Set(layouts.map((x: string) => normalized(x).replace(/[^א-תךםןףץa-z0-9]+/gi, ' '))).size < 2) issues.push('כל המסכים משתמשים באותה פריסה');
       else {
