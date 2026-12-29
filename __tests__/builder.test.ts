@@ -829,6 +829,19 @@ test('implementation contract accepts single-quoted markers and rejects aria-hid
   expect(issues[0].message).toContain('מד עוצמה גרפי');
 });
 
+test('implementation contract ignores marker-like strings inside scripts and styles', () => {
+  const spec = { ...SPEC, design: DESIGN_OBJECT };
+  const html = `<main data-product-screen="ראשי">
+    <span data-product-signature="ציר-זמן-מודגש">ציר זמן</span>
+    <span data-product-signature="מד-עוצמה-גרפי">מד</span>
+    <span data-product-signature="סרגל-כלים-צף">כלים</span>
+    <script>const example = '<span data-product-signature="תור-מעקבים-לפי-דחיפות">';</script>
+    <style>.example::after { content: '<span data-product-signature="תור-מעקבים-לפי-דחיפות">'; }</style>
+  </main>`;
+  const issues = implementationContractIssues(spec as any, [{ path: 'index.html', content: html }]);
+  expect(issues).toHaveLength(1);
+  expect(issues[0].message).toContain('תור מעקבים לפי דחיפות');
+});
 test('implementation contract accepts valid unquoted HTML markers', () => {
   const spec = { ...SPEC, design: DESIGN_OBJECT };
   const html = `<main data-product-screen=ראשי>
