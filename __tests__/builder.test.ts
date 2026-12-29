@@ -156,9 +156,10 @@ test('runtime harness verifies real button effects and form persistence', async 
 test('planned data entities require runtime evidence of persistence', () => {
   const spec = { data: [{ entity: 'לקוחות', fields: ['name'] }] };
   const noWrite = { done: true, storageWrites: 0 } as any;
-  const persisted = { done: true, storageWrites: 2 } as any;
+  const persisted = { done: true, storageWrites: 2, interactionStorageWrites: 1 } as any;
   expect(dataPersistenceIssues(spec as any, noWrite)).toHaveLength(1);
   expect(dataPersistenceIssues(spec as any, persisted)).toEqual([]);
+  expect(dataPersistenceIssues(spec as any, { done: true, storageWrites: 2, interactionStorageWrites: 0 } as any)).toHaveLength(1);
   expect(dataPersistenceIssues({ data: [] } as any, noWrite)).toEqual([]);
   expect(dataPersistenceIssues(spec as any, null)).toEqual([]);
 });
