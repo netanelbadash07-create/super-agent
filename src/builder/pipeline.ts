@@ -361,7 +361,7 @@ function designQualityIssues(d: any, spec: Spec): string[] {
   if (!Array.isArray(d?.layout_principles) || d.layout_principles.filter((x: any) => String(x).trim()).length < 3) problems.push('נדרשים לפחות 3 עקרונות פריסה קונקרטיים');
   if (!Array.isArray(d?.signature_elements) || d.signature_elements.filter((x: any) => String(x).trim()).length < 3) problems.push('נדרשים לפחות 3 אלמנטים חזותיים ייחודיים למוצר');
   if (!Array.isArray(d?.components) || d.components.filter((x: any) => String(x).trim()).length < 4) problems.push('נדרשים לפחות 4 רכיבי ממשק ייחודיים ושימושיים');
-  const normalizeScreenName = (value: any) => String(value ?? '').trim().replace(/\\s+/g, ' ').toLocaleLowerCase();
+  const normalizeScreenName = (value: any) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   const rawLayouts = Array.isArray(d?.screens) ? d.screens : [];
   const layouts = rawLayouts.filter((s: any) => s?.name && typeof s.layout === 'string' && s.layout.trim().length >= 25);
   const expectedNames = new Set((spec.screens ?? []).map((s) => normalizeScreenName(s.name)));
