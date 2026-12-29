@@ -333,7 +333,7 @@ function hasVisibleContractMarker(html: string, attribute: string, token: string
     .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '');
   const tags = source.match(/<[a-z][^>]*>/gi) ?? [];
   const marker = new RegExp('(?:^|\\s)' + attribute + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'=<>]+))', 'i');
-  const hidden = /(?:^|\s)hidden(?:\s|=|\/?>)|\baria-hidden\s*=\s*(["'])true\1|\bstyle\s*=\s*(["'])[^"']*display\s*:\s*none/i;
+  const hidden = /(?:^|\s)hidden(?:\s|=|\/?>)|\baria-hidden\s*=\s*(?:"true"|'true'|true(?=\s|\/?>))|\bstyle\s*=\s*(?:"[^"]*display\s*:\s*none\b[^"]*"|'[^']*display\s*:\s*none\b[^']*'|[^\s>]*display\s*:\s*none\b)/i;
   return tags.some((tag) => {
     const match = tag.match(marker);
     const value = match?.[1] ?? match?.[2] ?? match?.[3];
