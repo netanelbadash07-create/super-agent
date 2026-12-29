@@ -452,6 +452,18 @@ test('product planning rejects incomplete and duplicate data models and shallow 
   expect(issues.some((x) => x.includes('לפחות שני שדות'))).toBe(true);
 });
 
+test('product planning validates screen components, external dependencies and design colors', () => {
+  const issues = specQualityIssues({
+    ...SPEC,
+    screens: [{ ...SPEC.screens[0], elements: ['חיפוש', 'חיפוש'] }],
+    external_requirements: ['סליקה', 'סליקה'],
+    design: { primary: 'blue', background: '#ffffff' },
+  });
+  expect(issues).toContain('במסך "ראשי" יש רכיבים כפולים');
+  expect(issues).toContain('נמצאו דרישות חיצוניות כפולות');
+  expect(issues).toContain('צבע המותג הראשי אינו קוד HEX תקין');
+});
+
 test('product planning rejects duplicate or vague success criteria', () => {
   const issues = specQualityIssues({ ...SPEC, success_criteria: ['עובד', 'עובד'] });
   expect(issues).toContain('קריטריוני הצלחה חייבים להיות מדידים ומפורטים, לא כותרות כלליות');
