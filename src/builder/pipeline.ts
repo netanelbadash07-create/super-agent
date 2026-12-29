@@ -152,6 +152,8 @@ function layoutSimilarity(a: string, b: string): number {
 /** Reject shallow or template-like product plans before any code is generated. */
 export function specQualityIssues(s: any): string[] {
   const issues: string[] = [];
+  // Compare user-authored labels consistently without treating harmless whitespace/case differences as distinct.
+  const normalized = (value: any) => String(value ?? '').trim().replace(/\\s+/g, ' ').toLocaleLowerCase();
   if (typeof s?.name !== 'string' || s.name.trim().length < 2) issues.push('שם מוצר ברור חסר');
   if (typeof s?.summary !== 'string' || s.summary.trim().length < 12) issues.push('תיאור קצר של המוצר חסר או כללי מדי');
   if (typeof s?.product_type !== 'string' || s.product_type.trim().length < 3) issues.push('סוג מוצר מדויק חסר');
@@ -164,8 +166,8 @@ export function specQualityIssues(s: any): string[] {
     const names = new Set<string>();
     for (const screen of s.screens) {
       if (!String(screen?.name ?? '').trim()) issues.push('יש מסך בלי שם');
-      else if (names.has(String(screen.name).trim())) issues.push(`שם המסך "${screen.name}" חוזר`);
-      else names.add(String(screen.name).trim());
+      else if (names.has(normalized(screen.name))) issues.push(`שם המסך "${screen.name}" חוזר`);
+      else names.add(normalized(screen.name));
       if (String(screen?.purpose ?? '').trim().length < 8) issues.push(`מטרת המסך "${screen?.name ?? '?'}" לא ברורה`);
       if (String(screen?.layout ?? '').trim().length < 20) issues.push(`הפריסה של המסך "${screen?.name ?? '?'}" כללית או חסרה`);
       if (String(screen?.primary_action ?? '').trim().length < 5) issues.push(`הפעולה המרכזית במסך "${screen?.name ?? '?'}" חסרה`);
@@ -176,15 +178,15 @@ export function specQualityIssues(s: any): string[] {
         else {
           const elements = screen.elements.map((x: any) => String(x ?? '').trim());
           if (elements.some((x: string) => x.length < 2)) issues.push(`במסך "${screen?.name ?? '?'}" יש רכיב ללא תיאור ברור`);
-          if (new Set(elements.map((x: string) => x.toLowerCase())).size !== elements.length) issues.push(`במסך "${screen?.name ?? '?'}" יש רכיבים כפולים`);
+          if (new Set(elements.map((x: string) => normalized(x))).size !== elements.length) issues.push(`במסך "${screen?.name ?? '?'}" יש רכיבים כפולים`);
         }
       }
     }
-    const uniqueElements = s.screens.flatMap((screen: any) => (Array.isArray(screen?.unique_elements) ? screen.unique_elements : []).map((x: any) => String(x).trim().toLowerCase()).filter(Boolean));
+    const uniqueElements = s.screens.flatMap((screen: any) => (Array.isArray(screen?.unique_elements) ? screen.unique_elements : []).map((x: any) => normalized(x)).filter(Boolean));
     if (new Set(uniqueElements).size !== uniqueElements.length) issues.push('אותו רכיב ייחודי הוקצה ליותר ממסך אחד; יש להגדיר לכל מסך חתימה מוצרית משלו');
     if (s.screens.length > 1) {
       const layouts = s.screens.map((x: any) => String(x?.layout ?? ''));
-      if (new Set(layouts.map((x: string) => x.toLowerCase().replace(/[^א-תךםןףץa-z0-9]+/gi, ' ').trim())).size < 2) issues.push('כל המסכים משתמשים באותה פריסה');
+      if (new Set(layouts.map((x: string) => normalized(x).replace(/[^א-תךםןףץa-z0-9]+/gi, ' '))).size < 2) issues.push('כל המסכים משתמשים באותה פריסה');
       else {
         for (let i = 0; i < layouts.length; i++) for (let j = i + 1; j < layouts.length; j++) {
           if (layoutSimilarity(layouts[i], layouts[j]) >= 0.72) issues.push('הפריסות של ' + s.screens[i].name + ' ו־' + s.screens[j].name + ' דומות מדי מבחינה מבנית');
@@ -201,7 +203,7 @@ export function specQualityIssues(s: any): string[] {
     if (s.flows.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 זרימות משתמש');
     const flows = s.flows.map((x: any) => String(x ?? '').trim());
     if (flows.some((x: string) => x.length < 20)) issues.push('כל זרימת משתמש חייבת לתאר פעולה ותוצאה, ולא רק כותרת קצרה');
-    if (new Set(flows.map((x: string) => x.toLowerCase())).size !== flows.length) issues.push('נמצאו זרימות משתמש כפולות; יש לתאר מסלולים שונים במוצר');
+    if (new Set(flows.map((x: string) => normalized(x))).size !== flows.length) issues.push('נמצאו זרימות משתמש כפולות; יש לתאר מסלולים שונים במוצר');
   }
   if (!Array.isArray(s?.data)) issues.push('מודל הנתונים חייב להיות מערך ישויות מפורש');
   else {
@@ -209,13 +211,13 @@ export function specQualityIssues(s: any): string[] {
     const entities = new Set<string>();
     for (const entity of s.data) {
       const name = String(entity?.entity ?? '').trim();
-      const key = name.toLowerCase();
+      const key = normalized(name);
       if (name.length < 2) issues.push('נמצאה ישות נתונים ללא שם ברור');
       else if (entities.has(key)) issues.push(`ישות הנתונים "${name}" מוגדרת יותר מפעם אחת`);
       else entities.add(key);
       if (!Array.isArray(entity?.fields) || entity.fields.length < 2) issues.push(`לישות "${name || '?'}" נדרשים לפחות שני שדות נתונים מוגדרים`);
       else {
-        const fields = entity.fields.map((x: any) => String(x ?? '').trim().toLowerCase());
+        const fields = entity.fields.map((x: any) => normalized(x));
         if (fields.some((x: string) => !x)) issues.push(`לישות "${name || '?'}" יש שדה ריק`);
         if (new Set(fields).size !== fields.length) issues.push(`לישות "${name || '?'}" יש שדות כפולים`);
       }
@@ -228,7 +230,7 @@ export function specQualityIssues(s: any): string[] {
       if (requirements.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 דרישות חיצוניות');
       const values = requirements.map((x: any) => String(x ?? '').trim());
       if (values.some((x: string) => x.length < 4)) issues.push('כל דרישה חיצונית חייבת להסביר איזה חיבור או שירות נדרש');
-      if (new Set(values.map((x: string) => x.toLowerCase())).size !== values.length) issues.push('נמצאו דרישות חיצוניות כפולות');
+      if (new Set(values.map((x: string) => normalized(x))).size !== values.length) issues.push('נמצאו דרישות חיצוניות כפולות');
     }
   }
   if (!s?.design || typeof s.design !== 'object' || Array.isArray(s.design)) issues.push('חסרה הגדרת שפה חזותית בסיסית');
@@ -242,7 +244,7 @@ export function specQualityIssues(s: any): string[] {
     if (s.success_criteria.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 קריטריוני הצלחה');
     const criteria = s.success_criteria.map((x: any) => String(x ?? '').trim());
     if (criteria.some((x: string) => x.length < 12)) issues.push('קריטריוני הצלחה חייבים להיות מדידים ומפורטים, לא כותרות כלליות');
-    if (new Set(criteria.map((x: string) => x.toLowerCase())).size !== criteria.length) issues.push('נמצאו קריטריוני הצלחה כפולים');
+    if (new Set(criteria.map((x: string) => normalized(x))).size !== criteria.length) issues.push('נמצאו קריטריוני הצלחה כפולים');
   }
   return issues;
 }
