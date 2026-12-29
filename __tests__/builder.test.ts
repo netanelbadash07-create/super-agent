@@ -148,6 +148,7 @@ test('runtime harness runs a working app with no errors', async () => {
   expect(r!.forms).toBe(1);
   expect(r!.storageWrites).toBeGreaterThan(0);
   expect(r!.formStorageWrites).toBeGreaterThan(0);
+  expect(r!.storageReadBackFailures).toBe(0);
   expect(runtimeIssues(r).filter((i) => i.severity === 'critical')).toEqual([]);
 });
 
@@ -157,6 +158,11 @@ test('runtime harness verifies real button effects and form persistence', async 
   expect(r!.storageWrites).toBeGreaterThan(0);
   expect(r!.formStorageWrites).toBeGreaterThan(0);
   expect(runtimeIssues(r).some((i) => i.message.includes('כפתורי דמה'))).toBe(false);
+});
+
+test('runtime QA flags storage writes that cannot be read back', () => {
+  const report = { done: true, errors: [], consoleErrors: [], clicked: 0, inputs: 0, forms: 0, title: 'בדיקה', textLength: 40, buttons: 0, storageReadBackFailures: 1 } as any;
+  expect(runtimeIssues(report).some((issue) => issue.message.includes('לקרוא בחזרה'))).toBe(true);
 });
 
 test('planned data entities require runtime evidence of persistence', () => {
