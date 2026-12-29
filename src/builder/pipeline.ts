@@ -326,12 +326,12 @@ export function implementationContractToken(value: string): string {
 
 /** A contract marker must belong to a real, non-hidden opening tag, never a comment or hidden placeholder. */
 function hasVisibleContractMarker(html: string, attribute: string, token: string): boolean {
-  const source = html.replace(/<!--[\s\S]*?-->/g, '');
+  const source = html.replace(/<!--[\\s\\S]*?-->/g, '');
   const tags = source.match(/<[a-z][^>]*>/gi) ?? [];
-  return tags.some((tag) =>
-    tag.includes(attribute + '="' + token + '"') &&
-    !/\bhidden\b|\baria-hidden\s*=\s*["']true["']|\bstyle\s*=\s*["'][^"']*display\s*:\s*none/i.test(tag)
-  );
+  const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&');
+  const marker = new RegExp('(?:^|\\\\s)' + escapeRegex(attribute) + '\\\\s*=\\\\s*(["\\\\'])' + escapeRegex(token) + '\\\\1(?:\\\\s|/?>)', 'i');
+  const hidden = /(?:^|\\s)hidden(?:\\s|=|\\/?>)|\\baria-hidden\\s*=\\s*(["'])true\\1|\\bstyle\\s*=\\s*(["'])[^"']*display\\s*:\\s*none/i;
+  return tags.some((tag) => marker.test(tag) && !hidden.test(tag));
 }
 
 /** Require explicit implementation markers on visible elements in the actual HTML. */
