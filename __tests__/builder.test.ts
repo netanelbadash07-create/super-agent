@@ -70,9 +70,9 @@ test('static navigation checks ignore IDs inside comments and inline script stri
   expect(issues.some((issue) => issue.message.includes('יעד "#ghost"'))).toBe(false);
 });
 
-test('static navigation checks support valid unquoted HTML id and href attributes', () => {
+test('static navigation checks support valid unquoted HTML id and href attributes without matching data attributes', () => {
   const issues = staticCheck([
-    { path: 'index.html', content: '<html dir=rtl><head><meta name=viewport></head><body><nav><a href=#settings>הגדרות</a></nav><main id=settings></main></body></html>' },
+    { path: 'index.html', content: '<html dir=rtl><head><meta name=viewport></head><body><nav><a data-href="#missing" href=#settings>הגדרות</a></nav><main data-id="fake" id=settings></main></body></html>' },
   ]);
   expect(issues.some((issue) => issue.message.includes('ניווט פנימי') || issue.message.includes('מזהה HTML כפול'))).toBe(false);
 });
