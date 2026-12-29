@@ -171,6 +171,14 @@ export function specQualityIssues(s: any): string[] {
       if (String(screen?.primary_action ?? '').trim().length < 5) issues.push(`הפעולה המרכזית במסך "${screen?.name ?? '?'}" חסרה`);
       const unique = Array.isArray(screen?.unique_elements) ? screen.unique_elements.map((x: any) => String(x).trim()).filter((x: string) => x.length >= 4) : [];
       if (!unique.length) issues.push(`למסך "${screen?.name ?? '?'}" חסרים רכיבים ייחודיים שמבדילים אותו ממסכים גנריים`);
+      if (screen?.elements !== undefined) {
+        if (!Array.isArray(screen.elements)) issues.push(`רשימת הרכיבים במסך "${screen?.name ?? '?'}" אינה תקינה`);
+        else {
+          const elements = screen.elements.map((x: any) => String(x ?? '').trim());
+          if (elements.some((x: string) => x.length < 2)) issues.push(`במסך "${screen?.name ?? '?'}" יש רכיב ללא תיאור ברור`);
+          if (new Set(elements.map((x: string) => x.toLowerCase())).size !== elements.length) issues.push(`במסך "${screen?.name ?? '?'}" יש רכיבים כפולים`);
+        }
+      }
     }
     const uniqueElements = s.screens.flatMap((screen: any) => (Array.isArray(screen?.unique_elements) ? screen.unique_elements : []).map((x: any) => String(x).trim().toLowerCase()).filter(Boolean));
     if (new Set(uniqueElements).size !== uniqueElements.length) issues.push('אותו רכיב ייחודי הוקצה ליותר ממסך אחד; יש להגדיר לכל מסך חתימה מוצרית משלו');
@@ -212,6 +220,22 @@ export function specQualityIssues(s: any): string[] {
         if (new Set(fields).size !== fields.length) issues.push(`לישות "${name || '?'}" יש שדות כפולים`);
       }
     }
+  }
+  const requirements = s?.external_requirements;
+  if (requirements !== undefined) {
+    if (!Array.isArray(requirements)) issues.push('רשימת הדרישות החיצוניות אינה תקינה');
+    else {
+      if (requirements.length > 12) issues.push('תוכנית המוצר חורגת מהמגבלה של 12 דרישות חיצוניות');
+      const values = requirements.map((x: any) => String(x ?? '').trim());
+      if (values.some((x: string) => x.length < 4)) issues.push('כל דרישה חיצונית חייבת להסביר איזה חיבור או שירות נדרש');
+      if (new Set(values.map((x: string) => x.toLowerCase())).size !== values.length) issues.push('נמצאו דרישות חיצוניות כפולות');
+    }
+  }
+  if (!s?.design || typeof s.design !== 'object' || Array.isArray(s.design)) issues.push('חסרה הגדרת שפה חזותית בסיסית');
+  else {
+    const color = (value: any) => typeof value === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim());
+    if (!color(s.design.primary)) issues.push('צבע המותג הראשי אינו קוד HEX תקין');
+    if (!color(s.design.background)) issues.push('צבע הרקע אינו קוד HEX תקין');
   }
   if (!Array.isArray(s?.success_criteria) || s.success_criteria.length < 2) issues.push('נדרשים לפחות שני קריטריוני הצלחה');
   else {
