@@ -541,6 +541,28 @@ test('designer step requires a complete original design and fixes unreadable tex
 });
 
 
+test('designer rejects duplicate and unknown screen compositions instead of silently accepting partial coverage', async () => {
+  const duplicate = {
+    ...DESIGN_OBJECT,
+    screens: [
+      { name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי ומסלולי שמע מפורטים.' },
+      { name: ' ראשי ', layout: 'אזור עריכה נוסף עם כלים ומידע משני בצד ימין.' },
+    ],
+  };
+  const unknown = {
+    ...DESIGN_OBJECT,
+    screens: [
+      { name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי ומסלולי שמע מפורטים.' },
+      { name: 'מסך מומצא', layout: 'אזור עריכה נוסף עם כלים ומידע משני בצד ימין.' },
+    ],
+  };
+  const mk = (responses: any[]) => ({ engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini(responses).impl, sleep: async () => {} }) }) as any;
+  await expect(designUi(mk([textReply(JSON.stringify(duplicate)), textReply(JSON.stringify(duplicate))]), SPEC as any))
+    .rejects.toThrow('לא עבר את בדיקת האיכות');
+  await expect(designUi(mk([textReply(JSON.stringify(unknown)), textReply(JSON.stringify(unknown))]), SPEC as any))
+    .rejects.toThrow('לא עבר את בדיקת האיכות');
+});
+
 test('visual references set a finish standard without becoming product requirements', async () => {
   let designerPrompt = '';
   const deps = {
