@@ -34,4 +34,9 @@ describe('supplier page evidence extraction', () => {
     expect(evidence.fees).toBe('לא ידוע');
     expect(evidence.finalTotal).toBe('לא ידוע');
   });
+
+  it('does not misread VAT excluded as VAT included', () => {
+    const evidence = parseSupplierPageText('מחיר: ₪100. לא כולל מע״מ.');
+    expect(evidence.tax).toBe('לא כלול במחיר (לפי הדף)');
+  });
 });
