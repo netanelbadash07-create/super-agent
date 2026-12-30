@@ -1,3 +1,4 @@
+import { hebrewError } from './hebrewError';
 import Constants from 'expo-constants';
 import { CloudClient, CloudError, newAccountKey } from '../cloud/client';
 import { syncNow, restoreAll, type SyncResult } from '../cloud/sync';
@@ -86,7 +87,7 @@ export function syncCloud(): Promise<SyncResult | null> {
       emitChange();
       return r;
     } catch (e) {
-      await repo.setSetting(db, 'cloud_last_error', e instanceof CloudError ? e.hebrew : String(e));
+      await repo.setSetting(db, 'cloud_last_error', hebrewError(e));
       emitChange();
       return null;
     } finally { syncing = null; }
@@ -106,7 +107,7 @@ export async function cloudOverview(): Promise<{ status: CloudStatus | null; job
   const c = await getCloud();
   if (!c) return { status: null, jobs: [], error: null };
   try { return { status: await cloudStatus(c), jobs: await listCloudJobs(c), error: null }; }
-  catch (e) { return { status: null, jobs: [], error: e instanceof CloudError ? e.hebrew : String(e) }; }
+  catch (e) { return { status: null, jobs: [], error: hebrewError(e) }; }
 }
 
 export async function cachedMorningReport(): Promise<MorningReport | null> {

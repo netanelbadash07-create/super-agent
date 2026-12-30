@@ -1,3 +1,4 @@
+import { hebrewError } from '../core/hebrewError';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Card, P, Button, Field, Badge, Row, LoadState } from './kit';
@@ -27,7 +28,7 @@ export function CloudCard() {
 
   const act = async (name: string, f: () => Promise<string>) => {
     setBusy(name); setMsg(null);
-    try { setMsg({ ok: true, text: await f() }); } catch (e) { setMsg({ ok: false, text: e instanceof CloudError ? e.hebrew : String((e as any)?.message ?? e) }); }
+    try { setMsg({ ok: true, text: await f() }); } catch (e) { setMsg({ ok: false, text: hebrewError(e) }); }
     finally { setBusy(null); reload(); }
   };
 

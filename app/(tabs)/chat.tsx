@@ -1,3 +1,4 @@
+import { hebrewError } from '../../src/core/hebrewError';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -42,6 +43,27 @@ export default function Chat() {
   }, [convs, convId]);
   const [msgs] = useData(async (db) => (convId ? repo.listMessages(db, convId) : []), [convId]);
   const [activeRun] = useData(async (db) => (convId ? (await repo.listRuns(db, 5)).find((r) => r.conversation_id === convId && r.status === 'running') ?? null : null), [convId], 1500);
+  // סטטוס חי של מומחי team_review (ממתין / רץ / סיים / נכשל)
+  const [specialistSteps] = useData(async (db) => {
+    if (!activeRun) return [];
+    const steps = await repo.listSteps(db, activeRun.id);
+    // נשאיר רק את הסטטוס האחרון לכל role
+    const byRole = new Map<string, { role: string; status: string; attempt: number; output: string }>();
+    for (const s of steps.filter((x) => x.kind === 'specialist' && x.tool === 'team_review')) {
+      let role = '', status = '', attempt = 0;
+      try {
+        const inp = JSON.parse(s.input || '{}');
+        role = inp.role || '';
+        status = inp.status || '';
+        attempt = inp.attempt || 0;
+      } catch { /* ignore */ }
+      const m = (s.detail || '').match(/status=(\w+)\s+role=(\S+)/);
+      if (m) { status = status || m[1]; role = role || m[2]; }
+      if (!role) continue;
+      byRole.set(role, { role, status, attempt, output: (s.output || '').slice(0, 80) });
+    }
+    return Array.from(byRole.values());
+  }, [activeRun?.id], 800);
 
   useEffect(() => { setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100); }, [msgs?.length]);
 
@@ -49,7 +71,7 @@ export default function Chat() {
   const [voice, setVoice] = useState(false);
   const awaitingSpeech = useRef<number | null>(null);
   useEffect(() => { initServices().then((db) => repo.getSetting(db, 'voice_mode')).then((v) => setVoice(v === '1')).catch(() => {}); }, []);
-  const toggleVoice = async () => { const v = !voice; setVoice(v); await repo.setSetting(await initServices(), 'voice_mode', v ? '1' : ''); };
+  const toggleVoice = async () => { const v = !voice; setVoice(v); if (!incognito) await repo.setSetting(await initServices(), 'voice_mode', v ? '1' : ''); };
   useEffect(() => {
     const after = awaitingSpeech.current;
     if (after == null || !msgs?.length) return;
@@ -65,7 +87,7 @@ export default function Chat() {
     if (!hasAi(s)) { setErr('צריך קודם לחבר מודל במנהל המודלים בהגדרות.'); return; }
     setText(''); setSending(true);
     const a = att; setAtt(null);
-    if (voice) awaitingSpeech.current = msgs?.length ? msgs[msgs.length - 1].id : 0;
+    if (voice && !incognito) awaitingSpeech.current = msgs?.length ? msgs[msgs.length - 1].id : 0;
     try {
       if (incognito) {
         if (a) { setErr('במצב חסוי אי אפשר לצרף קובץ.'); return; }
@@ -75,13 +97,13 @@ export default function Chat() {
         setSecretMsgs([...hist, { role: 'user', text: body }, { role: 'assistant', text: reply }]);
       } else await sendToAgent(convId!, body, a ? [a.part] : [], a ? [a.name] : []);
     }
-    catch (e: any) { setErr(String(e?.message ?? e)); }
+    catch (e: any) { setErr(hebrewError(e)); }
     finally { setSending(false); }
   };
 
   const attach = async () => {
     setErr(null);
-    try { const p = await pickAttachment(); if (p) setAtt(p); } catch (e: any) { setErr(e.message); }
+    try { const p = await pickAttachment(); if (p) setAtt(p); } catch (e: any) { setErr(hebrewError(e)); }
   };
 
   const newConv = async () => {
@@ -97,7 +119,7 @@ export default function Chat() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             <Chip text="+ שיחה חדשה" onPress={newConv} />
             <Chip text="☰ ניהול שיחות" active={manage} onPress={() => setManage(!manage)} />
-            <Chip text={incognito ? '🕶 חסוי פעיל: לא נשמר, לא מסונכרן' : '🕶 מצב חסוי'} active={incognito} onPress={() => { if (incognito) setSecretMsgs([]); setIncognito(!incognito); }} />
+            <Chip text={incognito ? '🕶 חסוי פעיל: לא נשמר, לא מסונכרן' : '🕶 מצב חסוי'} active={incognito} onPress={() => { setSecretMsgs([]); setText(''); setAtt(null); setErr(null); awaitingSpeech.current = null; setIncognito(!incognito); }} />
             {convs?.map((c) => <Chip key={c.id} text={c.title} active={c.id === convId} onPress={() => setConvId(c.id)} />)}
           </ScrollView>
           {manage ? <ScrollView style={{ maxHeight: 420 }}><ConversationManager current={convId} onOpen={setConvId} onClose={() => setManage(false)} /></ScrollView> : null}
@@ -126,7 +148,27 @@ export default function Chat() {
               {item.run_id ? <View style={{ width: '88%' }}><RunCard runId={item.run_id} /></View> : null}
             </View>
           )}
-          ListFooterComponent={activeRun ? <View style={{ gap: 6 }}><P dim>הסוכן עובד…</P><RunCard runId={activeRun.id} /></View> : sending ? <ActivityIndicator color={C.accent} /> : undefined}
+          ListFooterComponent={activeRun ? (
+            <View style={{ gap: 6 }}>
+              <P dim>הסוכן עובד…</P>
+              {specialistSteps && specialistSteps.length > 0 ? (
+                <View style={{ backgroundColor: C.surface, borderRadius: 12, padding: 10, borderWidth: 1, borderColor: C.border, gap: 4 }}>
+                  <P dim style={{ fontSize: 13 }}>צוות מומחים — סטטוס חי:</P>
+                  {specialistSteps.map((s) => {
+                    const he = s.status === 'waiting' ? 'ממתין' : s.status === 'running' ? 'רץ' : s.status === 'done' ? 'סיים' : s.status === 'failed' ? 'נכשל' : s.status;
+                    const color = s.status === 'done' ? '#2e7d32' : s.status === 'failed' ? C.danger : s.status === 'running' ? C.accent : C.textDim;
+                    return (
+                      <View key={s.role} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <Text style={{ color, fontSize: 14, fontWeight: '600' }}>●</Text>
+                        <Text style={{ color: C.text, fontSize: 14, flex: 1 }}>{s.role}: {he}{s.attempt > 0 ? ` (ניסיון ${s.attempt})` : ''}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+              <RunCard runId={activeRun.id} />
+            </View>
+          ) : sending ? <ActivityIndicator color={C.accent} /> : undefined}
         />
         {err ? <P style={{ color: C.danger, paddingHorizontal: S.lg }}>{err}</P> : null}
         <View style={{ flexDirection: 'row', paddingHorizontal: S.md, paddingTop: 4 }}>

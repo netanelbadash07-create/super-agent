@@ -1,3 +1,4 @@
+import { hebrewError } from '../core/hebrewError';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { P, Button, Badge, Row, Field } from './kit';
@@ -30,7 +31,7 @@ export function ApprovalCard({ a }: { a: Approval }) {
   const tool = TOOL_MAP[a.tool];
   const act = async (ok: boolean, changeText?: string) => {
     setBusy(true); setErr(null);
-    try { const name = await rememberApprover(who); await resolveApproval(a.id, ok, name, changeText); } catch (e: any) { setErr(String(e?.message ?? e)); } finally { setBusy(false); }
+    try { const name = await rememberApprover(who); await resolveApproval(a.id, ok, name, changeText); } catch (e: any) { setErr(hebrewError(e)); } finally { setBusy(false); }
   };
   const needsWord = a.level >= 3;
   return (
@@ -51,7 +52,7 @@ export function ApprovalCard({ a }: { a: Approval }) {
         <View style={{ flex: 1 }}><Button small kind={a.level >= 3 ? 'danger' : 'primary'} title="לאשר ולבצע" busy={busy} disabled={!who.trim() || (needsWord && typed.trim() !== CONFIRM_WORD)} onPress={() => act(true)} /></View>
         <View style={{ flex: 1 }}><Button small kind="ghost" title="לדחות" disabled={busy || !who.trim()} onPress={() => act(false)} /></View>
       </Row>
-      <Button small kind="quiet" title="לבטל את הבקשה (לא דחייה)" disabled={busy || !who.trim()} onPress={async () => { setBusy(true); setErr(null); try { await cancelPendingApproval(a.id, await rememberApprover(who)); } catch (e: any) { setErr(String(e?.message ?? e)); } finally { setBusy(false); } }} />
+      <Button small kind="quiet" title="לבטל את הבקשה (לא דחייה)" disabled={busy || !who.trim()} onPress={async () => { setBusy(true); setErr(null); try { await cancelPendingApproval(a.id, await rememberApprover(who)); } catch (e: any) { setErr(hebrewError(e)); } finally { setBusy(false); } }} />
       {changing ? <View style={{ gap: 6 }}>
         <Field label="מה לשנות לפני שהסוכן מבקש שוב?" value={change} onChangeText={setChange} multiline />
         <Button small kind="quiet" title="לשלוח בקשת שינוי" busy={busy} disabled={!change.trim()} onPress={() => act(false, change)} />

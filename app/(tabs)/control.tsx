@@ -1,3 +1,4 @@
+import { hebrewError } from '../../src/core/hebrewError';
 import React, { useState } from 'react';
 import { View, Text, Pressable, Alert } from 'react-native';
 import { Screen, H1, P, Card, Button, Field, Badge, Row, Chip, Empty, LoadState, he, statusTone } from '../../src/ui/kit';
@@ -121,7 +122,7 @@ function Business() {
           const shared = await device.shareFile(r.uri, EXPORT_MIME.xlsx);
           setExp({ ok: true, text: shared === 'shared' ? `הקובץ ${r.name} נוצר עם ${r.count} תנועות ונפתח חלון שיתוף.` : `הקובץ ${r.name} נשמר עם ${r.count} תנועות.` });
           emitChange();
-        } catch (e: any) { setExp({ ok: false, text: e.message }); }
+        } catch (e: any) { setExp({ ok: false, text: hebrewError(e) }); }
       }} />
       {exp ? <P style={{ color: exp.ok ? C.success : C.danger }}>{exp.text}</P> : null}
     </Card>
@@ -131,7 +132,7 @@ function Business() {
       {err ? <P style={{ color: C.danger }}>{err}</P> : null}
       <Button small title="רישום" onPress={async () => {
         setErr(null);
-        try { await repo.addTxn(await initServices(), { kind, amount: Number(amount), category: cat.trim() }); setAmount(''); setCat(''); emitChange(); } catch (e: any) { setErr(e.message); }
+        try { await repo.addTxn(await initServices(), { kind, amount: Number(amount), category: cat.trim() }); setAmount(''); setCat(''); emitChange(); } catch (e: any) { setErr(hebrewError(e)); }
       }} />
       <P dim>רישום בלבד. האפליקציה לא מעבירה כסף ולא מתחברת לבנק.</P>
     </Card>
@@ -156,7 +157,7 @@ function Docs() {
       const html = wrapHtmlDocument(d.title, d.format === 'html' ? d.content : markdownToHtml(d.content));
       const uri = as === 'pdf' ? await device.htmlToPdf(html, d.title.slice(0, 40)) : await device.writeFile(`${d.title.slice(0, 40)}.doc`, html);
       await device.shareFile(uri, as === 'pdf' ? 'application/pdf' : 'application/msword');
-    } catch (e: any) { setMsg(`הייצוא נכשל: ${e?.message ?? e}`); }
+    } catch (e: any) { setMsg(`הייצוא נכשל: ${hebrewError(e)}`); }
   };
   return <>
     <P dim>מסמכים שהסוכן יצר. אפשר לבקש ממנו בצ׳אט מסמך, הצעת מחיר, דוח או מצגת.</P>
@@ -232,7 +233,7 @@ function Automations() {
   };
   const act = async (id: number, f: () => Promise<string>) => {
     setBusy(id); setMsg(null);
-    try { setMsg({ ok: true, text: await f() }); } catch (e: any) { setMsg({ ok: false, text: e?.message ?? String(e) }); } finally { setBusy(null); }
+    try { setMsg({ ok: true, text: await f() }); } catch (e: any) { setMsg({ ok: false, text: hebrewError(e) }); } finally { setBusy(null); }
   };
   return <>
     <P dim>אוטומציה יומית מקבלת תזכורת בשעה שלה, ורצה ברגע שפותחים את האפליקציה. עבודה כשהטלפון כבוי: “לתור הלילה” שולח אותה לעבודת הלילה בענן.</P>
