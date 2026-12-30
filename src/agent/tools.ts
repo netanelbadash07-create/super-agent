@@ -25,6 +25,7 @@ import { planVideo, parseStoryboard, totalSeconds, addScenePictures, addSceneVoi
 import { narrate, hasVoice } from '../core/speech';
 import { needsApprovalGate } from '../core/privacy';
 import { cleanProviderText } from './cleanText';
+import { fetchPublicProviderDirectory } from '../core/publicProviderDirectory';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
 export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | 'documents';
@@ -1273,6 +1274,58 @@ export const TOOLS: ToolDef[] = [
         back?.status === 'queued' || back?.status === 'running' || !!back,
         'הפרויקט קיים והעבודה בתור',
       );
+    },
+  },
+
+
+  {
+    name: 'provider_directory_search', label: 'חיפוש 600 כלים וספקי API', risk: 'safe', category: 'web',
+    description: 'Search a public, source-backed directory of up to 600 digital tools, APIs and services for app/web development, AI, search, media, presentations, commerce and business workflows. These are discovery listings, not connected integrations or verified price quotes. Use query and category filters; never claim a provider is integrated merely because it is listed.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Optional search terms for a task, product or capability.' },
+        category: { type: 'string', description: 'Optional exact category slug from the source directory.' },
+        limit: { type: 'integer', description: 'Maximum number of results, from 1 to 600. Default 20.' },
+      },
+    },
+    async execute(a, ctx) {
+      try {
+        const requested = a.limit == null ? 20 : Math.max(1, Math.min(600, Math.floor(num(a.limit))));
+        const result = await fetchPublicProviderDirectory(ctx.fetchImpl ?? fetch, {
+          query: str(a.query),
+          category: str(a.category),
+          limit: requested,
+        });
+        const entries = result.entries.map((entry) => ({
+          name: entry.name,
+          category: entry.categoryName,
+          description: entry.description,
+          website: entry.url,
+          documentation: entry.docsUrl ?? null,
+          pricing: entry.pricing,
+          authentication: entry.auth,
+          openSource: entry.openSource,
+          sourceStatus: entry.sourceStatus,
+          sourceCheckedAt: entry.sourceCheckedAt ?? null,
+          sourceUrl: entry.sourceUrl,
+        }));
+        return ok(
+          `נמצאו ${result.returnedCount} כלים ושירותים מתוך קטלוג מקור שמצהיר על ${result.sourceCount} רשומות. אלה רישומי גילוי ממקור חיצוני, לא בדיקת API חיה ולא הצעת מחיר.`,
+          {
+            entries,
+            sourceCount: result.sourceCount,
+            returnedCount: result.returnedCount,
+            sourceGeneratedAt: result.sourceGeneratedAt,
+            sourceUrl: result.sourceUrl,
+            complete: result.isComplete,
+          },
+          false,
+          'המקור הציבורי נטען ונבדק מבנית; זמינות, מחירים וחיבור API לא אומתו בזמן אמת',
+        );
+      } catch (error) {
+        return fail(hebrewError(error, 'לא ניתן לטעון כרגע את קטלוג הכלים הציבורי'));
+      }
     },
   },
 
