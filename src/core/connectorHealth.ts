@@ -3,7 +3,7 @@
 // Never marks a blocked or failed connector as connected.
 import type { Db } from '../db/types';
 import * as repo from '../db/repo';
-import { probeHost, explainProbe } from '../ai/providers';
+import { probeHost, explainProbe, PROVIDERS, type ProviderInfo } from '../ai/providers';
 import { testConnection, SERVICES, type ServiceId, type TokenStore } from './connections';
 
 export type HealthState = 'working' | 'waiting' | 'blocked';
@@ -132,4 +132,54 @@ export async function checkAllPublicConnectors(
   await repo.setSetting(db, KEY_LAST, stamp);
   await repo.setSetting(db, KEY_RESULTS, JSON.stringify(entries));
   return { skipped: false, lastCheckedAt: stamp, entries, summary: summarizeHealth(entries) };
+}
+
+export interface PublicConnectResult {
+  id: string;
+  name: string;
+  status: HealthState;
+  reason: string;
+  enabled: boolean;
+  checkedAt: string;
+}
+
+/** Public connectors that require NO personal account, NO login, and NO payment (keyless free AI only). */
+export function publicKeylessProviders(): ProviderInfo[] {
+  return PROVIDERS.filter((p) => p.keyless === true && p.cost !== 'paid' && /^https:\/\//i.test(p.baseUrl));
+}
+
+/** Probe and enable ONLY public keyless free connectors. Never touches personal accounts (GitHub, Notion, Google, Supabase). */
+export async function connectPublicConnectors(opts: {
+  enableProvider: (id: string) => Promise<void>;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  now?: () => Date;
+}): Promise<{ results: PublicConnectResult[]; enabledCount: number; blockedCount: number; checkedAt: string }> {
+  const checkedAt = (opts.now ? opts.now() : new Date()).toISOString();
+  const list = publicKeylessProviders();
+  const results: PublicConnectResult[] = [];
+  for (const p of list) {
+    const probe = await probeHost(p.baseUrl, opts.fetchImpl, opts.timeoutMs ?? 8000);
+    if (probe.ok) {
+      await opts.enableProvider(p.id);
+      results.push({ id: p.id, name: p.name, status: 'working', reason: 'זמין ברשת והופעל (ציבורי, בלי חשבון אישי ובלי עלות)', enabled: true, checkedAt });
+    } else {
+      results.push({ id: p.id, name: p.name, status: 'blocked', reason: explainProbe(probe), enabled: false, checkedAt });
+    }
+  }
+  return {
+    results,
+    enabledCount: results.filter((r) => r.enabled).length,
+    blockedCount: results.filter((r) => r.status === 'blocked').length,
+    checkedAt,
+  };
+}
+
+/** Honest Hebrew status line combining status, last check time, and block reason when applicable. */
+export function formatConnectorStatusLine(entry: { status: HealthState; reason: string; checkedAt?: string | null }): string {
+  const label = HEALTH_LABEL[entry.status];
+  const time = entry.checkedAt ? new Date(entry.checkedAt).toLocaleString('he-IL') : 'טרם נבדק';
+  return entry.status === 'blocked'
+    ? `${label} · ${entry.reason} (נבדק: ${time})`
+    : `${label} · נבדק: ${time}${entry.reason ? ` · ${entry.reason}` : ''}`;
 }

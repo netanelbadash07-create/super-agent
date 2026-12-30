@@ -1,3 +1,4 @@
+import { hebrewError } from './hebrewError';
 import * as repo from '../db/repo';
 import { cancelRun } from '../agent/agent';
 import type { Db } from '../db/types';
@@ -17,7 +18,7 @@ export async function stopEverything(db: Db, cancelJob: (id: number) => Promise<
   if (cloud) {
     try {
       for (const j of await listCloudJobs(cloud)) if (j.status === 'queued' || j.status === 'running') { if (await cancelCloudJob(cloud, j.id)) cloudJobs++; }
-    } catch (e: any) { cloudError = e?.hebrew ?? String(e?.message ?? e); }
+    } catch (e: any) { cloudError = hebrewError(e); }
   }
   const phoneControlOff = disablePhoneControl ? disablePhoneControl() : false;
   await repo.setSetting(db, PAUSE_KEY, new Date().toISOString());

@@ -376,13 +376,60 @@ test('team_review runs specialists in parallel and merges with the chief manager
   expect(step.verified).toBe(1);
   const specialistSteps = (await repo.listSteps(db, out.runId)).filter((s) => s.kind === 'specialist');
   expect(specialistSteps.length).toBeGreaterThanOrEqual(8);
+  expect(specialistSteps.some((s) => s.detail.includes('status=waiting'))).toBe(true);
   expect(specialistSteps.some((s) => s.detail.includes('status=running'))).toBe(true);
   expect(specialistSteps.some((s) => s.detail.includes('status=done'))).toBe(true);
+  // אף שלב לא חורג מ־2 ניסיונות
+  expect(specialistSteps.every((s) => {
+    const m = s.detail.match(/attempt=(\d+)/);
+    return !m || Number(m[1]) <= 2;
+  })).toBe(true);
   const systems = f.calls.slice(1, 5).map((c) => c.body.systemInstruction.parts[0].text);
   expect(systems.some((t: string) => t.includes('מעצב'))).toBe(true);
   expect(systems.some((t: string) => t.includes('מהנדס AI'))).toBe(true);
   expect(f.calls[5].body.contents[0].parts[0].text).toContain('תשובות המומחים');
   expect(f.calls[5].body.contents[0].parts[0].text).toContain('קריטריון הקבלה');
+});
+
+test('team_review self-correction is capped at exactly 2 attempts and writes waiting/running/done/failed statuses', async () => {
+  // first pass: one specialist fails, others succeed → one retry only for the failed one
+  const { db, deps, f } = await setup([
+    callReply('team_review', { task: 'בדיקת תיקון עצמי', roles: ['planner', 'qa'] }),
+    textReply('תוכנית תקינה'),
+    { status: 400, body: { error: { message: 'bad request' } } }, // qa fails attempt 1
+    textReply('qa תוקן בניסיון 2'), // qa retry succeeds
+    textReply('החלטה מאוחדת אחרי תיקון'),
+    textReply('הצוות סיים.'),
+  ]);
+  const out = await startRun(deps as any, null, 'בדוק תיקון עצמי');
+  const specialistSteps = (await repo.listSteps(db, out.runId)).filter((s) => s.kind === 'specialist');
+  const statuses = specialistSteps.map((s) => s.detail);
+  expect(statuses.some((d) => d.includes('status=waiting'))).toBe(true);
+  expect(statuses.some((d) => d.includes('status=running'))).toBe(true);
+  expect(statuses.some((d) => d.includes('status=failed') && d.includes('attempt=1'))).toBe(true);
+  expect(statuses.some((d) => d.includes('status=done') && d.includes('attempt=2'))).toBe(true);
+  // אין attempt=3 בכלל
+  expect(statuses.every((d) => !d.includes('attempt=3'))).toBe(true);
+  const toolStep = (await repo.listSteps(db, out.runId)).find((s) => s.tool === 'team_review' && s.kind === 'tool');
+  expect(toolStep?.ok).toBe(1);
+  // liveStatus in tool result should not claim more than 2 attempts
+  if (toolStep?.output) {
+    expect(toolStep.output).not.toMatch(/attempt.?3|ניסיון 3/i);
+  }
+});
+
+test('team_review Hebrew live status strings appear in specialist step outputs', async () => {
+  const { db, deps } = await setup([
+    callReply('team_review', { task: 'סטטוס בעברית', roles: ['planner'] }),
+    textReply('תשובת מתכנן'),
+    textReply('החלטה'),
+    textReply('סיים.'),
+  ]);
+  const out = await startRun(deps as any, null, 'סטטוס');
+  const specialistSteps = (await repo.listSteps(db, out.runId)).filter((s) => s.kind === 'specialist');
+  const outputs = specialistSteps.map((s) => s.output || '');
+  expect(outputs.some((o) => o.includes('ממתין'))).toBe(true);
+  expect(outputs.some((o) => o.includes('רץ'))).toBe(true);
 });
 
 test('a change request does not run the action and asks the agent to prepare it again', async () => {

@@ -1,3 +1,4 @@
+import { hebrewError } from './hebrewError';
 import type { Db } from '../db/types';
 import * as repo from '../db/repo';
 import { SYNCED_TABLES } from '../db/schema';
@@ -14,10 +15,10 @@ export async function systemCheck(db: Db, opts: { hasAiKey: boolean; pingAi?: ()
     let rows = 0;
     for (const t of SYNCED_TABLES) rows += (await db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${t}`))?.n ?? 0;
     out.push({ name: 'מסד הנתונים בטלפון', ok: integrity?.integrity_check === 'ok', detail: `גרסת מבנה ${ver?.v}, ${rows} רשומות, בדיקת שלמות: ${integrity?.integrity_check}` });
-  } catch (e: any) { out.push({ name: 'מסד הנתונים בטלפון', ok: false, detail: String(e?.message ?? e) }); }
+  } catch (e: any) { out.push({ name: 'מסד הנתונים בטלפון', ok: false, detail: hebrewError(e) }); }
 
   if (!opts.hasAiKey) out.push({ name: 'מנוע ה־AI', ok: null, detail: 'אין מודל מחובר. מחברים בהגדרות › מנהל מודלים.' });
-  else if (opts.pingAi) { try { out.push({ name: 'מנוע ה־AI', ok: true, detail: await opts.pingAi() }); } catch (e: any) { out.push({ name: 'מנוע ה־AI', ok: false, detail: [e?.full ?? e?.hebrew ?? String(e?.message ?? e), e?.network].filter(Boolean).join(' ') }); } }
+  else if (opts.pingAi) { try { out.push({ name: 'מנוע ה־AI', ok: true, detail: await opts.pingAi() }); } catch (e: any) { out.push({ name: 'מנוע ה־AI', ok: false, detail: [hebrewError(e), e?.network].filter(Boolean).join(' ') }); } }
 
   const stats = await repo.aiStatsToday(db);
   out.push({ name: 'בקשות AI היום', ok: stats.total === 0 ? null : stats.ok / stats.total >= 0.8, detail: `${stats.total} בקשות, ${stats.ok} הצליחו` });
@@ -54,7 +55,7 @@ export async function systemCheck(db: Db, opts: { hasAiKey: boolean; pingAi?: ()
         ? { name: 'שליטה בטלפון', ok: false, detail: 'הרכיב של שליטה בטלפון לא נמצא בגרסה המותקנת. צריך להתקין את הגרסה האחרונה מהקישור, מעל הקיימת, בלי למחוק.' }
         : p.enabled ? { name: 'שליטה בטלפון', ok: true, detail: 'מופעלת' }
           : { name: 'שליטה בטלפון', ok: null, detail: 'הרכיב קיים, והשירות כבוי. מפעילים בהגדרות › שליטה בטלפון › "להפעלה בהגדרות הנגישות".' });
-    } catch (e: any) { out.push({ name: 'שליטה בטלפון', ok: false, detail: String(e?.message ?? e) }); }
+    } catch (e: any) { out.push({ name: 'שליטה בטלפון', ok: false, detail: hebrewError(e) }); }
   }
   return out;
 }

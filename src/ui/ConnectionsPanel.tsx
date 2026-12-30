@@ -4,10 +4,10 @@ import { Card, P, Button, Field, Badge, Row, Empty, LoadState } from './kit';
 import { C } from './theme';
 import { useData } from './useData';
 import * as repo from '../db/repo';
-import { initServices, loadSettings, hasAi } from '../core/services';
+import { initServices, loadSettings, hasAi, saveProvider } from '../core/services';
 import { providerInfo } from '../ai/providers';
 import { SERVICES, testConnection, disconnect, type ServiceId } from '../core/connections';
-import { checkAllPublicConnectors, loadConnectorHealth, HEALTH_LABEL, healthTone, type ConnectorHealthEntry } from '../core/connectorHealth';
+import { checkAllPublicConnectors, connectPublicConnectors, formatConnectorStatusLine, loadConnectorHealth, HEALTH_LABEL, healthTone, type ConnectorHealthEntry, type PublicConnectResult } from '../core/connectorHealth';
 import { lastBackgroundRun } from '../core/backgroundTick';
 import { tokenStore } from '../core/tokenStore';
 import { cloudSetup } from '../core/cloud';
@@ -27,6 +27,8 @@ export function ConnectionsPanel() {
     return { s, conns, cloud, proven, usage, health, bgLast };
   });
   const [checkingHealth, setCheckingHealth] = useState(false);
+  const [connectingPublic, setConnectingPublic] = useState(false);
+  const [publicResults, setPublicResults] = useState<PublicConnectResult[] | null>(null);
   if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
   const aiActive = hasAi(d.s);
   const primaryProven = !!d.proven[d.s.primary];
@@ -44,13 +46,23 @@ export function ConnectionsPanel() {
       <P dim>בודקת זמינות אמתית של מחברים ציבוריים (GitHub, Notion) בלי לסמן חסום כמחובר.</P>
       {d.health.entries.map((h) => (
         <Row key={h.id} style={{ justifyContent: 'space-between' }}>
-          <P style={{ flex: 1 }}>{h.name}: {h.reason}</P>
+          <P style={{ flex: 1 }}>{h.name}: {formatConnectorStatusLine(h)}</P>
           <Badge text={HEALTH_LABEL[h.status]} tone={healthTone(h.status)} />
         </Row>
       ))}
-      {d.health.lastCheckedAt ? <P dim>בדיקה אחרונה: {new Date(d.health.lastCheckedAt).toLocaleString('he-IL')}</P> : null}
+      {publicResults?.map((r) => (
+        <Row key={`pub-${r.id}`} style={{ justifyContent: 'space-between' }}>
+          <P style={{ flex: 1, color: r.status === 'blocked' ? C.danger : C.text }}>{r.name}: {formatConnectorStatusLine(r)}</P>
+          <Badge text={HEALTH_LABEL[r.status]} tone={healthTone(r.status)} />
+        </Row>
+      ))}
+      <P dim>בדיקה אחרונה: {d.health.lastCheckedAt ? new Date(d.health.lastCheckedAt).toLocaleString('he-IL') : 'טרם נבדק'}</P>
       {d.bgLast ? <P dim>סבב רקע אחרון (כל 15 דקות באנדרואיד): {new Date(d.bgLast.at).toLocaleString('he-IL')}</P> : null}
-      <Button small kind="quiet" title="הרץ בדיקת תפקוד" busy={checkingHealth} onPress={async () => { setCheckingHealth(true); try { await checkAllPublicConnectors(await initServices(), tokenStore, { force: true }); } finally { setCheckingHealth(false); reload_d(); emitChange(); } }} />
+      <Row>
+        <Button small kind="quiet" title="הרץ בדיקת תפקוד" busy={checkingHealth} disabled={connectingPublic} onPress={async () => { setCheckingHealth(true); try { await checkAllPublicConnectors(await initServices(), tokenStore, { force: true }); } finally { setCheckingHealth(false); reload_d(); emitChange(); } }} />
+        <Button small title="חיבור הכול (ציבוריים בלבד)" busy={connectingPublic} disabled={checkingHealth} onPress={async () => { setConnectingPublic(true); try { const r = await connectPublicConnectors({ enableProvider: async (id) => { await saveProvider(id, { enabled: true }); } }); setPublicResults(r.results); } finally { setConnectingPublic(false); reload_d(); emitChange(); } }} />
+      </Row>
+      <P dim>הכפתור "חיבור הכול" מפעיל רק שירותים ציבוריים חינמיים ללא חשבון אישי (כמו Kilo ו־Pollinations). חשבונות אישיים (GitHub, Notion, Google, Supabase) לא נוגעים בהם כאן.</P>
     </Card>
     {SERVICES.map((s) => <ServiceCard key={s.id} id={s.id} conn={d.conns.find((c) => c.service === s.id)} usage={d.usage[s.id]} health={d.health.entries.find((h) => h.id === s.id)} />)}
     <Card title="Gmail, יומן Google ו־Drive" right={<Badge text="לא זמין עדיין" tone="warn" />}>

@@ -59,6 +59,7 @@ export interface ToolDef extends FunctionDeclaration {
 }
 
 const ok = (message: string, data: unknown, verified: boolean, verifyDetail: string): ToolResult => ({ ok: true, message, data, verified, verifyDetail });
+const MAX_SPECIALIST_ATTEMPTS = 2; // תיקון עצמי: ניסיון 1 + ניסיון תיקון אחד בלבד
 const fail = (message: string): ToolResult => ({ ok: false, message, verified: false, verifyDetail: '' });
 const str = (v: unknown, d = '') => (typeof v === 'string' ? v : v == null ? d : String(v));
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v));
@@ -171,19 +172,31 @@ export const TOOLS: ToolDef[] = [
         `משימה לצוות:\n${task}\n\nהחזר ניתוח ממוקד לתפקידך. ציין הנחות, סיכונים, החלטות והמלצות שאפשר לבדוק. אל תחזור על עבודת תפקיד אחר ואל תטען שביצעת פעולה חיצונית.` +
         (attempt > 1 ? `\n\nזה ניסיון תיקון עצמי מס' ${attempt} לאחר כשל קודם. נסה שוב בצורה ממוקדת ויציבה.` : '');
 
-      // Live status: mark every specialist as started before parallel work
+      // סטטוס חי: ממתין → רץ → סיים/נכשל, עם emitChange לרענון מסך הצ׳אט
+      const writeStatus = async (roleId: string, roleName: string, status: 'waiting' | 'running' | 'done' | 'failed', attempt: number, output: string, okFlag: number, verified: number) => {
+        if (runId == null) return;
+        await repo.addStep(ctx.db, {
+          run_id: runId, kind: 'specialist', tool: 'team_review',
+          input: JSON.stringify({ role: roleId, status, attempt }),
+          output, ok: okFlag, verified,
+          detail: `status=${status} role=${roleId} attempt=${attempt}`,
+        });
+        emitChange();
+      };
+
       if (runId != null) {
         for (const r of roles) {
-          await repo.addStep(ctx.db, {
-            run_id: runId, kind: 'specialist', tool: 'team_review',
-            input: JSON.stringify({ role: r.id, status: 'running' }),
-            output: `${r.name} התחיל`, ok: 1, verified: 0, detail: `status=running role=${r.id}`,
-          });
+          await writeStatus(r.id, r.name, 'waiting', 0, `${r.name}: ממתין`, 1, 0);
         }
       }
 
       type AgentAnswer = { roleId: string; role: string; ok: boolean; text: string; attempt: number };
       const runOne = async (r: typeof ROLES[0], attempt: number): Promise<AgentAnswer> => {
+        // אכיפה: לא יותר מ־MAX_SPECIALIST_ATTEMPTS ניסיונות
+        if (attempt > MAX_SPECIALIST_ATTEMPTS) {
+          return { roleId: r.id, role: r.name, ok: false, text: `חרג ממגבלת ${MAX_SPECIALIST_ATTEMPTS} ניסיונות`, attempt };
+        }
+        await writeStatus(r.id, r.name, 'running', attempt, `${r.name}: רץ (ניסיון ${attempt})`, 1, 0);
         try {
           const res = await (ctx.engineFor?.(r.id) ?? ctx.engine()).generate({
             system: r.system,
@@ -191,25 +204,11 @@ export const TOOLS: ToolDef[] = [
             temperature: 0.4, maxOutputTokens: 4000,
           });
           const text = cleanProviderText(res.text || '') || '(תשובה ריקה)';
-          if (runId != null) {
-            await repo.addStep(ctx.db, {
-              run_id: runId, kind: 'specialist', tool: 'team_review',
-              input: JSON.stringify({ role: r.id, status: 'done', attempt }),
-              output: text.slice(0, 2000), ok: 1, verified: text.length > 0 ? 1 : 0,
-              detail: `status=done role=${r.id} attempt=${attempt}`,
-            });
-          }
+          await writeStatus(r.id, r.name, 'done', attempt, text.slice(0, 2000), 1, text.length > 0 ? 1 : 0);
           return { roleId: r.id, role: r.name, ok: true, text, attempt };
         } catch (e: any) {
           const errText = e?.hebrew || e?.message || 'נכשל';
-          if (runId != null) {
-            await repo.addStep(ctx.db, {
-              run_id: runId, kind: 'specialist', tool: 'team_review',
-              input: JSON.stringify({ role: r.id, status: 'failed', attempt }),
-              output: errText.slice(0, 500), ok: 0, verified: 0,
-              detail: `status=failed role=${r.id} attempt=${attempt}`,
-            });
-          }
+          await writeStatus(r.id, r.name, 'failed', attempt, errText.slice(0, 500), 0, 0);
           return { roleId: r.id, role: r.name, ok: false, text: errText, attempt };
         }
       };
@@ -217,16 +216,21 @@ export const TOOLS: ToolDef[] = [
       // Parallel first pass — every selected role must run
       let answers: AgentAnswer[] = await Promise.all(roles.map((r) => runOne(r, 1)));
 
-      // Self-correction: one retry for any that failed
+      // Self-correction: ניסיון תיקון אחד בלבד (סה״כ עד 2 ניסיונות)
       const failed = answers.filter((x) => !x.ok);
       if (failed.length) {
         const retries = await Promise.all(failed.map((f) => {
           const role = roles.find((r) => r.id === f.roleId)!;
-          return runOne(role, 2);
+          return runOne(role, 2); // attempt 2 בלבד — לא יותר
         }));
         const byId = new Map(answers.map((x) => [x.roleId, x]));
         for (const r of retries) byId.set(r.roleId, r);
         answers = roles.map((r) => byId.get(r.id)!);
+      }
+
+      // אבטחה נוספת: אף תשובה לא תכיל attempt > MAX_SPECIALIST_ATTEMPTS
+      if (answers.some((x) => x.attempt > MAX_SPECIALIST_ATTEMPTS)) {
+        return fail(`חריגה ממגבלת תיקון עצמי (${MAX_SPECIALIST_ATTEMPTS} ניסיונות)`);
       }
 
       const good = answers.filter((x) => x.ok);

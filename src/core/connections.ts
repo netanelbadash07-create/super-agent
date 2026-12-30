@@ -1,3 +1,4 @@
+import { hebrewError } from './hebrewError';
 // Direct connections that work with a personal token she creates herself (free, no app registration).
 import type { Db } from '../db/types';
 import * as repo from '../db/repo';
@@ -38,7 +39,7 @@ export async function testConnection(db: Db, store: TokenStore, id: ServiceId, f
     else { const me = await call(fetchImpl, 'https://api.notion.com/v1/users/me', { headers: nt(token) }); account = me.bot?.workspace_name ?? me.name ?? 'Notion'; }
     await repo.setConnection(db, id, 'connected', account);
     return account;
-  } catch (e: any) { await repo.setConnection(db, id, 'error', '', e.message); throw e; }
+  } catch (e: any) { await repo.setConnection(db, id, 'error', '', hebrewError(e)); throw e; }
 }
 
 export async function disconnect(db: Db, store: TokenStore, id: ServiceId) { await store.set(id, ''); await repo.setConnection(db, id, 'disconnected'); }
