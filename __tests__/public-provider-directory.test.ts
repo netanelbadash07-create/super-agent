@@ -1,7 +1,7 @@
 import {
   fetchPublicProviderDirectory,
   parsePublicProviderDirectory,
-  PUBLIC_PROVIDER_DIRECTORY_TARGET,
+  PUBLIC_PROVIDER_DIRECTORY_MAX_RESULTS,
 } from '../src/core/publicProviderDirectory';
 
 const makeEntry = (overrides: Record<string, unknown> = {}) => ({
@@ -51,7 +51,7 @@ describe('public provider directory', () => {
     expect(result.returnedCount).toBe(1);
   });
 
-  it('caps output at 600 and supports category and text filters', () => {
+  it('caps each result page at 30 and supports category and text filters', () => {
     const entries = Array.from({ length: 650 }, (_, index) =>
       makeEntry({
         name: `Builder ${index}`,
