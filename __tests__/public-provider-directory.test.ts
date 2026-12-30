@@ -2,6 +2,7 @@ import {
   fetchPublicProviderDirectory,
   parsePublicProviderDirectory,
   PUBLIC_PROVIDER_DIRECTORY_MAX_RESULTS,
+  resetPublicProviderDirectoryCache,
 } from '../src/core/publicProviderDirectory';
 
 const makeEntry = (overrides: Record<string, unknown> = {}) => ({
@@ -22,6 +23,7 @@ const makeEntry = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('public provider directory', () => {
+  beforeEach(() => resetPublicProviderDirectoryCache());
   it('returns a validated, categorized record with source metadata', () => {
     const result = parsePublicProviderDirectory({
       count: 1,
