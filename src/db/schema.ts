@@ -179,7 +179,7 @@ export const MIGRATIONS: string[] = [
     created_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_connector_usage_conn ON connector_usage(connector, id);
-  `,,
+  `,
 
   `
   CREATE TABLE IF NOT EXISTS supplier_history (
