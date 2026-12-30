@@ -1125,7 +1125,7 @@ describe('freeform studio brief validation', () => {
 
   it('rejects descriptions shorter than five words or longer than ten words', () => {
     expect(freeformDescriptionIssue('אפליקציה לניהול לקוחות')).toContain('5 מילים');
-    expect(freeformDescriptionIssue('בנה אפליקציה מלאה לניהול לקוחות ומשימות צוות ודוחות כספיים מתקדמים')).toContain('10 מילים');
+    expect(freeformDescriptionIssue('בנה אפליקציה מלאה לניהול לקוחות ומשימות צוות ודוחות כספיים מתקדמים למתקדמים')).toContain('10 מילים');
   });
 
   it('treats repeated whitespace as a single word separator', () => {
