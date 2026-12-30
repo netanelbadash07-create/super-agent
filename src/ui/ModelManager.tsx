@@ -4,7 +4,7 @@ import { View, Linking } from 'react-native';
 import { Card, P, Button, Field, Badge, Row, Chip, LoadState } from './kit';
 import { C } from './theme';
 import { useData } from './useData';
-import { loadSettings, saveProvider, saveSettings, moveProvider } from '../core/services';
+import { loadSettings, saveProvider, saveSettings, moveProvider, recordProviderTest } from '../core/services';
 import { DEFAULT_CLOUD_URL } from '../core/cloud';
 import { PROVIDERS, COST_LABEL, providerInfo, testProvider, keyProblem, orderProviders, type ProviderConfig } from '../ai/providers';
 import { sanitizeKey } from '../ai/gemini';
@@ -22,6 +22,7 @@ const SPECIALISTS = ['manager', 'pm', 'planner', 'researcher', 'designer', 'arch
 export function ModelManager({ focus }: { focus?: string } = {}) {
   const [s, reload, err] = useData(() => loadSettings());
   const [usage] = useData((db) => repo.aiUsageByProvider(db), [], 30000);
+  const [proven] = useData((db) => repo.freshProvenProviders(db), [], 30000);
   const focusId = focus && providerInfo(focus) ? focus : undefined;
   const [open, setOpen] = useState<string | null>(focusId ?? null);
   useEffect(() => { if (focusId) setOpen(focusId); }, [focusId]);
@@ -32,7 +33,7 @@ export function ModelManager({ focus }: { focus?: string } = {}) {
   return (
     <Card title="מנהל מודלים" right={<Badge text={primary && usable(primary) ? `ראשי: ${providerInfo(primary.id)?.name}` : 'אין מודל פעיל'} tone={primary && usable(primary) ? 'good' : 'bad'} />}>
       <P dim>בוחרים ספק, מדביקים מפתח ולוחצים "בדיקה". כשמודל נכשל, מכל סיבה, האפליקציה עוברת לבד למודל הבא ולספק הבא לפי הסדר כאן. ספק בתשלום נכנס לסדר רק אם הפעלת אותו בעצמך.</P>
-      <ChainView s={s} reload={reload} />
+      <ChainView s={s} proven={proven ?? {}} reload={reload} />
       {focusId ? <P>הכנסת מפתח ל־{providerInfo(focusId)!.name}: מדביקים בשדה למטה ולוחצים "שמירה והפעלה" ואז "בדיקה".</P> : null}
       {list.map((p) => {
         const c = s.providers.find((x) => x.id === p.id);
@@ -45,7 +46,9 @@ export function ModelManager({ focus }: { focus?: string } = {}) {
               <Button small kind="quiet" title={open === p.id ? 'סגירה' : on ? 'הגדרות' : 'חיבור'} onPress={() => setOpen(open === p.id ? null : p.id)} />
             </Row>
             {c?.enabled ? <P dim>{p.costNote}</P> : null}
+            {on && !usage?.[p.id] && !proven?.[p.id] ? <P dim>סטטוס: מוכן, טרם שימש</P> : null}
             {usage?.[p.id] ? <P dim>היום: {usage[p.id].total} בקשות, {usage[p.id].ok} הצליחו{usage[p.id].avgLatency ? ` · זמן תשובה ממוצע ${(usage[p.id].avgLatency! / 1000).toFixed(1)} שניות` : ''}{usage[p.id].lastError ? ` · שגיאה אחרונה: ${ERR_SHORT[usage[p.id].lastError!] ?? usage[p.id].lastError} (${new Date(usage[p.id].lastErrorAt!).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })})` : ''}</P> : null}
+            {proven?.[p.id] ? <P dim>הוכחה חיה טרייה: {new Date(proven[p.id].at).toLocaleString('he-IL')} · {(proven[p.id].latencyMs / 1000).toFixed(1)} שניות</P> : null}
             {open === p.id ? <ProviderEditor id={p.id} cfg={c} isPrimary={s.primary === p.id} onSaved={reload} autoFocusKey={focusId === p.id} /> : null}
           </View>
         );
@@ -75,7 +78,7 @@ export function ModelManager({ focus }: { focus?: string } = {}) {
 }
 
 /** The failover order she can see and change. */
-function ChainView({ s, reload }: { s: Awaited<ReturnType<typeof loadSettings>>; reload: () => void }) {
+function ChainView({ s, proven, reload }: { s: Awaited<ReturnType<typeof loadSettings>>; proven: Record<string, { at: string; latencyMs: number; model: string }>; reload: () => void }) {
   const chain = orderProviders(s.providers, s.primary);
   const [help, setHelp] = useState(false);
   const hosts = Array.from(new Set([...chain.map((c) => { try { return new URL(c.baseUrl || providerInfo(c.id)!.baseUrl).host; } catch { return ''; } }), (() => { try { return new URL(DEFAULT_CLOUD_URL).host; } catch { return ''; } })(), IMAGE_HOST].filter((h) => h && !/^(192\.168|10\.|127\.)/.test(h))));
@@ -84,7 +87,7 @@ function ChainView({ s, reload }: { s: Awaited<ReturnType<typeof loadSettings>>;
       <P style={{ fontWeight: '700' }}>סדר הגיבוי ({chain.length} ספקים, {chain.reduce((n, c) => n + Math.max(1, c.models.filter(Boolean).length), 0)} מודלים)</P>
       {chain.length === 0 ? <P dim>עוד אין ספק פעיל. מחברים אחד למטה, ואפשר לחבר כמה שרוצים.</P> : chain.map((c, i) => (
         <Row key={c.id} style={{ justifyContent: 'space-between' }}>
-          <P style={{ flex: 1 }}>{i + 1}. {providerInfo(c.id)?.name}{i === 0 ? ' (ראשי)' : ''} · {(c.models.filter(Boolean).length ? c.models.filter(Boolean) : [providerInfo(c.id)!.defaultModel]).join(', ')}</P>
+          <P style={{ flex: 1 }}>{i + 1}. {providerInfo(c.id)?.name}{i === 0 ? ' (ראשי)' : ''}{proven[c.id] ? ' · ✓ הוכחה חיה' : ' · מוכן, טרם שימש'} · {(c.models.filter(Boolean).length ? c.models.filter(Boolean) : [providerInfo(c.id)!.defaultModel]).join(', ')}</P>
           <Button small kind="ghost" title="▲" disabled={i === 0} onPress={async () => { if (i === 1) await saveSettings({ primary: c.id }); else await moveProvider(c.id, -1); reload(); }} />
           <Button small kind="ghost" title="▼" disabled={i === chain.length - 1} onPress={async () => { if (i === 0) await saveSettings({ primary: chain[1].id }); else await moveProvider(c.id, 1); reload(); }} />
         </Row>
@@ -116,7 +119,9 @@ function ProviderEditor({ id, cfg, isPrimary, onSaved, autoFocusKey }: { id: str
     setBusy(true); setRes(null);
     try {
       const r = await testProvider(current());
+      await recordProviderTest(id, r).catch(() => {});
       setRes({ ok: r.ok, text: r.text });
+      onSaved();
       if (r.models?.length) setModels(r.models);
     } finally { setBusy(false); }
   };

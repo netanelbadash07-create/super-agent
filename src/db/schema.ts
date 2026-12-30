@@ -166,6 +166,20 @@ export const MIGRATIONS: string[] = [
     day TEXT PRIMARY KEY, reserved INTEGER NOT NULL DEFAULT 0
   );
   `,
+  `
+  CREATE TABLE IF NOT EXISTS connector_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    connector TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'connector',
+    action TEXT NOT NULL,
+    ok INTEGER NOT NULL DEFAULT 1,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    ref_id TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_connector_usage_conn ON connector_usage(connector, id);
+  `,
 ];
 
 // Tables that are copied to the cloud (see src/cloud/sync.ts).

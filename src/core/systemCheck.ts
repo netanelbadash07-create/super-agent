@@ -23,7 +23,14 @@ export async function systemCheck(db: Db, opts: { hasAiKey: boolean; pingAi?: ()
 
   if (opts.cloud) { try { const c = await opts.cloud(); out.push({ name: 'ענן Supabase', ok: c === null ? null : true, detail: c ?? 'הענן לא מחובר. אפשר לחבר בלחיצה אחת למטה.' }); } catch (e: any) { out.push({ name: 'ענן Supabase', ok: false, detail: e?.hebrew ?? String(e?.message ?? e) }); } }
 
-  for (const c of await repo.listConnections(db)) out.push({ name: `חיבור ${c.service}`, ok: c.status === 'connected' ? true : c.status === 'error' ? false : null, detail: c.status === 'connected' ? `מחובר (${c.account})` : c.last_error ?? 'לא מחובר' });
+  for (const c of await repo.listConnections(db)) {
+    const usage = await repo.connectorUsageSummary(db, c.service);
+    const st = repo.connectorDisplayStatus(c.status, usage.count);
+    const detail = c.status === 'connected'
+      ? (usage.count === 0 ? `מוכן, טרם שימש (${c.account})` : `${st.label} (${c.account})${usage.lastAction ? ` · לאחרונה: ${usage.lastAction}` : ''}`)
+      : (c.last_error ?? 'לא מחובר');
+    out.push({ name: `חיבור ${c.service}`, ok: c.status === 'connected' ? true : c.status === 'error' ? false : null, detail });
+  }
 
   const stuckJobs = await db.all<{ id: number }>("SELECT id FROM jobs WHERE status = 'failed' AND updated_at > ?", [new Date(Date.now() - 86400000).toISOString()]);
   out.push({ name: 'עבודות ברקע', ok: stuckJobs.length === 0, detail: stuckJobs.length ? `${stuckJobs.length} נכשלו ב־24 השעות האחרונות` : 'אין כשלים ב־24 השעות האחרונות' });

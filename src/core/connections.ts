@@ -43,33 +43,59 @@ export async function testConnection(db: Db, store: TokenStore, id: ServiceId, f
 
 export async function disconnect(db: Db, store: TokenStore, id: ServiceId) { await store.set(id, ''); await repo.setConnection(db, id, 'disconnected'); }
 
-export async function githubRepos(store: TokenStore, fetchImpl: F = fetch) {
-  const t = await need(store, 'github');
-  const list = await call(fetchImpl, 'https://api.github.com/user/repos?per_page=30&sort=updated', { headers: gh(t) });
-  return (list as any[]).map((r) => ({ name: r.full_name, private: r.private, open_issues: r.open_issues_count, updated: r.updated_at, url: r.html_url }));
+export interface UsageCtx { db?: Db; refId?: string }
+async function tracked<T>(connector: ServiceId, action: string, ctx: UsageCtx | undefined, fn: () => Promise<{ value: T; detail?: string }>): Promise<T> {
+  const t0 = Date.now();
+  try {
+    const { value, detail } = await fn();
+    if (ctx?.db) await repo.recordConnectorUsage(ctx.db, { connector, action, ok: true, latencyMs: Date.now() - t0, refId: ctx.refId, detail }).catch(() => {});
+    return value;
+  } catch (e: any) {
+    if (ctx?.db) await repo.recordConnectorUsage(ctx.db, { connector, action, ok: false, latencyMs: Date.now() - t0, refId: ctx.refId, detail: String(e?.message ?? e) }).catch(() => {});
+    throw e;
+  }
 }
-export async function githubIssues(store: TokenStore, repoName: string, fetchImpl: F = fetch) {
+
+export async function githubRepos(store: TokenStore, fetchImpl: F = fetch, ctx?: UsageCtx) {
+  const t = await need(store, 'github');
+  return tracked('github', 'github_repos', ctx, async () => {
+    const list = await call(fetchImpl, 'https://api.github.com/user/repos?per_page=30&sort=updated', { headers: gh(t) });
+    const out = (list as any[]).map((r) => ({ name: r.full_name, private: r.private, open_issues: r.open_issues_count, updated: r.updated_at, url: r.html_url }));
+    return { value: out, detail: `${out.length} מאגרים` };
+  });
+}
+export async function githubIssues(store: TokenStore, repoName: string, fetchImpl: F = fetch, ctx?: UsageCtx) {
   const t = await need(store, 'github');
   if (!/^[\w.-]+\/[\w.-]+$/.test(repoName)) throw new Error('שם מאגר לא תקין (owner/name).');
-  const list = await call(fetchImpl, `https://api.github.com/repos/${repoName}/issues?state=open&per_page=30`, { headers: gh(t) });
-  return (list as any[]).filter((i) => !i.pull_request).map((i) => ({ number: i.number, title: i.title, url: i.html_url, updated: i.updated_at }));
+  return tracked('github', 'github_issues', ctx, async () => {
+    const list = await call(fetchImpl, `https://api.github.com/repos/${repoName}/issues?state=open&per_page=30`, { headers: gh(t) });
+    const out = (list as any[]).filter((i) => !i.pull_request).map((i) => ({ number: i.number, title: i.title, url: i.html_url, updated: i.updated_at }));
+    return { value: out, detail: `${repoName} (${out.length})` };
+  });
 }
-export async function githubCreateIssue(store: TokenStore, repoName: string, title: string, body: string, fetchImpl: F = fetch) {
+export async function githubCreateIssue(store: TokenStore, repoName: string, title: string, body: string, fetchImpl: F = fetch, ctx?: UsageCtx) {
   const t = await need(store, 'github');
   if (!/^[\w.-]+\/[\w.-]+$/.test(repoName)) throw new Error('שם מאגר לא תקין (owner/name).');
-  const r = await call(fetchImpl, `https://api.github.com/repos/${repoName}/issues`, { method: 'POST', headers: { ...gh(t), 'Content-Type': 'application/json' }, body: JSON.stringify({ title, body }) });
-  return { number: r.number as number, url: r.html_url as string };
+  return tracked('github', 'github_create_issue', ctx, async () => {
+    const r = await call(fetchImpl, `https://api.github.com/repos/${repoName}/issues`, { method: 'POST', headers: { ...gh(t), 'Content-Type': 'application/json' }, body: JSON.stringify({ title, body }) });
+    return { value: { number: r.number as number, url: r.html_url as string }, detail: `${repoName}#${r.number}` };
+  });
 }
-export async function notionSearch(store: TokenStore, query: string, fetchImpl: F = fetch) {
+export async function notionSearch(store: TokenStore, query: string, fetchImpl: F = fetch, ctx?: UsageCtx) {
   const t = await need(store, 'notion');
-  const r = await call(fetchImpl, 'https://api.notion.com/v1/search', { method: 'POST', headers: nt(t), body: JSON.stringify({ query, page_size: 20 }) });
-  return (r.results as any[]).map((p) => ({ id: p.id, type: p.object, title: notionTitle(p), url: p.url }));
+  return tracked('notion', 'notion_search', ctx, async () => {
+    const r = await call(fetchImpl, 'https://api.notion.com/v1/search', { method: 'POST', headers: nt(t), body: JSON.stringify({ query, page_size: 20 }) });
+    const out = (r.results as any[]).map((p) => ({ id: p.id, type: p.object, title: notionTitle(p), url: p.url }));
+    return { value: out, detail: `חיפוש: ${query} (${out.length})` };
+  });
 }
-export async function notionCreatePage(store: TokenStore, parentPageId: string, title: string, text: string, fetchImpl: F = fetch) {
+export async function notionCreatePage(store: TokenStore, parentPageId: string, title: string, text: string, fetchImpl: F = fetch, ctx?: UsageCtx) {
   const t = await need(store, 'notion');
   const children = text.split(/\n{2,}/).filter(Boolean).slice(0, 90).map((p) => ({ object: 'block', type: 'paragraph', paragraph: { rich_text: [{ type: 'text', text: { content: p.slice(0, 1900) } }] } }));
-  const r = await call(fetchImpl, 'https://api.notion.com/v1/pages', { method: 'POST', headers: nt(t), body: JSON.stringify({ parent: { page_id: parentPageId }, properties: { title: { title: [{ type: 'text', text: { content: title.slice(0, 200) } }] } }, children }) });
-  return { id: r.id as string, url: r.url as string };
+  return tracked('notion', 'notion_create_page', ctx, async () => {
+    const r = await call(fetchImpl, 'https://api.notion.com/v1/pages', { method: 'POST', headers: nt(t), body: JSON.stringify({ parent: { page_id: parentPageId }, properties: { title: { title: [{ type: 'text', text: { content: title.slice(0, 200) } }] } }, children }) });
+    return { value: { id: r.id as string, url: r.url as string }, detail: title.slice(0, 120) };
+  });
 }
 function notionTitle(p: any): string {
   const props = p.properties ?? {};
