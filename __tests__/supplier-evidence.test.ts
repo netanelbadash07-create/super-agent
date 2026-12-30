@@ -4,8 +4,6 @@ describe('supplier page evidence extraction', () => {
   it('extracts only explicitly visible unit price, shipping, VAT and final total', () => {
     const evidence = parseSupplierPageText(
       'מחיר ליחידה: ₪2.50. משלוח: ₪20. כולל מע״מ. סה״כ סופי לתשלום: ₪270. במלאי',
-      100,
-      'יחידות',
     );
     expect(evidence.listedPrice).toBe('₪2.50');
     expect(evidence.unitPrice).toBe('₪2.50');
