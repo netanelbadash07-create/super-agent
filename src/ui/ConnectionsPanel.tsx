@@ -7,6 +7,7 @@ import * as repo from '../db/repo';
 import { initServices, loadSettings, hasAi } from '../core/services';
 import { providerInfo } from '../ai/providers';
 import { SERVICES, testConnection, disconnect, type ServiceId } from '../core/connections';
+import { checkAllPublicConnectors, loadConnectorHealth, HEALTH_LABEL, healthTone, type ConnectorHealthEntry } from '../core/connectorHealth';
 import { tokenStore } from '../core/tokenStore';
 import { cloudSetup } from '../core/cloud';
 import { emitChange } from '../core/bus';
@@ -20,8 +21,10 @@ export function ConnectionsPanel() {
     const cloud = await cloudSetup();
     const proven = await repo.freshProvenProviders(db);
     const usage = Object.fromEntries(await Promise.all(SERVICES.map(async (sv) => [sv.id, { summary: await repo.connectorUsageSummary(db, sv.id), recent: await repo.listConnectorUsage(db, sv.id, 5) }])));
-    return { s, conns, cloud, proven, usage };
+    const health = await loadConnectorHealth(db);
+    return { s, conns, cloud, proven, usage, health };
   });
+  const [checkingHealth, setCheckingHealth] = useState(false);
   if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
   const aiActive = hasAi(d.s);
   const primaryProven = !!d.proven[d.s.primary];
@@ -35,20 +38,33 @@ export function ConnectionsPanel() {
       <P dim>גיבוי, סנכרון, עבודת לילה ודוח בוקר. מנהלים בהגדרות.</P>
       <Button small kind="quiet" title="להגדרות הענן" onPress={() => router.push('/settings')} />
     </Card>
-    {SERVICES.map((s) => <ServiceCard key={s.id} id={s.id} conn={d.conns.find((c) => c.service === s.id)} usage={d.usage[s.id]} />)}
+    <Card title="בדיקת תפקוד מחברים ציבוריים" right={<Badge text={d.health.entries.some((e) => e.status === 'blocked') ? 'יש חסומים' : d.health.entries.length ? 'נבדק' : 'ממתין'} tone={d.health.entries.some((e) => e.status === 'blocked') ? 'bad' : d.health.entries.length ? 'good' : 'info'} />}>
+      <P dim>בודקת זמינות אמתית של מחברים ציבוריים (GitHub, Notion) בלי לסמן חסום כמחובר.</P>
+      {d.health.entries.map((h) => (
+        <Row key={h.id} style={{ justifyContent: 'space-between' }}>
+          <P style={{ flex: 1 }}>{h.name}: {h.reason}</P>
+          <Badge text={HEALTH_LABEL[h.status]} tone={healthTone(h.status)} />
+        </Row>
+      ))}
+      {d.health.lastCheckedAt ? <P dim>בדיקה אחרונה: {new Date(d.health.lastCheckedAt).toLocaleString('he-IL')}</P> : null}
+      <Button small kind="quiet" title="הרץ בדיקת תפקוד" busy={checkingHealth} onPress={async () => { setCheckingHealth(true); try { await checkAllPublicConnectors(await initServices(), tokenStore, { force: true }); } finally { setCheckingHealth(false); reload_d(); emitChange(); } }} />
+    </Card>
+    {SERVICES.map((s) => <ServiceCard key={s.id} id={s.id} conn={d.conns.find((c) => c.service === s.id)} usage={d.usage[s.id]} health={d.health.entries.find((h) => h.id === s.id)} />)}
     <Card title="Gmail, יומן Google ו־Drive" right={<Badge text="לא זמין עדיין" tone="warn" />}>
       <P dim>חיבור ישיר לחשבון Google דורש רישום אפליקציה אצל Google (OAuth) עם בדיקת אבטחה שלהם. בינתיים הסוכן מכין מייל באפליקציית המייל, פותח את היומן עם אירוע מוכן ומשתף קבצים ל־Drive, ואת מאשרת ושולחת.</P>
     </Card>
   </>;
 }
 
-function ServiceCard({ id, conn, usage }: { id: ServiceId; conn?: { status: string; account: string; last_check: string | null; last_error: string | null }; usage?: { summary: { count: number; lastAt: string | null; lastAction: string | null }; recent: { id: number; action: string; ok: number; latency_ms: number; ref_id: string; detail: string; created_at: string }[] } }) {
+function ServiceCard({ id, conn, usage, health }: { id: ServiceId; conn?: { status: string; account: string; last_check: string | null; last_error: string | null }; usage?: { summary: { count: number; lastAt: string | null; lastAction: string | null }; recent: { id: number; action: string; ok: number; latency_ms: number; ref_id: string; detail: string; created_at: string }[] }; health?: ConnectorHealthEntry }) {
   const s = SERVICES.find((x) => x.id === id)!;
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const status = conn?.status ?? 'disconnected';
-  const badge = repo.connectorDisplayStatus(status, usage?.summary.count ?? 0);
+  const badge = health?.status === 'blocked'
+    ? { label: `חסום`, tone: 'bad' as const }
+    : repo.connectorDisplayStatus(status, usage?.summary.count ?? 0);
   const check = async (save: boolean) => {
     setBusy(true); setMsg(null);
     try {

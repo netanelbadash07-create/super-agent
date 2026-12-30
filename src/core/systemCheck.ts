@@ -1,6 +1,7 @@
 import type { Db } from '../db/types';
 import * as repo from '../db/repo';
 import { SYNCED_TABLES } from '../db/schema';
+import { HEALTH_LABEL, loadConnectorHealth } from './connectorHealth';
 
 export interface CheckItem { name: string; ok: boolean | null; detail: string }
 
@@ -23,13 +24,22 @@ export async function systemCheck(db: Db, opts: { hasAiKey: boolean; pingAi?: ()
 
   if (opts.cloud) { try { const c = await opts.cloud(); out.push({ name: 'ענן Supabase', ok: c === null ? null : true, detail: c ?? 'הענן לא מחובר. אפשר לחבר בלחיצה אחת למטה.' }); } catch (e: any) { out.push({ name: 'ענן Supabase', ok: false, detail: e?.hebrew ?? String(e?.message ?? e) }); } }
 
+  const health = await loadConnectorHealth(db);
   for (const c of await repo.listConnections(db)) {
     const usage = await repo.connectorUsageSummary(db, c.service);
     const st = repo.connectorDisplayStatus(c.status, usage.count);
-    const detail = c.status === 'connected'
-      ? (usage.count === 0 ? `מוכן, טרם שימש (${c.account})` : `${st.label} (${c.account})${usage.lastAction ? ` · לאחרונה: ${usage.lastAction}` : ''}`)
-      : (c.last_error ?? 'לא מחובר');
-    out.push({ name: `חיבור ${c.service}`, ok: c.status === 'connected' ? true : c.status === 'error' ? false : null, detail });
+    const h = health.entries.find((e) => e.id === c.service);
+    const isBlocked = h?.status === 'blocked' || c.status === 'error';
+    const detail = isBlocked
+      ? `${HEALTH_LABEL.blocked}: ${h?.reason || c.last_error || 'שגיאה בחיבור'}`
+      : c.status === 'connected'
+        ? (usage.count === 0 ? `מוכן, טרם שימש (${c.account})` : `${st.label} (${c.account})${usage.lastAction ? ` · לאחרונה: ${usage.lastAction}` : ''}`)
+        : (h ? `${HEALTH_LABEL[h.status]}: ${h.reason}` : (c.last_error ?? 'ממתין לחיבור'));
+    out.push({ name: `חיבור ${c.service}`, ok: isBlocked ? false : c.status === 'connected' ? true : null, detail });
+  }
+  for (const h of health.entries) {
+    if (out.some((i) => i.name === `חיבור ${h.id}`)) continue;
+    out.push({ name: `בדיקת מחבר ${h.name}`, ok: h.status === 'blocked' ? false : h.status === 'working' ? true : null, detail: `${HEALTH_LABEL[h.status]}: ${h.reason}` });
   }
 
   const stuckJobs = await db.all<{ id: number }>("SELECT id FROM jobs WHERE status = 'failed' AND updated_at > ?", [new Date(Date.now() - 86400000).toISOString()]);

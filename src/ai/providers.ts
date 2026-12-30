@@ -335,8 +335,16 @@ export function orderProvidersWithProof(list: ProviderConfig[], primaryId: strin
   return full.filter((c) => c.id === firstId || freshProvenIds.has(c.id));
 }
 
+/** Enabled non-primary free/local backups that were skipped because they lack fresh live proof. */
+export function listUnprovenBackups(list: ProviderConfig[], primaryId: string, freshProvenIds: Set<string>): ProviderConfig[] {
+  const full = orderProviders(list, primaryId);
+  if (!full.length) return [];
+  const firstId = full[0].id;
+  return full.filter((c) => c.id !== firstId && !freshProvenIds.has(c.id));
+}
+
 export class ChainEngine implements AiEngine {
-  constructor(private chain: ProviderConfig[], private o: EngineOpts = {}) {}
+  constructor(private chain: ProviderConfig[], private o: EngineOpts & { skippedUnproven?: string[] } = {}) {}
   get models() { return this.chain.flatMap((c) => c.models); }
   get primary() { return this.chain[0]; }
   async generate(req: GenerateRequest): Promise<GenerateResult> {
@@ -353,13 +361,13 @@ export class ChainEngine implements AiEngine {
         failures.push({ c, err });
       }
     }
-    if (last && failures.length) last.explain = await explainChainFailure(failures, this.o.fetchImpl);
+    if (last && failures.length) last.explain = await explainChainFailure(failures, this.o.fetchImpl, this.o.skippedUnproven);
     throw last ?? new AiError('unknown');
   }
 }
 
 /** When every provider failed: one line per provider saying why, with the blocked host named when the network is the cause. */
-export async function explainChainFailure(failures: { c: ProviderConfig; err: AiError }[], fetchImpl?: typeof fetch): Promise<string> {
+export async function explainChainFailure(failures: { c: ProviderConfig; err: AiError }[], fetchImpl?: typeof fetch, skippedUnproven: string[] = []): Promise<string> {
   const lines = await Promise.all(failures.map(async ({ c, err }) => {
     const p = providerInfo(c.id);
     const name = p?.name ?? c.id;
@@ -370,9 +378,13 @@ export async function explainChainFailure(failures: { c: ProviderConfig; err: Ai
     return `- ${name}: ${err.hebrew}`;
   }));
   const allNetwork = failures.every((f) => f.err.kind === 'network' || f.err.kind === 'timeout');
+  const skippedLine = skippedUnproven.length
+    ? `ספקי גיבוי שלא נוצלו כי אין להם הוכחה חיה טרייה: ${skippedUnproven.map((id) => providerInfo(id)?.name ?? id).join(', ')}.`
+    : '';
   return [
     failures.length === 1 ? 'לא הצלחתי לקבל תשובה מהמודל.' : `ניסיתי ${failures.length} ספקים, ואף אחד לא ענה:`,
     ...lines,
+    ...(skippedLine ? [skippedLine] : []),
     allNetwork
       ? 'מה אפשר לעשות: לבקש מספק הסינון לפתוח את הכתובות האלה, או לחבר במנהל המודלים ספק נוסף שהרשת שלך כן מאפשרת. האפליקציה תעבור אליו לבד.'
       : 'מה אפשר לעשות: להריץ "בדיקה" לספקי הגיבוי במנהל המודלים כדי ליצור הוכחה חיה טרייה. האפליקציה עוברת אוטומטית רק לספק חינמי עם הוכחה חיה עדכנית.',
