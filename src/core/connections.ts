@@ -44,11 +44,12 @@ export async function testConnection(db: Db, store: TokenStore, id: ServiceId, f
 export async function disconnect(db: Db, store: TokenStore, id: ServiceId) { await store.set(id, ''); await repo.setConnection(db, id, 'disconnected'); }
 
 export interface UsageCtx { db?: Db; refId?: string }
-async function tracked<T>(connector: ServiceId, action: string, ctx: UsageCtx | undefined, fn: () => Promise<{ value: T; detail?: string }>): Promise<T> {
+async function tracked<T>(connector: ServiceId, action: string, ctx: UsageCtx | undefined, fn: () => Promise<{ value: T; detail?: string; refId?: string }>): Promise<T> {
   const t0 = Date.now();
   try {
-    const { value, detail } = await fn();
-    if (ctx?.db) await repo.recordConnectorUsage(ctx.db, { connector, action, ok: true, latencyMs: Date.now() - t0, refId: ctx.refId, detail }).catch(() => {});
+    const { value, detail, refId } = await fn();
+    const finalRef = [ctx?.refId, refId].filter(Boolean).join(' · ');
+    if (ctx?.db) await repo.recordConnectorUsage(ctx.db, { connector, action, ok: true, latencyMs: Date.now() - t0, refId: finalRef, detail }).catch(() => {});
     return value;
   } catch (e: any) {
     if (ctx?.db) await repo.recordConnectorUsage(ctx.db, { connector, action, ok: false, latencyMs: Date.now() - t0, refId: ctx.refId, detail: String(e?.message ?? e) }).catch(() => {});
@@ -78,7 +79,7 @@ export async function githubCreateIssue(store: TokenStore, repoName: string, tit
   if (!/^[\w.-]+\/[\w.-]+$/.test(repoName)) throw new Error('שם מאגר לא תקין (owner/name).');
   return tracked('github', 'github_create_issue', ctx, async () => {
     const r = await call(fetchImpl, `https://api.github.com/repos/${repoName}/issues`, { method: 'POST', headers: { ...gh(t), 'Content-Type': 'application/json' }, body: JSON.stringify({ title, body }) });
-    return { value: { number: r.number as number, url: r.html_url as string }, detail: `${repoName}#${r.number}` };
+    return { value: { number: r.number as number, url: r.html_url as string }, detail: `${repoName}#${r.number}`, refId: `issue:${repoName}#${r.number}` };
   });
 }
 export async function notionSearch(store: TokenStore, query: string, fetchImpl: F = fetch, ctx?: UsageCtx) {
@@ -94,7 +95,7 @@ export async function notionCreatePage(store: TokenStore, parentPageId: string, 
   const children = text.split(/\n{2,}/).filter(Boolean).slice(0, 90).map((p) => ({ object: 'block', type: 'paragraph', paragraph: { rich_text: [{ type: 'text', text: { content: p.slice(0, 1900) } }] } }));
   return tracked('notion', 'notion_create_page', ctx, async () => {
     const r = await call(fetchImpl, 'https://api.notion.com/v1/pages', { method: 'POST', headers: nt(t), body: JSON.stringify({ parent: { page_id: parentPageId }, properties: { title: { title: [{ type: 'text', text: { content: title.slice(0, 200) } }] } }, children }) });
-    return { value: { id: r.id as string, url: r.url as string }, detail: title.slice(0, 120) };
+    return { value: { id: r.id as string, url: r.url as string }, detail: title.slice(0, 120), refId: `notion:${r.id}` };
   });
 }
 function notionTitle(p: any): string {
