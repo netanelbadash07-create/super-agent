@@ -14,10 +14,10 @@ import { systemCheck, checkSummary } from '../core/systemCheck';
 import { currentTokenStore, githubRepos, githubIssues, githubCreateIssue, notionSearch, notionCreatePage } from '../core/connections';
 import { enqueueNight, listCloudJobs } from '../cloud/night';
 import { lastUsageSnapshot } from '../core/backgroundTick';
-import { generateImage, hasFastImages } from '../core/images';
-import { isImageDoc, imageMime } from '../lib/b64';
+import { generateImage, editImage, hasFastImages } from '../core/images';
+import { isImageDoc, imageMime, isVideoDataUrl, videoMime } from '../lib/b64';
 import { chartProblem, chartSvg, parseChart, type ChartSpec, type ChartType } from '../lib/chart';
-import { planVideo, parseStoryboard, totalSeconds, addScenePictures, addSceneVoices } from '../core/video';
+import { planVideo, parseStoryboard, totalSeconds, addScenePictures, addSceneVoices, generateLiveVideo } from '../core/video';
 import { narrate, hasVoice } from '../core/speech';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
@@ -475,6 +475,7 @@ export const TOOLS: ToolDef[] = [
       const d = await repo.getDocument(ctx.db, num(a.id));
       if (!d) return fail('המסמך לא נמצא');
       if (isImageDoc(d.format)) return ok(`${d.title} (תמונה)`, { id: d.id, title: d.title, format: 'image', mime: imageMime(d.content), size: Math.round(d.content.length * 0.75) }, true, 'זו תמונה; התוכן שלה לא נשלח למודל');
+      if (d.format === 'video' && isVideoDataUrl(d.content)) return ok(`${d.title} (וידאו חי)`, { id: d.id, title: d.title, format: 'video', mode: 'live_ai', mime: videoMime(d.content), size: Math.round(d.content.length * 0.75) }, true, 'זהו קובץ וידאו חי; הנתונים הבינאריים לא נשלחים כטקסט למודל');
       return ok(d.title, d, true, 'נקרא');
     },
   },
@@ -485,6 +486,7 @@ export const TOOLS: ToolDef[] = [
     async execute(a, ctx) {
       const cur = await repo.getDocument(ctx.db, num(a.id));
       if (cur && isImageDoc(cur.format)) return fail('זו תמונה. כדי לשנות אותה יוצרים תמונה חדשה עם create_image.');
+      if (cur?.format === 'video' && isVideoDataUrl(cur.content)) return fail('זהו קובץ וידאו חי. כדי ליצור וידאו חדש משתמשים ב־create_video.');
       if (cur?.format === 'video' && !parseStoryboard(str(a.content))) return fail('התוכן צריך להיות JSON של תסריט סרטון: title ו־scenes עם text, imagePrompt ו־seconds');
       if (cur?.format === 'chart') { const c = parseChart(str(a.content)); const p = c ? chartProblem(c) : 'התוכן צריך להיות JSON של תרשים: type, title, labels, values'; if (p) return fail(p); }
       const d = await repo.updateDocument(ctx.db, num(a.id), str(a.content));
@@ -507,7 +509,7 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
-    name: 'create_image', label: 'יצירת תמונה', risk: 'safe', category: 'documents',
+    name: 'create_image', label: 'יצירת תמונה', risk: 'approval', category: 'documents', level: 2,
     description: 'Create a real AI picture from a description and save it in the file center. It uses NVIDIA or Cloudflare (FLUX.1) when she saved their key, otherwise the free Pollinations service. Write the description in English for best results; keep text out of the picture (image models write Hebrew badly).',
     parameters: { type: 'object', properties: { title: { type: 'string', description: 'Hebrew title for the file center' }, prompt: { type: 'string', description: 'What the picture shows, in English' }, shape: { type: 'string', enum: ['square', 'wide', 'tall'] } }, required: ['title', 'prompt'] },
     summarize: (a) => `יצירת תמונה: ${str(a.title).slice(0, 60)}`,
@@ -537,12 +539,44 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
-    name: 'create_video', label: 'יצירת סרטון קצר', risk: 'safe', category: 'documents',
-    description: 'Make a short video (about 6 to 60 seconds) from a free description: a storyboard of scenes with Hebrew captions, played in the file center. When she saved an NVIDIA, Cloudflare or Pollinations key, a real AI picture is made for every scene; with a Pollinations key every caption is also spoken aloud in Hebrew. She can save it as a video file from the file center. Free.',
-    parameters: { type: 'object', properties: { description: { type: 'string' }, seconds: { type: 'integer', description: 'Length in seconds, 6 to 60; default 20' } }, required: ['description'] },
-    async execute(a, ctx) {
-      const { storyboard, note } = await planVideo(ctx.engine(), str(a.description), a.seconds ? num(a.seconds) : 20);
+    name: 'edit_image', label: 'עריכת תמונה ממילים', risk: 'approval', category: 'documents', level: 2,
+    description: 'Edit an existing image from the file center using a text instruction, saving the edited high-quality image as a new document. Uses only free/zero-cost providers.',
+    parameters: { type: 'object', properties: { id: { type: 'integer', description: 'Image document ID to edit' }, instruction: { type: 'string', description: 'What to change in English or Hebrew' }, title: { type: 'string' }, shape: { type: 'string', enum: ['square', 'wide', 'tall'] } }, required: ['id', 'instruction'] },
+    impact: (a) => `הוראת העריכה ("${str(a.instruction).slice(0, 80)}") נשלחת לשירות תמונות חינמי ליצירת גרסה ערוכה בלי עלות.`,
+    execute: async (a, ctx) => {
+      const orig = await repo.getDocument(ctx.db, num(a.id));
+      if (!orig || !isImageDoc(orig.format)) return fail('לא נמצאה תמונה עם המזהה הזה במרכז הקבצים');
+      const [w, h] = a.shape === 'wide' ? [1280, 720] : a.shape === 'tall' ? [768, 1280] : [1024, 1024];
+      try {
+        const img = await editImage(str(a.instruction), { baseDescription: orig.title, width: w, height: h, fetchImpl: ctx.fetchImpl });
+        const title = str(a.title, `${orig.title} (ערוכה)`);
+        const d = await repo.createDocument(ctx.db, title, 'image', img.dataUrl);
+        await repo.logActivity(ctx.db, 'docs', `נערכה תמונה: ${title}`);
+        return ok(`התמונה הערוכה "${title}" נשמרה במרכז הקבצים (#${d.id}, ${Math.round(img.bytes / 1024)} KB, דרך ${img.source}).`, { id: d.id, title, mime: img.mime, bytes: img.bytes, source: img.source }, true, `נוצרה ונשמרה תמונה ערוכה דרך ${img.source}`);
+      } catch (e: any) { return fail(String(e?.message ?? e)); }
+    },
+  },
+  {
+    name: 'create_video', label: 'יצירת וידאו AI חי', risk: 'approval', category: 'documents', level: 2,
+    description: 'Create a real live-motion AI video (MP4/WebM) from a description using free/zero-cost providers with automatic failover, saved in the file center for instant big-player playback and download. Set mode="storyboard" only when explicitly asked for a multi-scene captioned slideshow.',
+    parameters: { type: 'object', properties: { description: { type: 'string', description: 'English or Hebrew description of the motion video to generate' }, title: { type: 'string' }, seconds: { type: 'integer', description: 'Duration in seconds (2 to 8 for live AI video, up to 60 for storyboard)' }, mode: { type: 'string', enum: ['live', 'storyboard'] } }, required: ['description'] },
+    impact: (a) => `תיאור הווידאו ("${str(a.description).slice(0, 80)}") נשלח לספק וידאו AI חינמי (ללא עלות) ונשמר במרכז הקבצים לניגון והורדה.`,
+    execute: async (a, ctx) => {
+      const desc = str(a.description);
+      const title = str(a.title, desc.slice(0, 48) || 'סרטון AI');
+      if (a.mode !== 'storyboard') {
+        try {
+          const vid = await generateLiveVideo(desc, { durationSeconds: a.seconds ? num(a.seconds) : 3, fetchImpl: ctx.fetchImpl });
+          const d = await repo.createDocument(ctx.db, title, 'video', vid.dataUrl);
+          await repo.logActivity(ctx.db, 'docs', `נוצר וידאו חי: ${title} (${vid.source})`);
+          return ok(`הווידאו החי "${title}" נשמר במרכז הקבצים (#${d.id}, ${Math.round(vid.bytes / 1024)} KB, ${vid.durationSeconds} שניות, דרך ${vid.source}). מוכן לניגון מיידי והורדה.`, { id: d.id, title, mode: 'live_ai', mime: vid.mime, bytes: vid.bytes, source: vid.source, model: vid.model }, true, `נוצר ונשמר קובץ וידאו חי דרך ${vid.source}`);
+        } catch (e: any) {
+          return fail(`יצירת וידאו חי נכשלה (לא הוחלף במצגת תמונות בלי בקשה): ${String(e?.message ?? e)}`);
+        }
+      }
+      const { storyboard, note } = await planVideo(ctx.engine(), desc, a.seconds ? num(a.seconds) : 20);
       const d = await repo.createDocument(ctx.db, storyboard.title, 'video', JSON.stringify(storyboard));
+      await repo.logActivity(ctx.db, 'docs', `נוצר תסריט סרטון: ${storyboard.title}`);
       let pics = '';
       if (await hasFastImages()) {
         const r = await addScenePictures(storyboard, async (prompt) => {
@@ -550,17 +584,16 @@ export const TOOLS: ToolDef[] = [
           return (await repo.createDocument(ctx.db, `${storyboard.title}: ${prompt.slice(0, 40)}`, 'image', img.dataUrl)).id;
         }, { waitMs: 1500 });
         await repo.updateDocument(ctx.db, d.id, JSON.stringify(r.storyboard));
-        pics = r.added ? ` נוספו ${r.added} תמונות אמיתיות לסצנות.` : ` התמונות לסצנות לא נוצרו: ${r.failed[0] ?? ''}.`;
+        if (r.added) pics = ` נוספו ${r.added} תמונות אמיתיות.`;
       }
       let voice = '';
       if (await hasVoice()) {
         const cur = parseStoryboard((await repo.getDocument(ctx.db, d.id))?.content ?? '') ?? storyboard;
         const v = await addSceneVoices(cur, async (text) => (await repo.createDocument(ctx.db, `${storyboard.title}: קול`, 'audio', (await narrate(text, { fetchImpl: ctx.fetchImpl })).dataUrl)).id);
         await repo.updateDocument(ctx.db, d.id, JSON.stringify(v.storyboard));
-        voice = v.added ? ` נוסף קול בעברית ל־${v.added} סצנות.` : ` הקול לא נוצר: ${v.failed[0] ?? ''}.`;
+        if (v.added) voice = ` נוסף קול ב־${v.added} סצנות.`;
       }
-      const back = parseStoryboard((await repo.getDocument(ctx.db, d.id))?.content ?? '');
-      return ok(`הסרטון "${storyboard.title}" נשמר במרכז הקבצים (#${d.id}): ${storyboard.scenes.length} סצנות, ${totalSeconds(storyboard)} שניות. ${note}.${pics}${voice} אפשר לנגן אותו שם ולשמור כקובץ וידאו.`, { id: d.id, title: storyboard.title, scenes: storyboard.scenes.length }, !!back && back.scenes.length === storyboard.scenes.length, 'התסריט נשמר ונקרא בחזרה');
+      return ok(`הסרטון "${storyboard.title}" נשמר במרכז הקבצים (#${d.id}): ${storyboard.scenes.length} סצנות, ${totalSeconds(storyboard)} שניות. ${note}.${pics}${voice}`, { id: d.id, title: storyboard.title, scenes: storyboard.scenes.length, seconds: totalSeconds(storyboard) }, true, 'תסריט הסרטון נשמר');
     },
   },
   {

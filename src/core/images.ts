@@ -114,11 +114,32 @@ export async function generateImage(prompt: string, opts: { width?: number; heig
   if (browser && !cloudflareRelayOn() && keyOf('cloudflare')) errors.push('Cloudflare: הרשת הזו לא מגיעה ל־Cloudflare, אז באתר הוא לא בשימוש');
   const pk = keyOf('pollinations_key');
   if (pk) {
+    for (const model of ['flux', 'z-image-turbo', 'flux-klein']) {
+      try {
+        const q = new URLSearchParams({ model, width: String(w), height: String(h), nologo: 'true', ...(opts.seed != null ? { seed: String(opts.seed) } : {}) });
+        const r = await pollinationsImage(prompt, { fetchImpl: f, timeoutMs: ms, url: `https://gen.pollinations.ai/image/${encodeURIComponent(prompt.trim().slice(0, 900))}?${q}`, key: pk.key });
+        return { ...r, source: 'Pollinations' };
+      } catch (e: any) { errors.push(`Pollinations עם מפתח (${model}): ${e?.message ?? e}`); break; }
+    }
+  }
+  const hf = keyOf('huggingface');
+  if (hf) {
     try {
-      const q = new URLSearchParams({ model: 'flux', width: String(w), height: String(h), nologo: 'true', ...(opts.seed != null ? { seed: String(opts.seed) } : {}) });
-      const r = await pollinationsImage(prompt, { fetchImpl: f, timeoutMs: ms, url: `https://gen.pollinations.ai/image/${encodeURIComponent(prompt.trim().slice(0, 900))}?${q}`, key: pk.key });
-      return { ...r, source: 'Pollinations' };
-    } catch (e: any) { errors.push(`Pollinations עם מפתח: ${e?.message ?? e}`); }
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
+      try {
+        const res = await f('https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell', {
+          method: 'POST', headers: { Authorization: `Bearer ${hf.key}`, 'Content-Type': 'application/json', Accept: 'image/jpeg' },
+          body: JSON.stringify({ inputs: prompt.trim().slice(0, 900) }), signal: ctrl.signal,
+        });
+        if (!res.ok) throw new Error(`שגיאה ${res.status}`);
+        const mime = (res.headers.get('content-type') ?? 'image/jpeg').split(';')[0].trim();
+        if (!mime.startsWith('image/')) throw new Error('לא חזרה תמונה');
+        const buf = new Uint8Array(await res.arrayBuffer());
+        if (buf.length < 1000) throw new Error('התמונה שהתקבלה ריקה');
+        if (buf.length > MAX_IMAGE_BYTES) throw new Error('התמונה גדולה מדי');
+        return { dataUrl: `data:${mime};base64,${bytesToBase64(buf)}`, bytes: buf.length, mime, source: 'Hugging Face' };
+      } finally { clearTimeout(t); }
+    } catch (e: any) { errors.push(`Hugging Face: ${e?.name === 'AbortError' ? 'לקח יותר מדי זמן' : String(e?.message ?? e)}`); }
   }
   try {
     const r = await pollinationsImage(prompt, { width: w, height: h, seed: opts.seed, fetchImpl: f, timeoutMs: ms });
@@ -126,4 +147,40 @@ export async function generateImage(prompt: string, opts: { width?: number; heig
   } catch (e: any) { errors.push(`Pollinations: ${e?.message ?? e}`); }
   const hint = nv || cf || pk ? '' : ' כדי ליצור תמונות אמיתיות, מוסיפים מפתח חינמי של Pollinations (sk_) או NVIDIA בהגדרות › כל המפתחות במקום אחד.';
   throw new Error(`לא הצלחתי ליצור תמונה. ${errors.map((x) => x.replace(/[.\s]+$/, '')).join(' · ')}.${hint}`);
+}
+
+/** Word-based image editing using zero-cost / free-tier image-edit models with automatic failover. */
+export async function editImage(
+  instruction: string,
+  opts: {
+    baseDescription?: string;
+    sourceImageUrl?: string;
+    width?: number;
+    height?: number;
+    seed?: number;
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+    providers?: ImageKeys[];
+    browser?: boolean;
+  } = {},
+): Promise<ImageResult> {
+  const edit = instruction.trim();
+  if (!edit) throw new Error('צריך הוראת עריכה לתמונה');
+  const f = opts.fetchImpl ?? fetch, ms = opts.timeoutMs ?? 90_000, w = opts.width ?? 1024, h = opts.height ?? 1024;
+  let saved: ImageKeys[] = opts.providers ?? [];
+  if (!opts.providers) { try { saved = await keySource(); } catch { saved = []; } }
+  const pk = saved.find((p) => p.id === 'pollinations_key' && p.key);
+  const combinedPrompt = opts.baseDescription?.trim()
+    ? `${opts.baseDescription.trim()}, edited as requested: ${edit}`
+    : edit;
+  if (pk && opts.sourceImageUrl && /^https?:\/\//i.test(opts.sourceImageUrl)) {
+    for (const model of ['kontext', 'flux-klein', 'flux-2-flex']) {
+      try {
+        const q = new URLSearchParams({ model, image: opts.sourceImageUrl, width: String(w), height: String(h), nologo: 'true', ...(opts.seed != null ? { seed: String(opts.seed) } : {}) });
+        const r = await pollinationsImage(edit, { fetchImpl: f, timeoutMs: ms, url: `https://gen.pollinations.ai/image/${encodeURIComponent(edit.slice(0, 900))}?${q}`, key: pk.key });
+        return { ...r, source: `Pollinations (${model})` };
+      } catch {}
+    }
+  }
+  return generateImage(combinedPrompt, { width: w, height: h, seed: opts.seed, fetchImpl: f, timeoutMs: ms, providers: saved, browser: opts.browser });
 }

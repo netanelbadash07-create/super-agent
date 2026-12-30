@@ -9,11 +9,11 @@ import { emitChange } from '../core/bus';
 import { exportDocument, EXPORT_MIME, type ExportKind } from '../core/exportDoc';
 import { confirmAsk } from './confirm';
 import { pickFileForImport } from '../core/importDoc';
-import { isImageDoc, imageMime } from '../lib/b64';
+import { isImageDoc, imageMime, isVideoDataUrl, videoMime } from '../lib/b64';
 import { chartSvg, parseChart } from '../lib/chart';
 import { SvgView } from './SvgView';
 import { VideoPlayer } from './VideoPlayer';
-import { parseStoryboard, videoPlayerHtml, addScenePictures, addSceneVoices, planVideo, totalSeconds, type Storyboard } from '../core/video';
+import { parseStoryboard, videoPlayerHtml, nativeVideoPlayerHtml, addScenePictures, addSceneVoices, planVideo, totalSeconds, type Storyboard } from '../core/video';
 import { narrate, hasVoice } from '../core/speech';
 import { generateImage } from '../core/images';
 import { isBrowserApp } from '../ai/providers';
@@ -66,6 +66,31 @@ function DocVideo({ id }: { id: number }) {
   const stop = React.useRef(false);
   React.useEffect(() => () => { stop.current = true; }, []);
   if (!d?.doc) return null;
+  if (isVideoDataUrl(d.doc.content)) {
+    const mime = videoMime(d.doc.content) || 'video/mp4';
+    const ext = mime.includes('webm') ? 'webm' : 'mp4';
+    const kb = Math.round((d.doc.content.length * 0.75) / 1024);
+    const downloadLive = async () => {
+      setBusy(true); setState(null);
+      try {
+        const b64 = d.doc!.content.split(',')[1] || '';
+        const fname = `${d.doc!.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 60) || 'video'}.${ext}`;
+        const uri = await device.writeFile(fname, b64, 'base64');
+        if (!(await device.fileExists(uri))) throw new Error('הקובץ לא נשמר');
+        const shared = await device.shareFile(uri, mime);
+        setState(shared === 'shared' ? 'קובץ הווידאו מוכן ונפתח חלון שיתוף/הורדה.' : 'קובץ הווידאו נשמר בטלפון.');
+      } catch (e: any) { setState(`ההורדה נכשלה: ${e?.message ?? e}`); } finally { setBusy(false); }
+    };
+    return <View style={{ gap: 8 }}>
+      <VideoPlayer key={replay} html={nativeVideoPlayerHtml(d.doc.content, d.doc.title)} recordToken={0} aspectRatio={16 / 10} onError={(m) => setState(m)} />
+      <P dim>וידאו AI חי · {ext.toUpperCase()} · {kb} KB</P>
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Button small kind="quiet" title="לנגן שוב" onPress={() => setReplay(replay + 1)} />
+        <Button small kind="quiet" title={`הורדה / שיתוף (${ext.toUpperCase()})`} busy={busy} disabled={busy} onPress={downloadLive} />
+      </Row>
+      {state ? <P dim>{state}</P> : null}
+    </View>;
+  }
   if (!d.sb) return <P dim>תסריט הסרטון פגום.</P>;
   const sb = d.sb;
   const missing = sb.scenes.filter((s) => s.imageId == null).length;
@@ -250,7 +275,7 @@ export function DocsPanel() {
           <P style={{ fontWeight: '700' }}>גרסאות ({open.versions.length})</P>
           {open.versions.map((v) => (
             <Row key={v.version} style={{ justifyContent: 'space-between' }}>
-              <P dim style={{ flex: 1 }}>v{v.version} · {new Date(v.created_at).toLocaleString('he-IL')}{isImageDoc(open.d!.format) ? '' : ` · ${v.content.length} תווים`}</P>
+              <P dim style={{ flex: 1 }}>v{v.version} · {new Date(v.created_at).toLocaleString('he-IL')}{isImageDoc(open.d!.format) || isVideoDataUrl(v.content) ? '' : ` · ${v.content.length} תווים`}</P>
               {v.version !== open.d!.version ? <Button small kind="quiet" title="שחזור" onPress={async () => { await repo.updateDocument(await initServices(), d.id, v.content); setMsg({ ok: true, text: `גרסה ${v.version} שוחזרה כגרסה חדשה.` }); emitChange(); }} /> : <Chip text="נוכחית" active onPress={() => {}} />}
             </Row>
           ))}

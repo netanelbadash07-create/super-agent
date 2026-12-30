@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import type { VideoEvents } from './VideoPlayer';
 
 /** Web version: the player runs in a sandboxed frame and talks by messages. */
-export function VideoPlayer({ html, recordToken, ...ev }: { html: string; recordToken: number } & VideoEvents) {
+export function VideoPlayer({ html, recordToken, aspectRatio = 9 / 16, ...ev }: { html: string; recordToken: number; aspectRatio?: number } & VideoEvents) {
   const ref = useRef<HTMLIFrameElement | null>(null);
   const parts = useRef<string[]>([]);
   const evRef = useRef(ev); evRef.current = ev;
@@ -21,5 +21,5 @@ export function VideoPlayer({ html, recordToken, ...ev }: { html: string; record
     return () => window.removeEventListener('message', on);
   }, []);
   useEffect(() => { if (recordToken) { try { ref.current?.scrollIntoView?.({ block: 'center' }); } catch {} } if (recordToken) ref.current?.contentWindow?.postMessage(JSON.stringify({ cmd: 'record' }), '*'); }, [recordToken]);
-  return React.createElement('iframe', { ref, srcDoc: html, sandbox: 'allow-scripts', allow: 'autoplay', title: 'סרטון', style: { width: '100%', aspectRatio: '9 / 16', maxHeight: 520, border: 0, background: '#000', borderRadius: 12 } });
+  return React.createElement('iframe', { ref, srcDoc: html, sandbox: 'allow-scripts', allow: 'autoplay', title: 'סרטון', style: { width: '100%', aspectRatio: String(aspectRatio), maxHeight: 560, border: 0, background: '#000', borderRadius: 12 } });
 }
