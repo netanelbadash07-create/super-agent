@@ -1,3 +1,4 @@
+import { hebrewError } from '../core/hebrewError';
 import type { Db, Task } from '../db/types';
 import * as repo from '../db/repo';
 import { saveSupplierSearch } from '../db/supplierHistory';
@@ -290,7 +291,7 @@ export const TOOLS: ToolDef[] = [
         if (!t) return fail('המשימה לא נמצאה');
         const verified = a.status ? t.status === a.status : true;
         return ok(`משימה #${t.id} עודכנה`, t, verified, 'הסטטוס נקרא בחזרה');
-      } catch (e: any) { return fail(e.message); }
+      } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -337,7 +338,7 @@ export const TOOLS: ToolDef[] = [
       if (!t) return fail('המשימה לא נמצאה');
       const role = roleById(str(a.role) || t.assignee || repo.suggestRole(`${t.title} ${t.details}`));
       if (!role) return fail('תפקיד לא מוכר');
-      try { await repo.updateTask(ctx.db, t.id, { status: 'doing', assignee: role.id }, `הועברה ל${role.name}`); } catch (e: any) { return fail(e.message); }
+      try { await repo.updateTask(ctx.db, t.id, { status: 'doing', assignee: role.id }, `הועברה ל${role.name}`); } catch (e: any) { return fail(hebrewError(e)); }
       const brief = [`משימה #${t.id}: ${t.title}`, t.details && `פרטים: ${t.details}`, t.expected_result && `תוצאה צפויה: ${t.expected_result}`, t.success_criteria && `איך יודעים שהושלמה: ${t.success_criteria}`, a.extra && `הקשר: ${str(a.extra)}`,
         'ענה בדיוק בשבעה חלקים, כל אחד בשורה שמתחילה בשם החלק: מה בדקתי · מה ביצעתי · קבצים ששיניתי · התוצאה · בדיקות שעברו · מה נכשל · מה עדיין חסר. אל תכתוב שמשהו בוצע אם לא בוצע.'].filter(Boolean).join('\n');
       const res = await (ctx.engineFor?.(role.id) ?? ctx.engine()).generate({ system: role.system, contents: [{ role: 'user', parts: [{ text: brief }] }], temperature: 0.4, maxOutputTokens: 3000 });
@@ -413,7 +414,7 @@ export const TOOLS: ToolDef[] = [
         const d = await repo.createDocument(ctx.db, q.title, 'md', q.markdown);
         await repo.setSetting(ctx.db, 'quote_last_number', number);
         return ok(`הצעת מחיר ${number} נוצרה (מסמך #${d.id}), סה״כ ${q.total.toLocaleString('he-IL')} ₪ כולל מע״מ`, { id: d.id, number, total: q.total }, !!(await repo.getDocument(ctx.db, d.id)), 'המסמך נשמר');
-      } catch (e: any) { return fail(e.message); }
+      } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -426,7 +427,7 @@ export const TOOLS: ToolDef[] = [
       try {
         const r = await exportTransactions(ctx.db, ctx.device, from, to);
         return ok(`נוצר קובץ Excel עם ${r.count} תנועות: ${r.name}`, { id: r.doc.id, uri: r.uri, income: r.income, expense: r.expense }, r.verified, r.detail);
-      } catch (e: any) { return fail(e.message); }
+      } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -667,7 +668,7 @@ export const TOOLS: ToolDef[] = [
         const d = await repo.createDocument(ctx.db, str(a.title, 'תמונה'), 'image', img.dataUrl);
         const back = await repo.getDocument(ctx.db, d.id);
         return ok(`התמונה "${d.title}" נוצרה ב־${img.source} ונשמרה במרכז הקבצים (#${d.id})`, { id: d.id, title: d.title, bytes: img.bytes, source: img.source }, !!back && back.content === img.dataUrl, 'התמונה התקבלה, נשמרה ונקראה בחזרה');
-      } catch (e: any) { return fail(String(e?.message ?? e)); }
+      } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -699,7 +700,7 @@ export const TOOLS: ToolDef[] = [
         const d = await repo.createDocument(ctx.db, title, 'image', img.dataUrl);
         await repo.logActivity(ctx.db, 'docs', `נערכה תמונה: ${title}`);
         return ok(`התמונה הערוכה "${title}" נשמרה במרכז הקבצים (#${d.id}, ${Math.round(img.bytes / 1024)} KB, דרך ${img.source}).`, { id: d.id, title, mime: img.mime, bytes: img.bytes, source: img.source }, true, `נוצרה ונשמרה תמונה ערוכה דרך ${img.source}`);
-      } catch (e: any) { return fail(String(e?.message ?? e)); }
+      } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -717,7 +718,7 @@ export const TOOLS: ToolDef[] = [
           await repo.logActivity(ctx.db, 'docs', `נוצר וידאו חי: ${title} (${vid.source})`);
           return ok(`הווידאו החי "${title}" נשמר במרכז הקבצים (#${d.id}, ${Math.round(vid.bytes / 1024)} KB, ${vid.durationSeconds} שניות, דרך ${vid.source}). מוכן לניגון מיידי והורדה.`, { id: d.id, title, mode: 'live_ai', mime: vid.mime, bytes: vid.bytes, source: vid.source, model: vid.model }, true, `נוצר ונשמר קובץ וידאו חי דרך ${vid.source}`);
         } catch (e: any) {
-          return fail(`יצירת וידאו חי נכשלה (לא הוחלף במצגת תמונות בלי בקשה): ${String(e?.message ?? e)}`);
+          return fail(`יצירת וידאו חי נכשלה (לא הוחלף במצגת תמונות בלי בקשה): ${hebrewError(e)}`);
         }
       }
       const { storyboard, note } = await planVideo(ctx.engine(), desc, a.seconds ? num(a.seconds) : 20);
@@ -771,7 +772,7 @@ export const TOOLS: ToolDef[] = [
       try {
         const t = await repo.addTxn(ctx.db, { kind: a.kind, amount: num(a.amount), category: str(a.category), client_id: a.client_id != null ? num(a.client_id) : null, note: str(a.note), date: a.date ? str(a.date) : undefined });
         return ok(`נרשמה ${t.kind === 'income' ? 'הכנסה' : 'הוצאה'} של ${t.amount} ₪`, t, true, 'נשמר במסד הנתונים');
-      } catch (e: any) { return fail(e.message); }
+      } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -878,7 +879,7 @@ export const TOOLS: ToolDef[] = [
       try {
         const s = await c.read();
         return ok(`נקרא המסך של ${s.package}: ${s.nodes.length} פריטים`, { screen: PhoneController.describe(s), sensitive: isSensitiveApp(s.package) }, s.nodes.length > 0, 'המסך נקרא משירות הנגישות');
-      } catch (e: any) { return fail(String(e?.message ?? e)); }
+      } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -898,7 +899,7 @@ export const TOOLS: ToolDef[] = [
         const after = await c.read().catch(() => null);
         const changed = !!after && (after.package !== before.package || PhoneController.describe(after) !== PhoneController.describe(before));
         return ok(`נלחץ "${str(a.label)}"`, { how: r.how, screen: after ? PhoneController.describe(after) : null }, changed, changed ? 'המסך השתנה אחרי הלחיצה' : 'הלחיצה נשלחה, אבל המסך לא השתנה');
-      } catch (e: any) { return fail(String(e?.message ?? e)); }
+      } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -914,7 +915,7 @@ export const TOOLS: ToolDef[] = [
         const idx = await relocate(c, num(a.index), str(a.label));
         const r = await c.type(idx, str(a.text));
         return ok(`נכתב בשדה "${str(a.label)}"`, { value: r.value }, r.value.includes(str(a.text).slice(0, 20)), 'הטקסט נקרא בחזרה מהשדה');
-      } catch (e: any) { return fail(String(e?.message ?? e)); }
+      } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -926,7 +927,7 @@ export const TOOLS: ToolDef[] = [
     async execute(a, ctx) {
       const c = ctx.device.control;
       if (!c) return fail('שליטה בטלפון לא זמינה כאן.');
-      try { const done = await c.scroll(a.direction !== 'up'); return done ? ok('נגלל', null, true, 'שירות הנגישות אישר') : fail('אין במסך רשימה שאפשר לגלול'); } catch (e: any) { return fail(String(e?.message ?? e)); }
+      try { const done = await c.scroll(a.direction !== 'up'); return done ? ok('נגלל', null, true, 'שירות הנגישות אישר') : fail('אין במסך רשימה שאפשר לגלול'); } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -939,7 +940,7 @@ export const TOOLS: ToolDef[] = [
       const c = ctx.device.control;
       if (!c) return fail('שליטה בטלפון לא זמינה כאן.');
       if (!SYSTEM_BUTTONS.includes(a.button)) return fail('כפתור לא מוכר');
-      try { return (await c.button(a.button)) ? ok(`נלחץ ${BUTTON_HE[a.button as keyof typeof BUTTON_HE]}`, null, true, 'מערכת ההפעלה אישרה') : fail('הטלפון לא ביצע'); } catch (e: any) { return fail(String(e?.message ?? e)); }
+      try { return (await c.button(a.button)) ? ok(`נלחץ ${BUTTON_HE[a.button as keyof typeof BUTTON_HE]}`, null, true, 'מערכת ההפעלה אישרה') : fail('הטלפון לא ביצע'); } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -966,7 +967,7 @@ export const TOOLS: ToolDef[] = [
       } catch (e: any) {
         const snap = await lastUsageSnapshot(ctx.db);
         if (snap && snap.at.slice(0, 10) === new Date().toISOString().slice(0, 10)) return ok(`לפי העדכון האחרון (${snap.at.slice(11, 16)} UTC): ${snap.total} דקות במסך`, snap.apps, true, 'מהעדכון האחרון ברקע');
-        return fail(String(e?.message ?? e));
+        return fail(hebrewError(e));
       }
     },
   },
@@ -982,7 +983,7 @@ export const TOOLS: ToolDef[] = [
       try {
         const list = c.notifications(Math.min(60, Math.max(1, a.max ? num(a.max) : 30)));
         return ok(list.length ? `${list.length} התראות אחרונות` : 'אין התראות חדשות מאז שהגישה הופעלה', list, true, 'נקרא משירות ההתראות של Android');
-      } catch (e: any) { return fail(String(e?.message ?? e)); }
+      } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -998,7 +999,7 @@ export const TOOLS: ToolDef[] = [
       const hit = c.apps().find((x) => x.package.toLowerCase() === q.toLowerCase() || x.label.toLowerCase() === q.toLowerCase());
       const pkg = hit?.package ?? (/^[a-z][\w]*(\.[\w]+)+$/i.test(q) ? q : '');
       if (!pkg) return fail(`לא מצאתי את "${q}". צריך את שם החבילה, למשל com.whatsapp.`);
-      try { return c.openAppPage(pkg, a.where === 'store' ? 'store' : 'settings') ? ok('הדף נפתח. הלחיצה שם היא שלך.', { package: pkg }, true, 'מערכת ההפעלה פתחה את הדף') : fail('הדף לא נפתח'); } catch (e: any) { return fail(String(e?.message ?? e)); }
+      try { return c.openAppPage(pkg, a.where === 'store' ? 'store' : 'settings') ? ok('הדף נפתח. הלחיצה שם היא שלך.', { package: pkg }, true, 'מערכת ההפעלה פתחה את הדף') : fail('הדף לא נפתח'); } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {
@@ -1014,7 +1015,7 @@ export const TOOLS: ToolDef[] = [
         const r = c.open(str(a.app));
         if (r.ok) return ok(`נפתחה ${r.label}`, { package: r.pkg }, true, 'מערכת ההפעלה פתחה את האפליקציה');
         return fail(r.matches?.length ? `יש כמה אפליקציות מתאימות: ${r.matches.join(', ')}. איזו מהן?` : `לא מצאתי אפליקציה בשם "${str(a.app)}".`);
-      } catch (e: any) { return fail(String(e?.message ?? e)); }
+      } catch (e: any) { return fail(hebrewError(e)); }
     },
   },
   {

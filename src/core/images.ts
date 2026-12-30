@@ -1,3 +1,4 @@
+import { hebrewError } from './hebrewError';
 // Section 31: creating pictures for free. Pollinations is a free image service that needs no account or key.
 // The picture is saved in the file center like any other file.
 import { base64ToBytes, bytesToBase64, MAX_IMAGE_BYTES } from '../lib/b64';
@@ -97,7 +98,7 @@ export async function generateImage(prompt: string, opts: { width?: number; heig
       if (a?.finishReason === 'CONTENT_FILTERED') throw new Error('התיאור נחסם במסנן התוכן שלהם');
       if (!a?.base64) throw new Error('לא חזרה תמונה');
       return b64Result(a.base64, 'NVIDIA');
-    } catch (e: any) { errors.push(`NVIDIA: ${e?.message ?? e}`); }
+    } catch (e: any) { errors.push(`NVIDIA: ${hebrewError(e)}`); }
   }
   const browser = opts.browser ?? isBrowserApp();
   const cf = browser && !cloudflareRelayOn() ? undefined : keyOf('cloudflare');
@@ -109,7 +110,7 @@ export async function generateImage(prompt: string, opts: { width?: number; heig
       const j = await postJson(f, relay ?? `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`, cf.key, { prompt: prompt.trim().slice(0, 2000), steps: 4 }, ms, !!relay);
       if (!j?.result?.image) throw new Error('לא חזרה תמונה');
       return b64Result(j.result.image, 'Cloudflare');
-    } catch (e: any) { errors.push(`Cloudflare: ${e?.message ?? e}`); }
+    } catch (e: any) { errors.push(`Cloudflare: ${hebrewError(e)}`); }
   } else if (cf) errors.push('Cloudflare: חסר מזהה חשבון בכתובת');
   if (browser && !cloudflareRelayOn() && keyOf('cloudflare')) errors.push('Cloudflare: הרשת הזו לא מגיעה ל־Cloudflare, אז באתר הוא לא בשימוש');
   const pk = keyOf('pollinations_key');
@@ -119,7 +120,7 @@ export async function generateImage(prompt: string, opts: { width?: number; heig
         const q = new URLSearchParams({ model, width: String(w), height: String(h), nologo: 'true', ...(opts.seed != null ? { seed: String(opts.seed) } : {}) });
         const r = await pollinationsImage(prompt, { fetchImpl: f, timeoutMs: ms, url: `https://gen.pollinations.ai/image/${encodeURIComponent(prompt.trim().slice(0, 900))}?${q}`, key: pk.key });
         return { ...r, source: 'Pollinations' };
-      } catch (e: any) { errors.push(`Pollinations עם מפתח (${model}): ${e?.message ?? e}`); break; }
+      } catch (e: any) { errors.push(`Pollinations עם מפתח (${model}): ${hebrewError(e)}`); break; }
     }
   }
   const hf = keyOf('huggingface');
@@ -139,12 +140,12 @@ export async function generateImage(prompt: string, opts: { width?: number; heig
         if (buf.length > MAX_IMAGE_BYTES) throw new Error('התמונה גדולה מדי');
         return { dataUrl: `data:${mime};base64,${bytesToBase64(buf)}`, bytes: buf.length, mime, source: 'Hugging Face' };
       } finally { clearTimeout(t); }
-    } catch (e: any) { errors.push(`Hugging Face: ${e?.name === 'AbortError' ? 'לקח יותר מדי זמן' : String(e?.message ?? e)}`); }
+    } catch (e: any) { errors.push(`Hugging Face: ${hebrewError(e)}`); }
   }
   try {
     const r = await pollinationsImage(prompt, { width: w, height: h, seed: opts.seed, fetchImpl: f, timeoutMs: ms });
     return { ...r, source: 'Pollinations' };
-  } catch (e: any) { errors.push(`Pollinations: ${e?.message ?? e}`); }
+  } catch (e: any) { errors.push(`Pollinations: ${hebrewError(e)}`); }
   const hint = nv || cf || pk ? '' : ' כדי ליצור תמונות אמיתיות, מוסיפים מפתח חינמי של Pollinations (sk_) או NVIDIA בהגדרות › כל המפתחות במקום אחד.';
   throw new Error(`לא הצלחתי ליצור תמונה. ${errors.map((x) => x.replace(/[.\s]+$/, '')).join(' · ')}.${hint}`);
 }

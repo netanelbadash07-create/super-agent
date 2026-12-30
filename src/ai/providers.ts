@@ -1,3 +1,4 @@
+import { hebrewError } from '../core/hebrewError';
 // AI providers for SUPER AGENT. Every engine speaks the same Gemini-style request and result,
 // so the agent, the studio and the tools work the same whichever provider is chosen.
 // Free providers come first. A paid provider is used only when the user turned it on themselves,
@@ -357,11 +358,11 @@ export class ChainEngine implements AiEngine {
       try { return await makeEngine(c, this.o).generate(req); } catch (e: any) {
         const err = e instanceof AiError ? e : new AiError('unknown', String(e?.message ?? e), 0, 0, c.id);
         last = err;
-        if (err.kind === 'cancelled' || !FALLBACK_KINDS.includes(err.kind)) throw err;
+        if (err.kind === 'cancelled' || (!FALLBACK_KINDS.includes(err.kind) && !(err.kind === 'auth' && list.length > 1))) throw err;
         failures.push({ c, err });
       }
     }
-    if (last && failures.length) last.explain = await explainChainFailure(failures, this.o.fetchImpl, this.o.skippedUnproven);
+    if (last && failures.length) { last.explain = await explainChainFailure(failures, this.o.fetchImpl, this.o.skippedUnproven); last.message = last.explain; }
     throw last ?? new AiError('unknown');
   }
 }
@@ -458,7 +459,7 @@ export async function probeHost(url: string, fetchImpl: typeof fetch = (i: any, 
     if (!timedOut && browserApp) {
       try { await fetchImpl(url, { method: 'GET', mode: 'no-cors', signal: ctrl.signal } as any); return { host, ok: true, reason: 'ok', noCors: true }; } catch { /* really unreachable */ }
     }
-    return { host, ok: false, reason: timedOut ? 'timeout' : 'unreachable', detail: String(e?.message ?? e).slice(0, 160) };
+    return { host, ok: false, reason: timedOut ? 'timeout' : 'unreachable', detail: hebrewError(e).slice(0, 160) };
   } finally { clearTimeout(t); }
 }
 
