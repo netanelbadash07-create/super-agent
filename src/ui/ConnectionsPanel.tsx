@@ -8,6 +8,7 @@ import { initServices, loadSettings, hasAi } from '../core/services';
 import { providerInfo } from '../ai/providers';
 import { SERVICES, testConnection, disconnect, type ServiceId } from '../core/connections';
 import { checkAllPublicConnectors, loadConnectorHealth, HEALTH_LABEL, healthTone, type ConnectorHealthEntry } from '../core/connectorHealth';
+import { lastBackgroundRun } from '../core/backgroundTick';
 import { tokenStore } from '../core/tokenStore';
 import { cloudSetup } from '../core/cloud';
 import { emitChange } from '../core/bus';
@@ -22,7 +23,8 @@ export function ConnectionsPanel() {
     const proven = await repo.freshProvenProviders(db);
     const usage = Object.fromEntries(await Promise.all(SERVICES.map(async (sv) => [sv.id, { summary: await repo.connectorUsageSummary(db, sv.id), recent: await repo.listConnectorUsage(db, sv.id, 5) }])));
     const health = await loadConnectorHealth(db);
-    return { s, conns, cloud, proven, usage, health };
+    const bgLast = await lastBackgroundRun(db);
+    return { s, conns, cloud, proven, usage, health, bgLast };
   });
   const [checkingHealth, setCheckingHealth] = useState(false);
   if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
@@ -47,6 +49,7 @@ export function ConnectionsPanel() {
         </Row>
       ))}
       {d.health.lastCheckedAt ? <P dim>בדיקה אחרונה: {new Date(d.health.lastCheckedAt).toLocaleString('he-IL')}</P> : null}
+      {d.bgLast ? <P dim>סבב רקע אחרון (כל 15 דקות באנדרואיד): {new Date(d.bgLast.at).toLocaleString('he-IL')}</P> : null}
       <Button small kind="quiet" title="הרץ בדיקת תפקוד" busy={checkingHealth} onPress={async () => { setCheckingHealth(true); try { await checkAllPublicConnectors(await initServices(), tokenStore, { force: true }); } finally { setCheckingHealth(false); reload_d(); emitChange(); } }} />
     </Card>
     {SERVICES.map((s) => <ServiceCard key={s.id} id={s.id} conn={d.conns.find((c) => c.service === s.id)} usage={d.usage[s.id]} health={d.health.entries.find((h) => h.id === s.id)} />)}
@@ -62,8 +65,9 @@ function ServiceCard({ id, conn, usage, health }: { id: ServiceId; conn?: { stat
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const status = conn?.status ?? 'disconnected';
-  const badge = health?.status === 'blocked'
-    ? { label: `חסום`, tone: 'bad' as const }
+  const isBlocked = health?.status === 'blocked' || status === 'error';
+  const badge = isBlocked
+    ? { label: 'חסום', tone: 'bad' as const }
     : repo.connectorDisplayStatus(status, usage?.summary.count ?? 0);
   const check = async (save: boolean) => {
     setBusy(true); setMsg(null);
@@ -75,7 +79,7 @@ function ServiceCard({ id, conn, usage, health }: { id: ServiceId; conn?: { stat
     finally { setBusy(false); emitChange(); }
   };
   return (
-    <Card title={s.name} right={<Badge text={status === 'connected' && conn?.account ? `${badge.label} · ${conn.account}` : badge.label} tone={badge.tone} />}>
+    <Card title={s.name} right={<Badge text={!isBlocked && status === 'connected' && conn?.account ? `${badge.label} · ${conn.account}` : badge.label} tone={badge.tone} />}>
       <P dim>{s.how}</P>
       <Button small kind="ghost" title={`ליצירת token ב־${s.name}`} onPress={() => Linking.openURL(s.url)} />
       <Field label="Token" value={token} onChangeText={setToken} placeholder={s.placeholder} secureTextEntry autoCapitalize="none" autoCorrect={false} />
@@ -84,6 +88,7 @@ function ServiceCard({ id, conn, usage, health }: { id: ServiceId; conn?: { stat
         {status !== 'disconnected' ? <Button small kind="quiet" title="בדיקה" disabled={busy} onPress={() => check(false)} /> : null}
         {status !== 'disconnected' ? <Button small kind="ghost" title="ניתוק" onPress={async () => { await disconnect(await initServices(), tokenStore, id); setMsg({ ok: true, text: 'נותק, וה־token נמחק מהטלפון.' }); emitChange(); }} /> : null}
       </Row>
+      {isBlocked && (health?.reason || conn?.last_error) ? <P style={{ color: C.danger }}>סיבת החסימה: {health?.reason || conn?.last_error}</P> : null}
       {conn?.last_check ? <P dim>בדיקה אחרונה: {new Date(conn.last_check).toLocaleString('he-IL')}{conn.last_error ? ` · ${conn.last_error}` : ''}</P> : null}
       {usage?.recent?.length ? (
         <View style={{ borderTopWidth: 1, borderColor: C.border, paddingTop: 6, gap: 2 }}>

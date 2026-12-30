@@ -10,6 +10,7 @@ export interface TickDeps {
   db: Db;
   runDueAutomations(): Promise<number>;
   syncCloud(): Promise<unknown>;
+  checkConnectors?: () => Promise<{ skipped: boolean; working: number; waiting: number; blocked: { name: string; reason: string }[] }>;
   control?: PhoneController;
   notifyNow?(title: string, body: string): Promise<void>;
   now?: () => Date;
@@ -52,6 +53,19 @@ export async function backgroundTick(d: TickDeps): Promise<string[]> {
       await repo.setSetting(d.db, 'apps_checked_day', day);
       done.push(r.apps ? `נבדקו ${r.apps} אפליקציות מהסטודיו${r.newTasks ? `, ${r.newTasks} משימות תיקון חדשות` : ', בלי בעיות חדשות'}` : 'אין עדיין אפליקציות בסטודיו לבדיקה');
     } catch (e: any) { done.push(`בדיקת אפליקציות נכשלה: ${String(e?.message ?? e).slice(0, 100)}`); }
+  }
+  // 5. Periodic health check for public connectors (honest status: working / waiting / blocked with reason).
+  if (d.checkConnectors) {
+    try {
+      const c = await d.checkConnectors();
+      if (!c.skipped) {
+        if (c.blocked.length) {
+          done.push(`מחברים חסומים: ${c.blocked.map((b) => `${b.name} (${b.reason})`).join('; ')}`);
+        } else {
+          done.push(`נבדקו מחברים ציבוריים: ${c.working} עובדים, ${c.waiting} ממתינים`);
+        }
+      }
+    } catch (e: any) { done.push(`בדיקת מחברים נכשלה: ${String(e?.message ?? e).slice(0, 120)}`); }
   }
   await repo.setSetting(d.db, 'bg_last', JSON.stringify({ at, done }));
   return done;

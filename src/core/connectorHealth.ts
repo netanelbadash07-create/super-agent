@@ -91,16 +91,39 @@ export async function loadConnectorHealth(db: Db): Promise<{ lastCheckedAt: stri
 }
 
 /** Run periodic checks for all public connectors, skipping when the last run is still fresh unless forced. */
+export function summarizeHealth(entries: ConnectorHealthEntry[]): { working: number; waiting: number; blocked: number } {
+  return {
+    working: entries.filter((e) => e.status === 'working').length,
+    waiting: entries.filter((e) => e.status === 'waiting').length,
+    blocked: entries.filter((e) => e.status === 'blocked').length,
+  };
+}
+
+/** Counts public connectors honestly from DB + latest health results; blocked connectors are NEVER counted as working/connected. */
+export async function countConnectedPublicConnectors(db: Db): Promise<{ working: number; waiting: number; blocked: number }> {
+  const conns = await repo.listConnections(db);
+  const { entries } = await loadConnectorHealth(db);
+  let working = 0, waiting = 0, blocked = 0;
+  for (const s of SERVICES) {
+    const c = conns.find((x) => x.service === s.id);
+    const h = entries.find((x) => x.id === s.id);
+    if (h?.status === 'blocked' || c?.status === 'error') blocked++;
+    else if (repo.isConnectorConnected(c?.status ?? 'disconnected', h?.status)) working++;
+    else waiting++;
+  }
+  return { working, waiting, blocked };
+}
+
 export async function checkAllPublicConnectors(
   db: Db,
   store: TokenStore,
   opts: { force?: boolean; intervalMs?: number; fetchImpl?: typeof fetch; nowMs?: number } = {},
-): Promise<{ skipped: boolean; lastCheckedAt: string | null; entries: ConnectorHealthEntry[] }> {
+): Promise<{ skipped: boolean; lastCheckedAt: string | null; entries: ConnectorHealthEntry[]; summary: { working: number; waiting: number; blocked: number } }> {
   const nowMs = opts.nowMs ?? Date.now();
   const intervalMs = opts.intervalMs ?? HEALTH_INTERVAL_MS;
   const cached = await loadConnectorHealth(db);
   if (!opts.force && cached.lastCheckedAt && nowMs - new Date(cached.lastCheckedAt).getTime() < intervalMs) {
-    return { skipped: true, lastCheckedAt: cached.lastCheckedAt, entries: cached.entries };
+    return { skipped: true, lastCheckedAt: cached.lastCheckedAt, entries: cached.entries, summary: summarizeHealth(cached.entries) };
   }
   const entries = await Promise.all(
     SERVICES.map((s) => checkConnectorHealth(db, store, s.id, opts.fetchImpl)),
@@ -108,5 +131,5 @@ export async function checkAllPublicConnectors(
   const stamp = new Date(nowMs).toISOString();
   await repo.setSetting(db, KEY_LAST, stamp);
   await repo.setSetting(db, KEY_RESULTS, JSON.stringify(entries));
-  return { skipped: false, lastCheckedAt: stamp, entries };
+  return { skipped: false, lastCheckedAt: stamp, entries, summary: summarizeHealth(entries) };
 }
