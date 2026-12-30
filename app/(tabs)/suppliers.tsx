@@ -146,7 +146,7 @@ export default function Suppliers() {
       <Card title="ספקים מועדפים">
         {favorites === undefined && !favoritesError ? <P dim>טוען מועדפים…</P> : favorites?.length ? favorites.map((item) => (
           <Row key={item.id} style={{ justifyContent: 'space-between' }}>
-            <Pressable onPress={() => Linking.openURL(item.url)} style={{ flex: 1, gap: 3 }}>
+            <Pressable onPress={() => { void openSource(item.url); }} style={{ flex: 1, gap: 3 }}>
               <P>{item.source_title || item.product}</P>
               <P dim>{item.listed_price} · מחיר ליחידה: {item.unit_price}</P>
               <P dim>משלוח: {item.shipping} · מע״מ: {item.tax} · סה״כ: {item.final_total}</P>
@@ -160,7 +160,7 @@ export default function Suppliers() {
       <Card title="היסטוריית חיפושים ומקורות">
         {history === undefined && !historyError ? <P dim>טוען היסטוריה…</P> : history?.length ? history.map((item) => (
           <Row key={item.id} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <Pressable onPress={() => Linking.openURL(item.url)} style={{ flex: 1, gap: 3 }}>
+            <Pressable onPress={() => { void openSource(item.url); }} style={{ flex: 1, gap: 3 }}>
               <P>{item.product} · {item.source_title || 'מקור ספק'}</P>
               <P>{item.listed_price} {item.currency !== 'לא ידוע' ? item.currency : ''} · ליחידה: {item.unit_price}</P>
               <P dim>משלוח: {item.shipping} · מע״מ: {item.tax} · סה״כ: {item.final_total}</P>
