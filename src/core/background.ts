@@ -8,6 +8,8 @@ import { syncCloud } from './cloud';
 import { backgroundTick } from './backgroundTick';
 import { checkAllPublicConnectors } from './connectorHealth';
 import { tokenStore } from './tokenStore';
+import { scanFavoriteSupplierPrices } from './supplierFavoriteScan';
+import * as repo from '../db/repo';
 
 export const BG_TASK = 'super-agent-every-15-minutes';
 
@@ -18,6 +20,7 @@ if (Platform.OS === 'android') {
       kickJobs();
       await backgroundTick({
         db,
+        scanFavoriteSuppliers: () => scanFavoriteSupplierPrices(db),
         runDueAutomations,
         syncCloud,
         control: device.control,
@@ -41,11 +44,22 @@ if (Platform.OS === 'android') {
 
 /** Called once when the app opens. Safe to call again: registering twice keeps one task. */
 export async function registerBackground(): Promise<boolean> {
-  if (Platform.OS !== 'android') return false;
+  const db = await initServices();
+  if (Platform.OS !== 'android') {
+    await repo.setSetting(db, 'supplier_favorites_scan_status', 'unsupported');
+    return false;
+  }
   try {
     const status = await BackgroundTask.getStatusAsync();
-    if (status !== BackgroundTask.BackgroundTaskStatus.Available) return false;
+    if (status !== BackgroundTask.BackgroundTaskStatus.Available) {
+      await repo.setSetting(db, 'supplier_favorites_scan_status', 'unavailable');
+      return false;
+    }
     if (!(await TaskManager.isTaskRegisteredAsync(BG_TASK))) await BackgroundTask.registerTaskAsync(BG_TASK, { minimumInterval: 15 });
+    await repo.setSetting(db, 'supplier_favorites_scan_status', 'registered');
     return true;
-  } catch { return false; }
+  } catch {
+    await repo.setSetting(db, 'supplier_favorites_scan_status', 'failed').catch(() => {});
+    return false;
+  }
 }
