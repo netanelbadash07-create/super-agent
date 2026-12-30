@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
+import { Linking, Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { Screen, H1, H2, P, Card, Button, Badge, Row, Field } from '../../src/ui/kit';
+import { useData } from '../../src/ui/useData';
+import { initServices } from '../../src/core/services';
+import { emitChange } from '../../src/core/bus';
+import { listSupplierHistory, listSupplierFavorites, listSupplierPriceAlerts, setSupplierFavorite, markSupplierAlertRead } from '../../src/db/supplierHistory';
+
+const dateLabel = (value: string) => {
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleString('he-IL');
+};
 
 export default function Suppliers() {
   const [product, setProduct] = useState('');
@@ -8,12 +18,16 @@ export default function Suppliers() {
   const [unit, setUnit] = useState('יחידות');
   const [china, setChina] = useState(false);
   const [error, setError] = useState('');
+  const [history, reloadHistory] = useData((db) => listSupplierHistory(db, 50), [], 10000);
+  const [favorites, reloadFavorites] = useData((db) => listSupplierFavorites(db), [], 10000);
+  const [alerts, reloadAlerts] = useData((db) => listSupplierPriceAlerts(db, 30), [], 10000);
 
+  const refresh = () => { reloadHistory(); reloadFavorites(); reloadAlerts(); };
   const search = () => {
     const name = product.trim();
     if (name.length < 2) { setError('צריך להזין שם מוצר ברור.'); return; }
     const qty = quantity.trim();
-    if (qty && (!/^\\d+(?:[.,]\\d+)?$/.test(qty) || Number(qty.replace(',', '.')) <= 0)) {
+    if (qty && (!/^\d+(?:[.,]\d+)?$/.test(qty) || Number(qty.replace(',', '.')) <= 0)) {
       setError('הכמות חייבת להיות מספר חיובי.'); return;
     }
     setError('');
@@ -24,35 +38,75 @@ export default function Suppliers() {
       'יחידה: ' + (unit.trim() || 'לא צוינה'),
       'חיפוש מפעלים בסין: ' + (china ? 'כן, בנוסף לספקים בישראל' : 'לא'),
       'הצג לכל מקור רק מחיר שמופיע בפועל בדף המקור, כתובת URL ישירה, תאריך ושעת בדיקה, כמות ויחידה אם אומתו.',
-      'השווה מחיר סופי בין ספקים רק כאשר מחיר המוצר, הכמות, המשלוח, המע"מ והעמלות אומתו וניתנים להשוואה באותו בסיס. אחרת הצג מחיר מוצר ידוע ואת יתר הרכיבים כ"לא ידוע"; אל תציג דירוג של הזול ביותר לפי מחיר חלקי.',
+      'השווה מחיר סופי בין ספקים רק כאשר מחיר המוצר, הכמות, המשלוח, המע״מ והעמלות אומתו וניתנים להשוואה באותו בסיס. אחרת הצג מחיר מוצר ידוע ואת יתר הרכיבים כ״לא ידוע״; אל תציג דירוג של הזול ביותר לפי מחיר חלקי.',
       'בחיפוש סין הצג MOQ רק אם הוא מופיע בדף המקור. אל תציג מספרי ספקים/מפעלים.',
       'אין לפנות לספק, לשלוח הודעה, לבצע הזמנה או תשלום. אין להמציא מידע. בסוף ציין במפורש מה אומת ומה לא.'
-    ].join('\\n');
+    ].join('\n');
     router.push({ pathname: '/chat', params: { prompt } });
+  };
+
+  const toggleFavorite = async (id: number, favorite: boolean) => {
+    await setSupplierFavorite(await initServices(), id, !favorite);
+    emitChange();
+  };
+  const openAlert = async (id: number) => {
+    await markSupplierAlertRead(await initServices(), id);
+    emitChange();
   };
 
   return (
     <Screen>
       <H1>ספקים והשוואת מחירים</H1>
-      <P dim>חיפוש מבוסס דפי מקור. מחיר שלא נמצא בדף שנפתח לא יוצג כמחיר מאומת.</P>
+      <P dim>חיפושים נשמרים במכשיר. מועדפים נשמרים לפי כתובת המקור, והתראת מחיר נוצרת רק כשמחיר חדש אומת בדף שנפתח בהצלחה.</P>
       <Card title="מה מחפשים?">
         <Field label="שם המוצר" value={product} onChangeText={setProduct} placeholder="לדוגמה: כוס שקופה 80 מ״ל" />
         <Field label="כמות רצויה (לא חובה)" value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" placeholder="לדוגמה: 100000" />
         <Field label="יחידת הכמות" value={unit} onChangeText={setUnit} placeholder="יחידות / קרטונים / ק״ג" />
-        <Row>
-          <Button small kind={china ? 'primary' : 'quiet'} title={china ? '✓ כולל מפעלים בסין' : 'הוסף חיפוש מפעלים בסין'} onPress={() => setChina(!china)} />
-        </Row>
+        <Row><Button small kind={china ? 'primary' : 'quiet'} title={china ? '✓ כולל מפעלים בסין' : 'הוסף חיפוש מפעלים בסין'} onPress={() => setChina(!china)} /></Row>
         {error ? <P style={{ color: '#D94B4B' }}>{error}</P> : null}
         <Button title="חפש והשווה ספקים" onPress={search} />
       </Card>
-      <Card title="כללי אימות">
-        <Row><Badge text="מקור חובה" tone="good" /><P style={{ flex: 1 }}>מחיר מוצג רק אם נמצא בטקסט של דף מקור שנפתח בהצלחה.</P></Row>
-        <Row><Badge text="לא ידוע" tone="warn" /><P style={{ flex: 1 }}>משלוח, מע״מ, עמלות, מלאי ומחיר סופי נשארים לא ידועים אם לא אומתו.</P></Row>
-        <Row><Badge text="MOQ" tone="info" /><P style={{ flex: 1 }}>במפעלים בסין כמות מינימום תוצג רק אם הופיעה במקור.</P></Row>
-        <P dim>לא מתבצעת פנייה לספקים, הזמנה או רכישה. ההשוואה לא תכריז על ספק זול יותר כאשר העלות הכוללת אינה ידועה.</P>
+
+      <Card title="התראות שינוי מחיר">
+        {alerts?.length ? alerts.map((a) => (
+          <Pressable key={a.id} onPress={() => { void openAlert(a.id); void Linking.openURL(a.url); }} style={{ gap: 4, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#77777733' }}>
+            <Row><Badge text={a.read_at ? 'נקראה' : 'מחיר השתנה'} tone={a.read_at ? 'neutral' : 'warn'} /><P>{a.product}</P></Row>
+            <P>מחיר קודם: {a.previous_price} → מחיר חדש: {a.current_price} ({a.currency})</P>
+            <P dim>{dateLabel(a.detected_at)} · לחיצה לפתיחת המקור</P>
+          </Pressable>
+        )) : <P dim>אין התראות. התראה תיווצר רק אם בדיקה חדשה תאמת מחיר שונה באותו מקור ובאותו מטבע.</P>}
       </Card>
-      <H2>תוצאות</H2>
-      <P dim>התוצאות והראיות יופיעו בשיחה עם הסוכן, כולל קישורים לדפי המקור והפרדה בין נתונים מאומתים לנתונים חסרים.</P>
+
+      <Card title="ספקים מועדפים">
+        {favorites?.length ? favorites.map((item) => (
+          <Row key={item.id} style={{ justifyContent: 'space-between' }}>
+            <Pressable onPress={() => Linking.openURL(item.url)} style={{ flex: 1, gap: 3 }}>
+              <P>{item.source_title || item.product}</P>
+              <P dim>{item.listed_price} · {dateLabel(item.checked_at)}</P>
+            </Pressable>
+            <Button small kind="quiet" title="הסר מועדף" onPress={() => toggleFavorite(item.id, true)} />
+          </Row>
+        )) : <P dim>עדיין לא נשמרו ספקים מועדפים. אפשר לסמן כוכב בהיסטוריה.</P>}
+      </Card>
+
+      <Card title="היסטוריית חיפושים ומקורות">
+        {history?.length ? history.map((item) => (
+          <Row key={item.id} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <Pressable onPress={() => Linking.openURL(item.url)} style={{ flex: 1, gap: 3 }}>
+              <P>{item.product} · {item.source_title || 'מקור ספק'}</P>
+              <P>{item.listed_price} {item.currency !== 'לא ידוע' ? item.currency : ''}</P>
+              <P dim>{item.verified ? 'מחיר אומת בדף' : 'מחיר לא אומת'} · {dateLabel(item.checked_at)}</P>
+            </Pressable>
+            <Button small kind={item.favorite ? 'primary' : 'quiet'} title={item.favorite ? '★' : '☆'} onPress={() => toggleFavorite(item.id, !!item.favorite)} />
+          </Row>
+        )) : <P dim>עדיין אין היסטוריה. לאחר חיפוש ספקים, המקורות ותוצאות האימות יופיעו כאן.</P>}
+      </Card>
+      <H2>כללי אימות</H2>
+      <Row><Badge text="מקור חובה" tone="good" /><P style={{ flex: 1 }}>מחיר נשמר כמאומת רק אם נמצא בטקסט של דף מקור שנפתח בהצלחה.</P></Row>
+      <Row><Badge text="לא ידוע" tone="warn" /><P style={{ flex: 1 }}>משלוח, מע״מ, עמלות ומחיר סופי נשארים לא ידועים אם לא אומתו.</P></Row>
+      <Row><Badge text="התראה" tone="info" /><P style={{ flex: 1 }}>מחיר חדש מושווה למחיר המאומת הקודם באותו URL ובאותו מטבע בלבד.</P></Row>
+      <P dim>לא מתבצעת פנייה לספקים, הזמנה או רכישה. ההיסטוריה והמועדפים נשמרים במסד הנתונים המקומי של האפליקציה.</P>
+      <Button kind="ghost" title="רענן נתונים" onPress={refresh} />
       <Button kind="ghost" title="פתח את הצ׳אט" onPress={() => router.push('/chat')} />
     </Screen>
   );
