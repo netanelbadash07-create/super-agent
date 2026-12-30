@@ -20,6 +20,7 @@ import { chartProblem, chartSvg, parseChart, type ChartSpec, type ChartType } fr
 import { planVideo, parseStoryboard, totalSeconds, addScenePictures, addSceneVoices, generateLiveVideo } from '../core/video';
 import { narrate, hasVoice } from '../core/speech';
 import { needsApprovalGate } from '../core/privacy';
+import { cleanProviderText } from './cleanText';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
 export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | 'documents';
@@ -187,7 +188,7 @@ export const TOOLS: ToolDef[] = [
             contents: [{ role: 'user', parts: [{ text: promptFor(r, attempt) }] }],
             temperature: 0.4, maxOutputTokens: 4000,
           });
-          const text = (res.text || '').trim() || '(תשובה ריקה)';
+          const text = cleanProviderText(res.text || '') || '(תשובה ריקה)';
           if (runId != null) {
             await repo.addStep(ctx.db, {
               run_id: runId, kind: 'specialist', tool: 'team_review',
@@ -239,7 +240,7 @@ export const TOOLS: ToolDef[] = [
       const allOk = good.length === roles.length;
       return ok(
         `${good.length} מתוך ${roles.length} מומחים ענו${failed.length ? ` (תיקון עצמי ל-${failed.length})` : ''}, והמנהל הראשי איחד`,
-        { answers, decision: merged.text, liveStatus: answers.map((x) => ({ role: x.role, ok: x.ok, attempt: x.attempt })) },
+        { answers, decision: cleanProviderText(merged.text), liveStatus: answers.map((x) => ({ role: x.role, ok: x.ok, attempt: x.attempt })) },
         allRan && allOk && merged.text.length > 0,
         allOk ? 'כל המומחים ענו והתקבלה החלטה מאוחדת' : `חלק מהמומחים נכשלו; אוחדו ${good.length} תשובות`,
       );
