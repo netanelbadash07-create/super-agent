@@ -8,7 +8,7 @@ describe('supplier_search', () => {
       text: 'נמצא דף מוצר ישראלי.', sources: [{ title: 'דף מוצר לדוגמה', uri: 'https://supplier.example/product' }],
     }) };
     const ctx = {
-      db: {} as any, engine: () => engine as any, device: {} as any, runId: 1,
+      db: { get: jest.fn().mockResolvedValue(null), run: jest.fn().mockResolvedValue({ lastId: 1, changes: 1 }) } as any, engine: () => engine as any, device: {} as any, runId: 1,
       fetchImpl: jest.fn().mockResolvedValue(new Response('<html><title>מוצר</title><body>מחיר ליחידה: ₪25.90 במלאי</body></html>', { status: 200 })),
     } as ToolContext;
     const result = await TOOL_MAP.supplier_search.execute({ product: 'מוצר בדיקה', quantity: 4, unit: 'יחידות' }, ctx);
