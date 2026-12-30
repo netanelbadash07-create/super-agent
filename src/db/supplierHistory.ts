@@ -63,7 +63,7 @@ export async function saveSupplierSearch(
 export const listSupplierHistory = (db: Db, limit = 60) =>
   db.all<SupplierHistoryRow>('SELECT * FROM supplier_history ORDER BY id DESC LIMIT ?', [limit]);
 export const listSupplierFavorites = (db: Db) =>
-  db.all<SupplierHistoryRow>('SELECT h.* FROM supplier_history h WHERE h.favorite = 1 AND h.id = (SELECT MAX(x.id) FROM supplier_history x WHERE x.url = h.url AND x.favorite = 1) ORDER BY h.id DESC LIMIT 100');
+  db.all<SupplierHistoryRow>('SELECT h.* FROM supplier_history h WHERE h.favorite = 1 AND h.id = (SELECT MAX(x.id) FROM supplier_history x WHERE x.url = h.url AND x.favorite = 1) ORDER BY h.id DESC');
 export const listSupplierPriceAlerts = (db: Db, limit = 50) =>
   db.all<SupplierPriceAlert>('SELECT * FROM supplier_price_alerts ORDER BY id DESC LIMIT ?', [limit]);
 export async function setSupplierFavorite(db: Db, id: number, favorite: boolean): Promise<void> {
