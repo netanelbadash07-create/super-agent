@@ -31,7 +31,7 @@ export default function Home() {
 
   return (
     <Screen>
-      <H1>{greet}, מיטל</H1>
+      <H1>{greet}, נתנאל</H1>
       <P dim>SUPER AGENT · השותף האישי שמתכנן, בונה ומבצע</P>
 
       <WhatsNewCard />
