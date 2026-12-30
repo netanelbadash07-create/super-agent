@@ -1,5 +1,5 @@
 import { findKeys, guessProvider, maskKey } from '../src/core/keyDetect';
-import { orderProviders, pace, providerInfo } from '../src/ai/providers';
+import { freeAndLocalProviders, orderProviders, pace, providerInfo } from '../src/ai/providers';
 import { generateImage } from '../src/core/images';
 import { asksToContinue, openPlanSteps, startRun } from '../src/agent/agent';
 import { GeminiEngine } from '../src/ai/gemini';
@@ -28,6 +28,17 @@ test('a cloudflare account id next to its key is picked up', () => {
 test('a second key of a service comes right after the first in the failover chain', () => {
   const chain = orderProviders([{ id: 'gemini', enabled: true, models: [], key: G1, extraKeys: [G2, G1] }, { id: 'groq', enabled: true, models: [], key: GROQ }], 'gemini');
   expect(chain.map((c) => `${c.id}:${c.key.slice(4, 5)}`)).toEqual(['gemini:a', 'gemini:b', `groq:${GROQ.slice(4, 5)}`]);
+});
+
+test('preview AI excludes free-limited and paid providers even when paid fallback is enabled', () => {
+  const eligible = freeAndLocalProviders([
+    { id: 'gemini', enabled: true, models: ['gemini-3.8-flash'], key: G1 },
+    { id: 'ollama', enabled: true, models: ['llama3.2'], key: '' },
+    { id: 'groq', enabled: true, models: ['llama-3.3-70b-versatile'], key: GROQ },
+    { id: 'openrouter', enabled: true, models: ['meta-llama/free'], key: OR },
+    { id: 'openai', enabled: true, models: ['gpt-4o-mini'], key: 'sk-' + 'x'.repeat(32), paidBackup: true },
+  ]);
+  expect(eligible.map((provider) => provider.id)).toEqual(['gemini', 'ollama']);
 });
 
 test('the slow free service is paced instead of failing on its limit', async () => {

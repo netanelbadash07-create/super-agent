@@ -44,6 +44,14 @@ export const COST_LABEL: Record<Cost, string> = { free: 'חינמי', free_limit
 
 export interface ProviderConfig { id: string; enabled: boolean; models: string[]; baseUrl?: string; key: string; paidBackup?: boolean; /** More keys for the same service (for example a second Gemini key); tried in turn when one hits its limit. */ extraKeys?: string[] }
 
+/** Preview AI permits only providers explicitly classified as free or local; free-limited is excluded. */
+export function freeAndLocalProviders(list: ProviderConfig[]): ProviderConfig[] {
+  return list.filter((config) => {
+    const cost = providerInfo(config.id)?.cost;
+    return cost === 'free' || cost === 'local';
+  });
+}
+
 /** Checks a pasted key. Returns a Hebrew problem, or null when it looks right. */
 export function keyProblem(p: ProviderInfo, rawKey: string): string | null {
   const key = sanitizeKey(rawKey);

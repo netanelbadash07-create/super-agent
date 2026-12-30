@@ -1,5 +1,5 @@
 import * as repo from '../db/repo';
-import { startRun, decideApproval } from '../agent/agent';
+import { startRun, resumeRun, decideApproval } from '../agent/agent';
 import type { Part } from '../ai/gemini';
 import { agentDeps, initServices, kickJobs } from './services';
 import { emitChange } from './bus';
@@ -26,6 +26,24 @@ export async function sendToAgent(conversationId: number, text: string, attachme
 }
 
 const he = (s: string) => ({ waiting_approval: 'ממתינה לאישור', failed: 'נכשלה', cancelled: 'בוטלה' } as Record<string, string>)[s] ?? s;
+
+/** Resume a failed run from its saved state; the DB claim prevents duplicate workers. */
+export async function resumeAgentRun(runId: number) {
+  const db = await initServices();
+  const ctrl = new AbortController();
+  try {
+    const out = await resumeRun(await agentDeps(ctrl.signal), runId);
+    if (!out) return null;
+    controllers.set(runId, ctrl);
+    const run = await repo.getRun(db, runId);
+    if (run?.conversation_id && out.text) await repo.addMessage(db, run.conversation_id, 'assistant', out.text, runId);
+    await repo.logActivity(db, 'agent', `${out.status === 'done' ? 'הושלמה' : he(out.status)} חידוש ריצה #${runId}: ${run?.goal.slice(0, 80) ?? ''}`);
+    return out;
+  } finally {
+    emitChange();
+    kickJobs();
+  }
+}
 
 /** Approve or reject an action; the agent then continues and its answer is added to the conversation. */
 export async function resolveApproval(approvalId: number, approve: boolean, changeRequest?: string) {
