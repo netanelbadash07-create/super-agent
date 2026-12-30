@@ -125,6 +125,7 @@ export default function Chat() {
             </> : null}
           </ScrollView>
           {!incognito && manage ? <ScrollView style={{ maxHeight: 420 }}><ConversationManager current={convId} onOpen={setConvId} onClose={() => setManage(false)} /></ScrollView> : null}
+          {incognito ? <P dim>הודעות במצב חסוי לא נשמרות בהיסטוריה המקומית ולא מסתנכרנות לענן. תוכן ההודעה עדיין נשלח לספק ה־AI שבחרת כדי לקבל תשובה; הספק עשוי לשמור אותו לפי המדיניות שלו. צירוף קבצים וניהול שיחות מושבתים במצב זה.</P> : null}
         </View>
         <FlatList
           ref={listRef}
@@ -178,7 +179,7 @@ export default function Chat() {
         </View>
         {att ? <P dim style={{ paddingHorizontal: S.lg }}>📎 {att.name} <Text onPress={() => setAtt(null)} style={{ color: C.danger }}> הסרה</Text></P> : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: S.md, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.surface }}>
-          <Pressable onPress={attach} accessibilityLabel="צירוף קובץ" style={{ padding: 10 }}><Ionicons name="attach" size={26} color={C.textDim} /></Pressable>
+          {!incognito ? <Pressable onPress={attach} accessibilityLabel="צירוף קובץ" style={{ padding: 10 }}><Ionicons name="attach" size={26} color={C.textDim} /></Pressable> : null}
           <MicButton onText={(t, final) => { setText(t); if (voice && final && t.trim()) send(t); }} onError={setErr} />
           <View style={{ flex: 1 }}><Field value={text} onChangeText={setText} placeholder="מה לעשות?" multiline style={{ minHeight: 48, maxHeight: 140 }} /></View>
           <Pressable onPress={() => send()} disabled={sending || !text.trim()} accessibilityLabel="שליחה" style={{ backgroundColor: C.accent, borderRadius: 24, width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: sending || !text.trim() ? 0.5 : 1 }}>
