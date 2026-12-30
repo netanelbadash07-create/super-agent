@@ -22,7 +22,7 @@ export function parseSupplierPageText(text: string, requestedQuantity?: number |
     ?? clean.match(/\d[\d,.]*\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£)/i);
   const listedPrice = priceMatch?.[0] ?? UNKNOWN;
   const currency = listedPrice === UNKNOWN ? UNKNOWN : currencyOf(listedPrice);
-  const unitIndex = clean.search(/(?:מחיר\\s*(?:ליחידה|ליח׳|ליח\\.?)|מחיר\\s*לכל\\s*יחידה|price\\s*per\\s*(?:unit|piece|item))/i);
+  const unitIndex = clean.search(/(?:מחיר\s*(?:ליחידה|ליח׳|ליח\.?)|מחיר\s*לכל\s*יחידה|price\s*per\s*(?:unit|piece|item))/i);
   const unitContext = unitIndex >= 0 ? clean.slice(unitIndex, unitIndex + 120) : '';
   const unitPrice = unitContext.match(/(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£)\s?\d[\d,.]*/i)?.[0]
     ?? unitContext.match(/\d[\d,.]*\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£)/i)?.[0] ?? UNKNOWN;
