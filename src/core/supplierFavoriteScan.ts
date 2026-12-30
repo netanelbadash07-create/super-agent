@@ -24,7 +24,7 @@ function safeSupplierUrl(value: string): string | null {
   } catch { return null; }
 }
 
-function extractPrice(html: string): { price: string; currency: string } {
+function extractPrice(html: string): { listedPrice: string; currency: string } {
   const text = html.replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
@@ -39,7 +39,7 @@ function extractPrice(html: string): { price: string; currency: string } {
   const currency = price !== 'לא ידוע' && /₪|ש["״']?ח|ILS/i.test(price) ? 'ILS'
     : price !== 'לא ידוע' && /\$|USD/i.test(price) ? 'USD'
       : price !== 'לא ידוע' && /€|EUR/i.test(price) ? 'EUR' : 'לא ידוע';
-  return { price, currency };
+  return { listedPrice: price, currency };
 }
 
 /** Rechecks saved favorite URLs directly; it does not call an AI/search API or contact a supplier. */
