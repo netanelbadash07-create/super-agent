@@ -566,7 +566,7 @@ export const TOOLS: ToolDef[] = [
             const timer = setTimeout(() => controller.abort(), 12000);
             try {
               const response = await (ctx.fetchImpl ?? fetch)(url, { signal: controller.signal, redirect: 'error', headers: { 'User-Agent': 'SuperAgent/1.0' } });
-              if (!response.ok) return { title: source.title, url, pageStatus: response.status, listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: requestedQty == null ? 'לא ידוע' : String(requestedQty), unit: str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', moq: 'לא ידוע', leadTime: 'לא ידוע', evidence: 'הדף לא נטען בהצלחה' };
+              if (!response.ok) return { title: source.title, url, pageStatus: response.status, listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: 'לא ידוע', unit: 'לא ידוע', shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', moq: 'לא ידוע', leadTime: 'לא ידוע', evidence: 'הדף לא נטען בהצלחה' };
               const html = await response.text();
               if (html.length > 1000000) throw new Error('page too large');
               const page = htmlToText(html).text;
