@@ -9,7 +9,7 @@
 
 export const PUBLIC_PROVIDER_DIRECTORY_URL = 'https://swarmnest.ai/api/v1/directory.json';
 export const PUBLIC_PROVIDER_DIRECTORY_SOURCE = 'https://swarmnest.ai/directory/';
-export const PUBLIC_PROVIDER_DIRECTORY_TARGET = 600;
+export const PUBLIC_PROVIDER_DIRECTORY_MAX_RESULTS = 30;
 
 export type DirectoryPricing = 'free' | 'freemium' | 'paid' | 'unknown' | string;
 export type DirectoryAuth = 'none' | 'key' | 'oauth' | 'unknown' | string;
@@ -182,8 +182,8 @@ export function parsePublicProviderDirectory(
     return pa - pb || a.name.localeCompare(b.name);
   });
 
-  const requestedLimit = Number.isFinite(options.limit) ? Math.floor(options.limit as number) : PUBLIC_PROVIDER_DIRECTORY_TARGET;
-  const limit = Math.max(1, Math.min(PUBLIC_PROVIDER_DIRECTORY_TARGET, requestedLimit));
+  const requestedLimit = Number.isFinite(options.limit) ? Math.floor(options.limit as number) : 20;
+  const limit = Math.max(1, Math.min(PUBLIC_PROVIDER_DIRECTORY_MAX_RESULTS, requestedLimit));
   const selected = entries.slice(0, limit);
 
   return {
@@ -196,21 +196,34 @@ export function parsePublicProviderDirectory(
   };
 }
 
+// Cache the infrequently changing public snapshot in memory to avoid repeated downloads.
+let cachedPayload: unknown | null = null;
+let cachedAt = 0;
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
 /**
- * Fetch up to 600 real digital providers from the public directory.
- * The caller may pass its own fetch implementation for testing.
+ * Search the public directory and return a small page of results.
+ * We deliberately cap each response to 30 entries and do not export or persist
+ * a substantial portion of the source directory.
  */
 export async function fetchPublicProviderDirectory(
   fetchImpl: typeof fetch = fetch,
   options: ProviderDirectoryOptions = {},
 ): Promise<ProviderDirectoryResult> {
-  const response = await fetchImpl(PUBLIC_PROVIDER_DIRECTORY_URL, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-  if (!response.ok) {
-    throw new Error(`לא ניתן לטעון את מאגר הספקים (HTTP ${response.status})`);
+  const now = Date.now();
+  if (cachedPayload === null || now - cachedAt > CACHE_TTL_MS) {
+    const response = await fetchImpl(PUBLIC_PROVIDER_DIRECTORY_URL, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'SUPER-AGENT-provider-search/1.0 (+https://github.com/netanelbadash07-create/super-agent)',
+      },
+    });
+    if (!response.ok) {
+      throw new Error(`לא ניתן לטעון את מאגר הספקים (HTTP ${response.status})`);
+    }
+    cachedPayload = await response.json();
+    cachedAt = now;
   }
-  const payload: unknown = await response.json();
-  return parsePublicProviderDirectory(payload, options);
+  return parsePublicProviderDirectory(cachedPayload, options);
 }
