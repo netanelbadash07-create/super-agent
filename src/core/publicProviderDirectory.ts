@@ -88,7 +88,7 @@ const CATEGORY_PRIORITY = [
 ];
 
 const normalize = (value: string): string =>
-  value.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
+  value.toLocaleLowerCase().replace(/[^a-z0-9\u0590-\u05FF]+/gi, ' ').trim();
 
 const safeHttpsUrl = (value: unknown): string | null => {
   if (typeof value !== 'string' || !value.trim()) return null;
