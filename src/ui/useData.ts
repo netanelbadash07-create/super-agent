@@ -1,3 +1,4 @@
+import { hebrewError } from '../core/hebrewError';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { onChange } from '../core/bus';

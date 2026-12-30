@@ -1,3 +1,4 @@
+import { hebrewError } from '../../src/core/hebrewError';
 import React, { useMemo, useRef, useState } from 'react';
 import { Alert, Platform, View, Text, ScrollView } from 'react-native';
 import { useLocalSearchParams, Stack } from 'expo-router';
@@ -50,7 +51,7 @@ export default function StudioProject() {
       const uri = await device.writeFile(`${safeName(p.name)}-v${d.v}.zip`, b64, 'base64');
       const shared = await device.shareFile(uri, 'application/zip');
       setMsg(shared === 'shared' ? 'קובץ ה־ZIP נוצר ונפתח חלון שיתוף.' : 'קובץ ה־ZIP נשמר.');
-    } catch (e: any) { setMsg(`הייצוא נכשל: ${e?.message ?? e}`); }
+    } catch (e: any) { setMsg(`הייצוא נכשל: ${hebrewError(e)}`); }
     finally { setExporting(false); }
   };
   const requestChange = async () => {
@@ -142,7 +143,7 @@ export default function StudioProject() {
                 {!busy && p.status !== 'ready' ? <Button small kind="ghost" title="לבנות מחדש" onPress={rebuild} /> : null}
               </Row>
               {msg ? <P>{msg}</P> : null}
-              {device.control?.canPinShortcut() && d.files.length ? <Button small kind="ghost" title="אייקון במסך הבית" onPress={() => { try { device.control!.pinStudioApp(p.id, p.name); setMsg('Android יבקש ממך לאשר את הוספת האייקון. לחיצה עליו פותחת את האפליקציה ישר.'); } catch (e: any) { setMsg(String(e?.message ?? e)); } }} /> : null}
+              {device.control?.canPinShortcut() && d.files.length ? <Button small kind="ghost" title="אייקון במסך הבית" onPress={() => { try { device.control!.pinStudioApp(p.id, p.name); setMsg('Android יבקש ממך לאשר את הוספת האייקון. לחיצה עליו פותחת את האפליקציה ישר.'); } catch (e: any) { setMsg(hebrewError(e)); } }} /> : null}
               <P dim>APK נפרד לאפליקציה הזו: עדיין לא אפשרי בחינם מתוך הטלפון. במקום זה: אייקון במסך הבית שפותח אותה ישר, וקובץ ZIP שהוא אפליקציית ווב מלאה שנפתחת בכל דפדפן.</P>
             </Card>
             {report ? (
