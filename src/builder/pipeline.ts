@@ -146,7 +146,7 @@ function extractJson(text: string): any {
 
 /** Validates the short free-form brief accepted by the app studio. */
 export function freeformDescriptionIssue(description: string): string | null {
-  const words = description.trim().split(/\\s+/u).filter(Boolean);
+  const words = description.trim().split(/\s+/u).filter(Boolean);
   if (words.length < 5) return 'צריך לתאר את הרעיון ב־5 מילים לפחות.';
   if (words.length > 10) return 'כדי להתחיל, קצר את התיאור ל־10 מילים לכל היותר.';
   return null;
