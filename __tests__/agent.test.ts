@@ -371,9 +371,13 @@ test('team_review runs specialists in parallel and merges with the chief manager
     textReply('הצוות סיים.'),
   ]);
   const out = await startRun(deps as any, null, 'תכנן');
-  const step = (await repo.listSteps(db, out.runId)).find((s) => s.tool === 'team_review')!;
+  const step = (await repo.listSteps(db, out.runId)).find((s) => s.tool === 'team_review' && s.kind === 'tool')!;
   expect(step.ok).toBe(1);
   expect(step.verified).toBe(1);
+  const specialistSteps = (await repo.listSteps(db, out.runId)).filter((s) => s.kind === 'specialist');
+  expect(specialistSteps.length).toBeGreaterThanOrEqual(8);
+  expect(specialistSteps.some((s) => s.detail.includes('status=running'))).toBe(true);
+  expect(specialistSteps.some((s) => s.detail.includes('status=done'))).toBe(true);
   const systems = f.calls.slice(1, 5).map((c) => c.body.systemInstruction.parts[0].text);
   expect(systems.some((t: string) => t.includes('מעצב'))).toBe(true);
   expect(systems.some((t: string) => t.includes('מהנדס AI'))).toBe(true);
