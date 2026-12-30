@@ -457,6 +457,76 @@ export const TOOLS: ToolDef[] = [
     },
   },
 
+  // ---------- suppliers ----------
+  {
+    name: 'supplier_search', label: 'חיפוש ספקים ומחירים', risk: 'safe', category: 'web',
+    description: 'Find real suppliers, factories or shops for a product. Search Israel first, then China only if asked or Israel has no useful sources. Search uses the configured Gemini Google Search grounding; inspect the actual source pages. Never contact a supplier, place an order or pay. Return only prices visibly present on source pages. Mark missing quantity, unit, shipping, tax, fees, availability and final total as unknown. Include exact source URL and checkedAt.',
+    parameters: { type: 'object', properties: { product: { type: 'string' }, quantity: { type: 'number', description: 'Requested quantity, if known' }, unit: { type: 'string', description: 'Requested unit, if known' }, include_china: { type: 'boolean' } }, required: ['product'] },
+    async execute(a, ctx) {
+      const product = str(a.product).trim();
+      if (product.length < 2 || product.length > 180) return fail('צריך שם מוצר ברור (2–180 תווים)');
+      const requestedQty = a.quantity == null ? null : num(a.quantity);
+      if (requestedQty != null && (!Number.isFinite(requestedQty) || requestedQty <= 0 || requestedQty > 1000000)) return fail('הכמות המבוקשת אינה תקינה');
+      const query = [
+        `מצא ספקים, חנויות או מפעלים אמיתיים שמוכרים: ${product} בישראל. העדף אתר ספק/חנות רשמי ודפי מוצר עם מחיר שמופיע בפועל. החזר מקורות URL מדויקים. אל תנחש מחירים או זמינות.`,
+        a.include_china ? `אם אין תוצאות ישראליות מועילות, חפש גם מפעלים בסין עבור: ${product}. ציין במפורש שמדובר בסין.` : '',
+      ].filter(Boolean).join('\n');
+      try {
+        const search = await ctx.engine().generate({
+          system: 'אתה מנוע איתור מקורות בלבד. השתמש בחיפוש Google המובנה. אל תמציא ספקים, מחירים, כמויות, זמינות או קישורים. החזר סיכום קצר בלבד; מקורות החיפוש המצורפים הם בסיס העבודה.',
+          contents: [{ role: 'user', parts: [{ text: query }] }],
+          builtinTools: [{ google_search: {} }],
+        });
+        const seen = new Set<string>();
+        const sources = search.sources.filter((s) => {
+          const url = safeHttpUrl(s.uri);
+          if (!url || seen.has(url)) return false;
+          seen.add(url); return true;
+        }).slice(0, 8);
+        const checkedAt = new Date().toISOString();
+        const results = await Promise.all(sources.map(async (source) => {
+          const url = safeHttpUrl(source.uri)!;
+          try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 12000);
+            try {
+              const response = await (ctx.fetchImpl ?? fetch)(url, { signal: controller.signal, redirect: 'error', headers: { 'User-Agent': 'SuperAgent/1.0' } });
+              if (!response.ok) return { title: source.title, url, pageStatus: response.status, listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: requestedQty ?? 'לא ידוע', unit: str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', evidence: 'הדף לא נטען בהצלחה' };
+              const html = await response.text();
+              if (html.length > 1000000) throw new Error('page too large');
+              const page = htmlToText(html).text.replace(/\\s+/g, ' ').slice(0, 120000);
+              const priceMatch = page.match(/(?:₪|ש["״']?ח|ILS|USD|\\$|EUR|€)\\s?\\d[\\d,.]*(?:\\s?(?:₪|ש["״']?ח|ILS|USD|\\$|EUR|€))?/i)
+                ?? page.match(/\\d[\\d,.]*\\s?(?:₪|ש["״']?ח|ILS|USD|\\$|EUR|€)/i);
+              const price = priceMatch?.[0] ?? null;
+              const unitMatch = page.match(/(?:מחיר\\s*(?:ליחידה|ליח׳|ליח\\.)|price\\s*per\\s*(?:unit|piece|item))[^.]{0,50}/i);
+              const qtyMatch = page.match(/(?:כמות|אריזה|מארז|יחידות\\s*באריזה|pack\\s*of|quantity)\\s*[:：]?\\s*(\\d+(?:[.,]\\d+)?)\\s*(יחידות|יח׳|pcs|pieces|ק["״]?ג|kg|גרם|g|ליטר|l)?/i);
+              const availabilityMatch = page.match(/(במלאי|אזל\\s*המלאי|זמין\\s*לרכישה|out of stock|in stock|available)/i);
+              const evidenceAt = price ? Math.max(0, page.indexOf(price)) : -1;
+              const evidence = evidenceAt >= 0 ? page.slice(Math.max(0, evidenceAt - 100), Math.min(page.length, evidenceAt + 180)) : 'לא נמצא מחיר קריא בטקסט הדף';
+              return {
+                title: source.title, url, pageStatus: response.status,
+                listedPrice: price ?? 'לא ידוע', currency: price && /₪|ש["״']?ח|ILS/i.test(price) ? 'ILS' : price && /\\$|USD/i.test(price) ? 'USD' : price && /€|EUR/i.test(price) ? 'EUR' : 'לא ידוע',
+                unitPrice: unitMatch && price ? price : 'לא ידוע', quantity: qtyMatch?.[1] ?? requestedQty ?? 'לא ידוע',
+                unit: qtyMatch?.[2] ?? str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע',
+                availability: availabilityMatch?.[1] ?? 'לא ידוע', finalTotal: 'לא ידוע', evidence,
+              };
+            } finally { clearTimeout(timer); }
+          } catch {
+            return { title: source.title, url, pageStatus: 'לא נגיש', listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: requestedQty ?? 'לא ידוע', unit: str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', evidence: 'לא ניתן לאמת את הדף' };
+          }
+        }));
+        const verified = results.filter((r) => r.pageStatus === 200 && r.listedPrice !== 'לא ידוע');
+        return ok(`נמצאו ${sources.length} מקורות; ${verified.length} דפים הציגו מחיר קריא שאומת בטקסט הדף`, {
+          product, requestedQuantity: requestedQty ?? 'לא ידוע', requestedUnit: str(a.unit, 'לא ידוע'), checkedAt,
+          results, searchSummary: search.text,
+          note: 'מחיר שמופיע בדף אינו בהכרח מחיר סופי. משלוח, מסים, עמלות וזמינות נשארים לא ידועים אלא אם אומתו במפורש. לא נוצר קשר עם ספק ולא בוצעה הזמנה או רכישה.',
+        }, verified.length > 0, verified.length ? 'מחיר אותר בטקסט של דף מקור שנפתח בהצלחה; יתר רכיבי העלות לא הונחו' : 'לא אומת מחיר מתוך דפי המקור; אין להציג סך סופי');
+      } catch (e) {
+        return fail(e instanceof AiError ? `חיפוש הספקים נכשל: ${e.hebrew}` : 'חיפוש הספקים נכשל או שמנוע החיפוש אינו זמין');
+      }
+    },
+  },
+
   // ---------- documents ----------
   {
     name: 'create_document', label: 'יצירת מסמך', risk: 'safe', category: 'documents',
