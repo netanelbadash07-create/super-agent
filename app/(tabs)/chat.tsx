@@ -117,12 +117,14 @@ export default function Chat() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={{ paddingHorizontal: S.lg, paddingTop: S.md, gap: S.sm }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            <Chip text="+ שיחה חדשה" onPress={newConv} />
-            <Chip text="☰ ניהול שיחות" active={manage} onPress={() => setManage(!manage)} />
-            <Chip text={incognito ? '🕶 חסוי פעיל: לא נשמר, לא מסונכרן' : '🕶 מצב חסוי'} active={incognito} onPress={() => { setSecretMsgs([]); setText(''); setAtt(null); setErr(null); awaitingSpeech.current = null; setIncognito(!incognito); }} />
-            {convs?.map((c) => <Chip key={c.id} text={c.title} active={c.id === convId} onPress={() => setConvId(c.id)} />)}
+            <Chip text={incognito ? '🕶 חסוי פעיל: לא נשמר, לא מסונכרן' : '🕶 מצב חסוי'} active={incognito} onPress={() => { setSecretMsgs([]); setText(''); setAtt(null); setErr(null); awaitingSpeech.current = null; setManage(false); setIncognito(!incognito); }} />
+            {!incognito ? <>
+              <Chip text="+ שיחה חדשה" onPress={newConv} />
+              <Chip text="☰ ניהול שיחות" active={manage} onPress={() => setManage(!manage)} />
+              {convs?.map((c) => <Chip key={c.id} text={c.title} active={c.id === convId} onPress={() => setConvId(c.id)} />)}
+            </> : null}
           </ScrollView>
-          {manage ? <ScrollView style={{ maxHeight: 420 }}><ConversationManager current={convId} onOpen={setConvId} onClose={() => setManage(false)} /></ScrollView> : null}
+          {!incognito && manage ? <ScrollView style={{ maxHeight: 420 }}><ConversationManager current={convId} onOpen={setConvId} onClose={() => setManage(false)} /></ScrollView> : null}
         </View>
         <FlatList
           ref={listRef}
