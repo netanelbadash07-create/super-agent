@@ -1,3 +1,4 @@
+import { hebrewError } from '../../src/core/hebrewError';
 import React, { useState } from 'react';
 import { Alert, Platform, View, Pressable } from 'react-native';
 import { router } from 'expo-router';

@@ -1,3 +1,4 @@
+import { hebrewError } from '../core/hebrewError';
 import React, { useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { confirmAsk } from './confirm';
@@ -31,7 +32,7 @@ export function TasksPanel() {
   const inSpace = (pid: number | null) => space === 'all' || (pid != null && d?.reports.find((x) => x.p.id === pid)?.p.space === space) || (pid == null && space === 'personal');
   const run = async (f: (db: Awaited<ReturnType<typeof initServices>>) => Promise<unknown>) => {
     setErr(null);
-    try { await f(await initServices()); } catch (e: any) { setErr(String(e?.message ?? e)); }
+    try { await f(await initServices()); } catch (e: any) { setErr(hebrewError(e)); }
     emitChange();
   };
   if (!d) return <LoadState error={err_d} onRetry={reload_d} />;

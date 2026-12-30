@@ -1,3 +1,4 @@
+import { hebrewError } from '../core/hebrewError';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { Card, P, Button, Badge } from './kit';
@@ -21,7 +22,7 @@ export function StopCard() {
       const db = await initServices();
       const r = await stopEverything(db, (id) => jobs().cancel(id), await getCloud().catch(() => null), () => !!device.control?.disable());
       setMsg(`נעצרו ${r.runs} משימות סוכן, ${r.jobs} עבודות רקע ו־${r.cloudJobs} עבודות לילה.${r.phoneControlOff ? ' השליטה בטלפון כובתה.' : ''}${r.cloudError ? ` לא הצלחתי להגיע לענן: ${r.cloudError}` : ''}`);
-    } catch (e: any) { setMsg(String(e?.message ?? e)); } finally { setBusy(false); reload(); emitChange(); }
+    } catch (e: any) { setMsg(hebrewError(e)); } finally { setBusy(false); reload(); emitChange(); }
   };
   const resume = async () => { setBusy(true); try { await resumeEverything(await initServices()); setMsg('העבודה חודשה.'); } finally { setBusy(false); reload(); emitChange(); } };
   return (
