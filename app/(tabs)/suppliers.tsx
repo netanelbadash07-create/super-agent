@@ -24,11 +24,12 @@ export default function Suppliers() {
   const [exportBusy, setExportBusy] = useState(false);
   const [operationMessage, setOperationMessage] = useState('');
   const [lastScan, reloadLastScan] = useData((db) => db.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', ['supplier_favorites_scan_last']), [], 10000);
+  const [scanStatus, reloadScanStatus] = useData((db) => db.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', ['supplier_favorites_scan_status']), [], 10000);
   const [history, reloadHistory] = useData((db) => listSupplierHistory(db, 50), [], 10000);
   const [favorites, reloadFavorites] = useData((db) => listSupplierFavorites(db), [], 10000);
   const [alerts, reloadAlerts] = useData((db) => listSupplierPriceAlerts(db, 30), [], 10000);
 
-  const refresh = () => { reloadHistory(); reloadFavorites(); reloadAlerts(); reloadLastScan(); };
+  const refresh = () => { reloadHistory(); reloadFavorites(); reloadAlerts(); reloadLastScan(); reloadScanStatus(); };
   const scanNow = async () => {
     setScanBusy(true); setOperationMessage('');
     try {
@@ -89,7 +90,7 @@ export default function Suppliers() {
       </Card>
 
       <Card title="סריקה מתוזמנת וייצוא">
-        <P dim>המערכת בודקת את כתובות הספקים המועדפים ישירות, ללא מנוע AI וללא פנייה לספק. באנדרואיד הסריקה רצה ברקע לכל היותר פעם ב־24 שעות; מערכת ההפעלה עשויה לדחות את מועד הריצה כדי לחסוך בסוללה.</P>
+        <P dim>המערכת בודקת את כתובות הספקים המועדפים ישירות, ללא מנוע AI וללא פנייה לספק. {scanStatus?.value === 'registered' ? 'משימת הרקע נרשמה באנדרואיד; הבדיקה מתבצעת לכל היותר פעם ב־24 שעות, אך המערכת עשויה לדחות אותה כדי לחסוך בסוללה.' : scanStatus?.value === 'unsupported' ? 'סריקה אוטומטית אינה זמינה בפלטפורמה הזו; אפשר להפעיל סריקה ידנית.' : scanStatus?.value === 'unavailable' ? 'שירות הרקע אינו זמין כרגע במכשיר; אפשר להפעיל סריקה ידנית.' : scanStatus?.value === 'failed' ? 'רישום משימת הרקע נכשל; אפשר להפעיל סריקה ידנית.' : 'סטטוס משימת הרקע עדיין לא אומת. אפשר להפעיל סריקה ידנית.'}</P>
         <P dim>סריקה אחרונה: {lastScan?.value ? dateLabel(lastScan.value) : 'עדיין לא בוצעה'}</P>
         <Row>
           <Button small title="סרוק עכשיו" busy={scanBusy} onPress={() => { void scanNow(); }} />
