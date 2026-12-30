@@ -30,6 +30,7 @@ describe('supplier history and price alerts', () => {
     expect(db.run).toHaveBeenCalledTimes(2);
     expect(String(db.run.mock.calls[1][0])).toContain('INSERT INTO supplier_price_alerts');
     expect(db.run.mock.calls[0][1][10]).toBe(1);
+    expect(db.run.mock.calls[0][1].slice(11)).toEqual(['לא ידוע', 'לא ידוע', 'לא ידוע', 'לא ידוע', 'לא ידוע', 'לא ידוע', 'לא ידוע', '']);
   });
 
   it('does not create an alert from an unverified page or different currency', async () => {

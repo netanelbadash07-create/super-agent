@@ -15,6 +15,8 @@ export async function exportSupplierHistoryFile(): Promise<{ count: number; name
     ['מזהה', 'id'], ['מזהה חיפוש', 'search_id'], ['מוצר', 'product'],
     ['שם מקור', 'source_title'], ['כתובת מקור', 'url'], ['מחיר מוצג', 'listed_price'],
     ['מטבע', 'currency'], ['כמות', 'quantity'], ['יחידה', 'unit'],
+    ['מחיר ליחידה', 'unit_price'], ['משלוח', 'shipping'], ['מע״מ', 'tax'], ['עמלות', 'fees'], ['סה״כ סופי', 'final_total'],
+    ['MOQ', 'moq'], ['זמן אספקה', 'lead_time'], ['ראיית מקור', 'evidence'],
     ['מחיר אומת', 'verified'], ['נבדק בתאריך', 'checked_at'], ['מועדף', 'favorite'],
   ];
   const csv = '\uFEFF' + [

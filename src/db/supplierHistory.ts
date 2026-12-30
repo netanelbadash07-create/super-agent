@@ -4,6 +4,7 @@ export interface SupplierHistoryRow {
   id: number; search_id: string; product: string; source_title: string; url: string;
   listed_price: string; currency: string; quantity: string; unit: string;
   verified: number; checked_at: string; favorite: number;
+  unit_price: string; shipping: string; tax: string; fees: string; final_total: string; moq: string; lead_time: string; evidence: string;
 }
 export interface SupplierPriceAlert {
   id: number; history_id: number; product: string; url: string;
@@ -40,9 +41,11 @@ export async function saveSupplierSearch(
     const price = String(result.listedPrice ?? 'לא ידוע');
     const currency = String(result.currency ?? 'לא ידוע');
     const r = await db.run(
-      'INSERT INTO supplier_history (search_id, product, source_title, url, listed_price, currency, quantity, unit, verified, checked_at, favorite) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO supplier_history (search_id, product, source_title, url, listed_price, currency, quantity, unit, verified, checked_at, favorite, unit_price, shipping, tax, fees, final_total, moq, lead_time, evidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [input.checkedAt, input.product, String(result.title ?? ''), url, price, currency,
-        String(result.quantity ?? input.requestedQuantity ?? 'לא ידוע'), String(result.unit ?? input.requestedUnit ?? 'לא ידוע'), verified ? 1 : 0, input.checkedAt, previousFavorite?.favorite ?? 0],
+        String(result.quantity ?? input.requestedQuantity ?? 'לא ידוע'), String(result.unit ?? input.requestedUnit ?? 'לא ידוע'), verified ? 1 : 0, input.checkedAt, previousFavorite?.favorite ?? 0,
+        String(result.unitPrice ?? 'לא ידוע'), String(result.shipping ?? 'לא ידוע'), String(result.tax ?? 'לא ידוע'), String(result.fees ?? 'לא ידוע'),
+        String(result.finalTotal ?? 'לא ידוע'), String(result.moq ?? 'לא ידוע'), String(result.leadTime ?? 'לא ידוע'), String(result.evidence ?? '')],
     );
     saved += 1;
     if (verified && previous && previous.product === input.product && previous.currency === currency && currency !== 'לא ידוע') {

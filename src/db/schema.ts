@@ -211,6 +211,16 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS idx_supplier_alerts_date ON supplier_price_alerts(id DESC);
   `,
+  `
+  ALTER TABLE supplier_history ADD COLUMN unit_price TEXT NOT NULL DEFAULT 'לא ידוע';
+  ALTER TABLE supplier_history ADD COLUMN shipping TEXT NOT NULL DEFAULT 'לא ידוע';
+  ALTER TABLE supplier_history ADD COLUMN tax TEXT NOT NULL DEFAULT 'לא ידוע';
+  ALTER TABLE supplier_history ADD COLUMN fees TEXT NOT NULL DEFAULT 'לא ידוע';
+  ALTER TABLE supplier_history ADD COLUMN final_total TEXT NOT NULL DEFAULT 'לא ידוע';
+  ALTER TABLE supplier_history ADD COLUMN moq TEXT NOT NULL DEFAULT 'לא ידוע';
+  ALTER TABLE supplier_history ADD COLUMN lead_time TEXT NOT NULL DEFAULT 'לא ידוע';
+  ALTER TABLE supplier_history ADD COLUMN evidence TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 // Tables that are copied to the cloud (see src/cloud/sync.ts).

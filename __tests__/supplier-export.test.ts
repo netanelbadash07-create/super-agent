@@ -19,7 +19,7 @@ describe('supplier history CSV export', () => {
     const rows = [{
       id: 7, search_id: '2026-12-30T10:00:00.000Z', product: 'מוצר, לדוגמה',
       source_title: 'ספק "א"', url: 'https://supplier.example/item', listed_price: '₪20',
-      currency: 'ILS', quantity: '10', unit: 'יחידות', verified: 1, checked_at: '2026-12-30T10:00:00.000Z', favorite: 1,
+      currency: 'ILS', quantity: '10', unit: 'יחידות', unit_price: '₪2', shipping: 'לא ידוע', tax: 'כולל מע״מ', fees: 'לא ידוע', final_total: 'לא ידוע', moq: '500 pcs', lead_time: '21 days', evidence: 'מחיר ₪20', verified: 1, checked_at: '2026-12-30T10:00:00.000Z', favorite: 1,
     }];
     (initServices as jest.Mock).mockResolvedValue({ all: jest.fn().mockResolvedValue(rows) });
     (device.writeFile as jest.Mock).mockResolvedValue('file:///exports/supplier-history.csv');
@@ -33,6 +33,10 @@ describe('supplier history CSV export', () => {
     expect(csv.charCodeAt(0)).toBe(0xFEFF);
     expect(csv).toContain('"מוצר, לדוגמה"');
     expect(csv).toContain('"ספק ""א"""');
+    expect(csv).toContain('"MOQ"');
+    expect(csv).toContain('"500 pcs"');
+    expect(csv).toContain('"21 days"');
+    expect(csv).toContain('"מחיר ₪20"');
     expect(device.shareFile).toHaveBeenCalledWith('file:///exports/supplier-history.csv', 'text/csv');
     expect(repo.logActivity).toHaveBeenCalled();
   });
