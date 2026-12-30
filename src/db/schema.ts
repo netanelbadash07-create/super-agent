@@ -160,6 +160,12 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE tasks ADD COLUMN milestone INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  ALTER TABLE agent_runs ADD COLUMN ai_generations INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE IF NOT EXISTS daily_generation_budget (
+    day TEXT PRIMARY KEY, reserved INTEGER NOT NULL DEFAULT 0
+  );
+  `,
 ];
 
 // Tables that are copied to the cloud (see src/cloud/sync.ts).

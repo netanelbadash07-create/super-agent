@@ -6,6 +6,7 @@ export type JobHandler = (job: Job, h: {
   isCancelled: () => Promise<boolean>;
   saveCheckpoint: (cp: unknown) => Promise<void>;
   checkpoint: any;
+  signal: AbortSignal;
 }) => Promise<string>; // returns a short Hebrew result line
 
 export interface RunnerOptions {
@@ -20,6 +21,7 @@ export interface RunnerOptions {
 export class JobRunner {
   private busy = false;
   private stopped = false;
+  private activeControllers = new Map<number, AbortController>();
   constructor(private o: RunnerOptions) {}
 
   /** Call once at startup: jobs that were running when the app closed go back to the queue. */
@@ -38,6 +40,7 @@ export class JobRunner {
     const j = await repo.getJob(this.o.db, jobId);
     if (j && (j.status === 'queued' || j.status === 'running')) {
       await repo.updateJob(this.o.db, jobId, { status: 'cancelled' });
+      this.activeControllers.get(jobId)?.abort();
       await repo.appendJobLog(this.o.db, jobId, 'בוטל על ידי המשתמשת');
       this.o.onChange?.();
     }
@@ -64,6 +67,8 @@ export class JobRunner {
       await repo.updateJob(db, job.id, { status: 'failed', error: `אין מטפל לסוג ${job.type}` });
       return;
     }
+    const controller = new AbortController();
+    this.activeControllers.set(job.id, controller);
     await repo.updateJob(db, job.id, { status: 'running', attempts: job.attempts + 1 });
     this.o.onChange?.();
     const h = {
@@ -71,6 +76,7 @@ export class JobRunner {
       isCancelled: async () => (await repo.getJob(db, job.id))?.status === 'cancelled',
       saveCheckpoint: async (cp: unknown) => { await repo.updateJob(db, job.id, { checkpoint: JSON.stringify(cp) }); },
       checkpoint: JSON.parse(job.checkpoint || '{}'),
+      signal: controller.signal,
     };
     try {
       const result = await handler(job, h);
@@ -93,6 +99,7 @@ export class JobRunner {
         this.o.onFinished?.(job, false, msg);
       }
     } finally {
+      this.activeControllers.delete(job.id);
       this.o.onChange?.();
     }
   }

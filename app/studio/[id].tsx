@@ -1,13 +1,14 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { Alert, Platform, View, Text, ScrollView } from 'react-native';
 import { useLocalSearchParams, Stack } from 'expo-router';
 import { Screen, H2, P, Card, Button, Field, Badge, Row, Chip, Empty, he, statusTone, LoadState } from '../../src/ui/kit';
 import { C } from '../../src/ui/theme';
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
-import { initServices, kickJobs, jobs, device, loadSettings, hasAi } from '../../src/core/services';
+import { initServices, kickJobs, jobs, device, loadSettings, hasAi, freeStudioEngine, freeStudioProviderInfo } from '../../src/core/services';
 import { emitChange } from '../../src/core/bus';
 import { bundle } from '../../src/builder/files';
+import { PREVIEW_AI_BRIDGE_TAG, PREVIEW_AI_CHANNEL, PREVIEW_AI_MAX_PROMPT_CHARS, PREVIEW_AI_MAX_REQUESTS_PER_MINUTE, parsePreviewAiRequest, type PreviewAiReply, type PreviewAiRequest } from '../../src/builder/previewAi';
 import { zipProject, safeName } from '../../src/builder/zip';
 import { AppPreview } from '../../src/ui/AppPreview';
 
@@ -22,6 +23,8 @@ export default function StudioProject() {
   const [request, setRequest] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const previewAiRequests = useRef<number[]>([]);
+  const previewAiPending = useRef(new Set<string>());
 
   const [d, reload_d, err_d] = useData(async (db) => {
     const p = await repo.getBuilderProject(db, pid);
@@ -32,7 +35,7 @@ export default function StudioProject() {
     return { p, versions, v, files, jobs: js };
   }, [pid, viewVersion], 2000);
 
-  const html = useMemo(() => (d?.files.length ? bundle(d.files) : ''), [d?.files]);
+  const html = useMemo(() => (d?.files.length ? bundle(d.files, PREVIEW_AI_BRIDGE_TAG) : ''), [d?.files]);
   if (!d?.p) return <Screen><LoadState error={err_d} onRetry={reload_d} /></Screen>;
   const p = d.p;
   const spec = JSON.parse(p.spec || '{}');
@@ -69,6 +72,51 @@ export default function StudioProject() {
     emitChange(); kickJobs();
   };
 
+  const handlePreviewAi = async (raw: PreviewAiRequest): Promise<PreviewAiReply> => {
+    const request = parsePreviewAiRequest(raw);
+    if (!request) return { channel: PREVIEW_AI_CHANNEL, type: 'reply', requestId: raw?.requestId ?? 'sa-invalid', error: 'הבקשה אינה תקינה או ארוכה מדי.' };
+    if (previewAiPending.current.has(request.requestId)) return { channel: PREVIEW_AI_CHANNEL, type: 'reply', requestId: request.requestId, error: 'הבקשה כבר בטיפול.' };
+    if (previewAiPending.current.size > 0) return { channel: PREVIEW_AI_CHANNEL, type: 'reply', requestId: request.requestId, error: 'בקשת AI אחרת ממתינה לאישור או לתשובה.' };
+    const now = Date.now();
+    previewAiRequests.current = previewAiRequests.current.filter((time) => now - time < 60_000);
+    if (previewAiRequests.current.length >= PREVIEW_AI_MAX_REQUESTS_PER_MINUTE) return { channel: PREVIEW_AI_CHANNEL, type: 'reply', requestId: request.requestId, error: 'הגעת למגבלת 5 בקשות לדקה בתצוגה המקדימה.' };
+    previewAiPending.current.add(request.requestId);
+    try {
+      await loadSettings();
+      const provider = freeStudioProviderInfo();
+      if (!provider) return { channel: PREVIEW_AI_CHANNEL, type: 'reply', requestId: request.requestId, error: 'לא הוגדר ספק Free או Local זמין; לא נשלחה בקשה.' };
+      const googleNotice = provider.id === 'gemini' ? ' ב-Gemini Free Tier, Google עשויה להשתמש בתוכן לשיפור שירותיה.' : '';
+      const message = `הטקסט המדויק יישלח אל ${provider.name}, במודל/ים ${provider.models.join(', ')}. תנאי עלות אצל הספק: ${provider.costNote}. לא ייעשה מעבר אוטומטי לספק אחר. מצב Billing והעלות של המודל בחשבונך אינם נבדקים כאן — המשך רק אחרי שווידאת שהבקשה חינמית.${googleNotice}\n\nהבקשה שתישלח:\n${request.prompt}\n\nאל תשלח סודות או מידע אישי.`;
+      const approved = Platform.OS === 'web'
+        ? (typeof window !== 'undefined' && window.confirm(`שליחת בקשה ל-AI\n\n${message}\n\nלשלוח עכשיו?`))
+        : await new Promise<boolean>((resolve) => Alert.alert('שליחת בקשה ל-AI', message, [
+          { text: 'ביטול', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'לשלוח', onPress: () => resolve(true) },
+        ], { cancelable: true, onDismiss: () => resolve(false) }));
+      if (!approved) return { channel: PREVIEW_AI_CHANNEL, type: 'reply', requestId: request.requestId, error: 'הבקשה לא נשלחה — לא ניתן אישור.' };
+
+      previewAiRequests.current.push(Date.now());
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 25_000);
+      try {
+        const result = await freeStudioEngine(controller.signal).generate({
+          system: 'ענה בקצרה ובעברית לשאלה היחידה של המשתמש. אין לך גישה לאינטרנט או לכלים. אל תבקש או תשחזר סודות.',
+          contents: [{ role: 'user', parts: [{ text: request.prompt }] }],
+          temperature: 0.35,
+          maxOutputTokens: 500,
+        });
+        return { channel: PREVIEW_AI_CHANNEL, type: 'reply', requestId: request.requestId, text: result.text.slice(0, 3000) };
+      } catch (error: any) {
+        return { channel: PREVIEW_AI_CHANNEL, type: 'reply', requestId: request.requestId, error: String(error?.hebrew ?? 'ספק AI חינמי או מקומי לא החזיר תשובה.').slice(0, 300) };
+      } finally {
+        clearTimeout(timeout);
+        controller.abort();
+      }
+    } finally {
+      previewAiPending.current.delete(request.requestId);
+    }
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Stack.Screen options={{ title: p.name }} />
@@ -78,8 +126,8 @@ export default function StudioProject() {
 
       {tab === 'preview' ? (
         <View style={{ flex: 1, padding: 12, gap: 8 }}>
-          {html ? <AppPreview html={html} projectId={pid} version={d.v} /> : <Empty text={busy ? 'האפליקציה עדיין נבנית…' : 'אין עדיין גרסה להצגה.'} />}
-          <P dim>גרסה {d.v}. התצוגה רצה בסביבה מבודדת עם אחסון נפרד משל SUPER AGENT.</P>
+          {html ? <AppPreview html={html} projectId={pid} version={d.v} onAiRequest={handlePreviewAi} /> : <Empty text={busy ? 'האפליקציה עדיין נבנית…' : 'אין עדיין גרסה להצגה.'} />}
+          <P dim>גרסה {d.v}. התצוגה מבודדת. כל בקשת AI מציגה את שם הספק ותנאי העלות לפני שליחה; אין מעבר לספק אחר. עד 5 בקשות מאושרות בדקה, עד {PREVIEW_AI_MAX_PROMPT_CHARS} תווים, ובקשה אחת בכל פעם. אל תשלח מידע אישי. ה-bridge זמין בתצוגה בלבד, לא בקובץ ZIP.</P>
         </View>
       ) : (
         <Screen padded>

@@ -308,6 +308,18 @@ test('resumes a QA checkpoint from saved files without regenerating the app', as
   expect((await repo.getBuilderProject(db, p.id))!.current_version).toBe(1);
 });
 
+test('cancelling after generation does not persist a partial product version', async () => {
+  const { db, deps } = await builderDeps([
+    textReply(JSON.stringify(SPEC)), textReply(DESIGN), textReply(files(GOOD_JS)),
+  ]);
+  const p = await repo.createBuilderProject(db, 'אפליקציה חדשה', 'ניהול לקוחות');
+  let checks = 0;
+  deps.isCancelled = async () => ++checks >= 3;
+  await expect(buildApp(deps as any, p.id, {})).rejects.toThrow('cancelled');
+  expect(await repo.listBuilderVersions(db, p.id)).toEqual([]);
+  expect(await repo.getBuilderProject(db, p.id)).toMatchObject({ current_version: 0, status: 'cancelled' });
+});
+
 test('completed checkpoint returns its saved report without starting another build', async () => {
   const { db, deps, f } = await builderDeps([]);
   const p = await repo.createBuilderProject(db, 'לקוחות', 'ניהול לקוחות');
@@ -330,6 +342,40 @@ test('change request creates version 2 and keeps version 1', async () => {
   const v2 = await repo.listBuilderFiles(db, p.id, 2);
   expect(v2.find((x) => x.path === 'styles.css')!.content).toContain('#eef');
   expect(v2.length).toBe(3);
+});
+
+test('modify resumes its saved QA checkpoint from version files without regenerating code', async () => {
+  const { db, deps, f } = await builderDeps([textReply(JSON.stringify({ summary: 'saved files pass', issues: [] }))]);
+  const p = await repo.createBuilderProject(db, 'x', 'y');
+  await repo.updateBuilderProject(db, p.id, { spec: JSON.stringify(SPEC), status: 'testing', current_version: 1 });
+  const v1 = parseFileBlocks(files(GOOD_JS));
+  await repo.saveBuilderFiles(db, p.id, 1, v1);
+  const v2 = v1.map((file) => file.path === 'styles.css' ? { ...file, content: 'body{background:#eef}' } : file);
+  await repo.saveBuilderFiles(db, p.id, 2, v2);
+  let saved: any;
+  deps.saveCheckpoint = async (checkpoint) => { saved = checkpoint; };
+
+  const report = await modifyApp(deps as any, p.id, 'רקע תכלת', {
+    operation: 'modify', stage: 'qa', version: 2, baseVersion: 1, request: 'רקע תכלת', fixRounds: 0,
+  });
+
+  expect(report.passed).toBe(true);
+  expect(f.calls).toHaveLength(1); // QA only; code generation was not repeated after restart.
+  expect((await repo.getBuilderProject(db, p.id))!.current_version).toBe(2);
+  expect((await repo.listBuilderFiles(db, p.id, 2)).find((file) => file.path === 'styles.css')!.content).toContain('#eef');
+  expect(saved).toMatchObject({ operation: 'modify', stage: 'done', version: 2, baseVersion: 1 });
+});
+
+test('modify refuses to resume a checkpoint for a different request or changed base version', async () => {
+  const { db, deps, f } = await builderDeps([]);
+  const p = await repo.createBuilderProject(db, 'x', 'y');
+  await repo.updateBuilderProject(db, p.id, { spec: JSON.stringify(SPEC), status: 'testing', current_version: 2 });
+  await repo.saveBuilderFiles(db, p.id, 1, parseFileBlocks(files(GOOD_JS)));
+  await repo.saveBuilderFiles(db, p.id, 2, parseFileBlocks(files(GOOD_JS)));
+  const checkpoint = { operation: 'modify' as const, stage: 'qa' as const, version: 2, baseVersion: 1, request: 'בקשה קודמת' };
+  await expect(modifyApp(deps as any, p.id, 'בקשה אחרת', checkpoint)).rejects.toThrow('אינה תואמת');
+  await expect(modifyApp(deps as any, p.id, 'בקשה קודמת', checkpoint)).rejects.toThrow('גרסת הבסיס השתנתה');
+  expect(f.calls).toHaveLength(0);
 });
 
 test('a build that still fails after 2 fixes is reported as needing a fix, not as ready', async () => {

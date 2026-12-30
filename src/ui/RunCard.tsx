@@ -10,6 +10,8 @@ import { initServices } from '../core/services';
 import { ApprovalCard } from './ApprovalCard';
 import { emitChange } from '../core/bus';
 import { providerInfo } from '../ai/providers';
+import { resumeAgentRun } from '../core/actions';
+import { MAX_AGENT_GENERATIONS_PER_RUN } from '../agent/agent';
 
 /** Shows what the agent planned, did, verified and is waiting for, for one run. */
 export function RunCard({ runId }: { runId: number }) {
@@ -32,6 +34,7 @@ export function RunCard({ runId }: { runId: number }) {
         <Badge text={he(d.run.status)} tone={statusTone(d.run.status)} />
         <Pressable onPress={() => setOpen(!open)} accessibilityRole="button"><Text style={{ color: C.accent, fontSize: 14 }}>{open ? 'הסתר פרטים' : `פרטים (${toolSteps.length} צעדים)`}</Text></Pressable>
       </Row>
+      <P dim>יצירות מודל בריצה: {d.run.ai_generations}/{MAX_AGENT_GENERATIONS_PER_RUN} · מונה שימוש, לא תקרת חיוב כספית</P>
       {d.ai?.answered.length ? <P dim>ענה: {d.ai.answered.map((x) => { const [pv, m] = x.split('|'); return `${providerInfo(pv)?.name ?? pv} · ${m}`; }).join(', ')}{d.ai.failed ? ` · ${d.ai.failed} ניסיונות נכשלו והאפליקציה עברה למודל הבא` : ''}</P> : null}
       {plan.length > 0 && (
         <View style={{ gap: 2 }}>
@@ -53,6 +56,9 @@ export function RunCard({ runId }: { runId: number }) {
       {(d.run.status === 'running' || d.run.status === 'waiting_approval') && (
         <Button small kind="quiet" title="לעצור את המשימה" onPress={async () => { await cancelRun(await initServices(), runId); emitChange(); }} />
       )}
+      {d.run.status === 'failed' && d.run.ai_generations < MAX_AGENT_GENERATIONS_PER_RUN && pending.length === 0 ? (
+        <Button small title="לחדש מהנקודה השמורה" onPress={async () => { await resumeAgentRun(runId); emitChange(); }} />
+      ) : null}
       {d.run.error && d.run.status === 'failed' ? <P style={{ color: C.danger }}>{d.run.error}</P> : null}
     </Card>
   );

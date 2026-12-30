@@ -1,5 +1,5 @@
 import { GeminiEngine } from '../src/ai/gemini';
-import { startRun, decideApproval, cancelRun } from '../src/agent/agent';
+import { startRun, resumeRun, decideApproval, cancelRun } from '../src/agent/agent';
 import { decide, TOOL_MAP, safeHttpUrl } from '../src/agent/tools';
 import * as repo from '../src/db/repo';
 import { testDb, fakeGemini, textReply, callReply, fakeDevice } from './helpers';
@@ -231,6 +231,17 @@ test('concurrent approval requests execute a sensitive action only once', async 
   expect(device.log).toEqual(['share:מסמך חשוב']);
   expect((await repo.getApproval(db, ap.id))!.status).toBe('executed');
 });
+
+test('approval cannot execute after its run is cancelled and is not recorded as rejected', async () => {
+  const { db, deps, device } = await setup([callReply('share_text', { text: 'לא לשתף' }), textReply('ממתין לאישור.')]);
+  const out = await startRun(deps as any, null, 'שתף את הטקסט');
+  const [approval] = await repo.listApprovals(db, 'pending');
+  await repo.updateRun(db, out.runId, { status: 'cancelled' });
+  expect(await decideApproval(deps as any, approval.id, true)).toBeNull();
+  expect(device.log).toEqual([]);
+  expect((await repo.getApproval(db, approval.id))!.status).toBe('cancelled');
+});
+
 test('rejected action never runs', async () => {
   const { db, deps, device } = await setup([
     callReply('compose_email', { to: ['a@b.co'], subject: 's', body: 'b' }),
@@ -248,7 +259,8 @@ test('rejected action never runs', async () => {
 test('view-only phone mode blocks phone actions without asking', async () => {
   const { db, deps, device } = await setup([callReply('open_on_phone', { target: 'wifi' }), textReply('לא אפשרי במצב צפייה.')], 'view');
   const out = await startRun(deps as any, null, 'פתח וויפי');
-  expect(out.status).toBe('done');
+  expect(out.status).toBe('failed');
+  expect(out.text).toContain('המשימה לא סומנה כהושלמה');
   expect(device.log).toEqual([]);
   expect((await repo.listApprovals(db)).length).toBe(0);
 });
@@ -278,6 +290,31 @@ test('unknown tool and failing tool are reported to the model as failures', asyn
   const out = await startRun(deps as any, null, 'x');
   const steps = (await repo.listSteps(db, out.runId)).filter((s) => s.kind === 'tool');
   expect(steps.map((s) => s.ok)).toEqual([0, 0]);
+  expect(out.status).toBe('failed');
+  expect(out.text).toContain('המשימה לא סומנה כהושלמה');
+});
+
+test('interrupted agent run resumes once from saved state and preserves generation usage', async () => {
+  const { db, deps, f } = await setup([textReply('המשכתי מהשמירה.')]);
+  const run = await repo.createRun(db, 'המשך עבודה', null);
+  const savedState = JSON.stringify([{ role: 'user', parts: [{ text: 'המשך עבודה' }] }]);
+  await repo.updateRun(db, run.id, { state: savedState });
+  expect(await repo.recoverInterruptedRuns(db)).toBe(1);
+  expect((await repo.getRun(db, run.id))!.state).toBe(savedState);
+  const results = await Promise.all([resumeRun(deps as any, run.id), resumeRun(deps as any, run.id)]);
+  expect(results.filter(Boolean)).toHaveLength(1);
+  expect(f.calls).toHaveLength(1);
+  const resumed = (await repo.getRun(db, run.id))!;
+  expect(resumed.status).toBe('done');
+  expect(resumed.ai_generations).toBe(1);
+});
+
+test('daily model-generation reservation persists and refuses requests over the cap', async () => {
+  const db = await testDb();
+  expect(await repo.claimDailyGeneration(db, 2)).toBe(true);
+  expect(await repo.claimDailyGeneration(db, 2)).toBe(true);
+  expect(await repo.claimDailyGeneration(db, 2)).toBe(false);
+  expect(await repo.dailyGenerationUsage(db)).toBe(2);
 });
 
 test('task dependencies are enforced', async () => {
@@ -289,11 +326,12 @@ test('task dependencies are enforced', async () => {
   expect((await repo.updateTask(db, b.id, { status: 'done' }))!.status).toBe('done');
 });
 
-test('cancelled run stops and rejects its pending approvals', async () => {
+test('cancelled run stops and cancels its pending approvals', async () => {
   const { db, deps } = await setup([callReply('share_text', { text: 'x' }), textReply('ממתין')]);
   const out = await startRun(deps as any, null, 'x');
   await cancelRun(db, out.runId);
   expect((await repo.listApprovals(db, 'pending')).length).toBe(0);
+  expect((await repo.getApproval(db, 1))!.status).toBe('cancelled');
   expect((await repo.getRun(db, out.runId))!.status).toBe('cancelled');
 });
 

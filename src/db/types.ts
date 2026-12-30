@@ -14,7 +14,7 @@ export const PROJECT_STATUSES = ['new', 'planning', 'waiting_approval', 'in_prog
 export type ProjectStatus = typeof PROJECT_STATUSES[number];
 export type RunStatus = 'running' | 'waiting_approval' | 'done' | 'failed' | 'cancelled';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
-export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'executed' | 'failed';
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'executed' | 'failed' | 'cancelled';
 
 export const SPACES = ['personal', 'work', 'business'] as const;
 export type Space = typeof SPACES[number];
@@ -39,7 +39,7 @@ export interface Approval {
 }
 export interface AgentRun {
   id: number; conversation_id: number | null; goal: string; status: RunStatus; state: string;
-  plan: string; error: string | null; created_at: string; updated_at: string;
+  plan: string; error: string | null; ai_generations: number; created_at: string; updated_at: string;
 }
 export interface AgentStep {
   id: number; run_id: number; kind: string; tool: string | null; input: string; output: string;

@@ -41,3 +41,29 @@ test('a cancelled job stays cancelled', async () => {
   await r.drain();
   expect((await repo.getJob(db, j.id))!.status).toBe('cancelled');
 });
+
+test('cancelling an active job aborts its signal and prevents late success', async () => {
+  const db = await testDb();
+  const j = await repo.enqueueJob(db, 'abortable', {});
+  let started!: () => void;
+  const hasStarted = new Promise<void>((resolve) => { started = resolve; });
+  const observedSignal: { current: AbortSignal | null } = { current: null };
+  let lateSuccess = false;
+  const r = new JobRunner({ db, handlers: {
+    abortable: async (_job, h) => {
+      observedSignal.current = h.signal;
+      started();
+      await new Promise<void>((resolve) => h.signal.addEventListener('abort', () => resolve(), { once: true }));
+      if (h.signal.aborted) throw new Error('aborted');
+      lateSuccess = true;
+      return 'late success';
+    },
+  } });
+  const draining = r.drain();
+  await hasStarted;
+  await r.cancel(j.id);
+  await draining;
+  expect(observedSignal.current?.aborted).toBe(true);
+  expect(lateSuccess).toBe(false);
+  expect((await repo.getJob(db, j.id))!.status).toBe('cancelled');
+});

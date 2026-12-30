@@ -2,8 +2,8 @@ import { Platform } from 'react-native';
 import type { Db } from '../db/types';
 import { getDb } from '../db/expoDb';
 import * as repo from '../db/repo';
-import { DEFAULT_MODELS, sanitizeKey, type AiEngine } from '../ai/gemini';
-import { ChainEngine, orderProviders, providerInfo, PROVIDERS, setBrowserApp, setCloudflareRelay, probeHost, type ProviderConfig } from '../ai/providers';
+import { AiError, DEFAULT_MODELS, sanitizeKey, type AiEngine } from '../ai/gemini';
+import { ChainEngine, freeAndLocalProviders, orderProviders, providerInfo, PROVIDERS, setBrowserApp, setCloudflareRelay, probeHost, type ProviderConfig } from '../ai/providers';
 setBrowserApp(Platform.OS === 'web');
 // On the website, Cloudflare goes through the relay only when this network reaches Cloudflare by itself, so the relay never gets around a block.
 if (Platform.OS === 'web' && typeof fetch === 'function') {
@@ -47,6 +47,22 @@ let runner: JobRunner | null = null;
 let settingsCache: AppSettings | null = null;
 
 let initPromise: Promise<Db> | null = null;
+export const MAX_DAILY_MODEL_GENERATIONS = 40;
+
+function withDailyGenerationCap(inner: AiEngine): AiEngine {
+  return {
+    models: inner.models,
+    async generate(request) {
+      if (db && !(await repo.claimDailyGeneration(db, MAX_DAILY_MODEL_GENERATIONS))) {
+        const error = new AiError('quota', 'internal daily generation cap', 0);
+        error.explain = `נחסמה יצירת מודל: המכסה הפנימית היומית (${MAX_DAILY_MODEL_GENERATIONS}) נוצלה. זו מכסת בקשות באפליקציה, לא תקרת עלות כספית; חיובי ספק עדיין אינם ניתנים לאימות כאן.`;
+        throw error;
+      }
+      return inner.generate(request);
+    },
+  };
+}
+
 export function initServices(): Promise<Db> {
   if (!initPromise) initPromise = doInit().catch((e) => { initPromise = null; throw e; });
   return initPromise;
@@ -54,6 +70,7 @@ export function initServices(): Promise<Db> {
 
 async function doInit(): Promise<Db> {
   db = await getDb();
+  await repo.recoverInterruptedRuns(db);
   runner = new JobRunner({
     db,
     onChange: emitChange,
@@ -63,12 +80,12 @@ async function doInit(): Promise<Db> {
     handlers: {
       builder_build: async (job, h) => {
         const { projectId } = JSON.parse(job.payload);
-        const r = await buildApp({ db: db!, engine: studioEngine, engineFor: (role: string) => roleEngine(role, undefined, 'studio'), runtimeTest: (html: string) => runtimeTest(html), log: h.log, isCancelled: h.isCancelled, saveCheckpoint: h.saveCheckpoint }, projectId, h.checkpoint);
+        const r = await buildApp({ db: db!, engine: () => freeStudioEngine(h.signal), engineFor: () => freeStudioEngine(h.signal), runtimeTest: (html: string) => runtimeTest(html), log: h.log, isCancelled: h.isCancelled, saveCheckpoint: h.saveCheckpoint }, projectId, h.checkpoint);
         return r.passed ? 'האפליקציה נבנתה ועברה את הבדיקות' : 'האפליקציה נבנתה, אבל נשארו בעיות בבדיקות';
       },
       builder_modify: async (job, h) => {
         const { projectId, request } = JSON.parse(job.payload);
-        const r = await modifyApp({ db: db!, engine: studioEngine, engineFor: (role: string) => roleEngine(role, undefined, 'studio'), runtimeTest: (html: string) => runtimeTest(html), log: h.log, isCancelled: h.isCancelled, saveCheckpoint: h.saveCheckpoint }, projectId, request);
+        const r = await modifyApp({ db: db!, engine: () => freeStudioEngine(h.signal), engineFor: () => freeStudioEngine(h.signal), runtimeTest: (html: string) => runtimeTest(html), log: h.log, isCancelled: h.isCancelled, saveCheckpoint: h.saveCheckpoint }, projectId, request, h.checkpoint);
         return r.passed ? 'השינוי בוצע ועבר את הבדיקות' : 'השינוי בוצע, אבל נשארו בעיות בבדיקות';
       },
     },
@@ -178,11 +195,11 @@ export function engine(signal?: AbortSignal, purpose: 'chat' | 'studio' = 'chat'
   const s = settingsCache;
   const list = (s?.providers ?? []).map((c) => (c.id === 'gemini' && purpose === 'studio' && s?.studioModels?.length ? { ...c, models: s.studioModels } : c));
   const primary = purpose === 'studio' && s?.studioProvider ? s.studioProvider : s?.primary ?? 'gemini';
-  return new ChainEngine(orderProviders(list, primary), {
+  return withDailyGenerationCap(new ChainEngine(orderProviders(list, primary), {
     timeoutMs: (s?.timeoutSec ?? 60) * 1000,
     signal,
     onCall: (m) => { if (db) repo.recordAiCall(db, m.model, m.ok, m.latencyMs, m.errorKind, m.provider).catch(() => {}); },
-  });
+  }));
 }
 
 /** The engine for one specialist role: her chosen provider for that role first, then the usual backups,
@@ -191,11 +208,11 @@ export function roleEngine(roleId: string, signal?: AbortSignal, purpose: 'chat'
   const s = settingsCache;
   const chosen = s?.roleProviders?.[roleId];
   if (!chosen) return engine(signal, purpose);
-  return new ChainEngine(orderProviders(s?.providers ?? [], chosen), {
+  return withDailyGenerationCap(new ChainEngine(orderProviders(s?.providers ?? [], chosen), {
     timeoutMs: (s?.timeoutSec ?? 60) * 1000,
     signal,
     onCall: (m) => { if (db) repo.recordAiCall(db, m.model, m.ok, m.latencyMs, m.errorKind, m.provider).catch(() => {}); },
-  });
+  }));
 }
 
 /** True when at least one provider is on and has what it needs. */
@@ -206,6 +223,31 @@ export { PROVIDERS };
 
 /** Engine for the app studio: its own models when chosen in settings. */
 export const studioEngine = (signal?: AbortSignal) => engine(signal, 'studio');
+
+/** Select one configured free/local provider so data destinations are explicit and never fail over silently. */
+function selectedFreeStudioProvider(): ProviderConfig | null {
+  const s = settingsCache;
+  const eligible = freeAndLocalProviders(s?.providers ?? []).map((c) => c.id === 'gemini' && s?.studioModels?.length ? { ...c, models: s.studioModels } : c);
+  const preferred = [s?.studioProvider, s?.primary, eligible[0]?.id].find((id) => id && eligible.some((c) => c.id === id)) ?? '';
+  return orderProviders(eligible, preferred)[0] ?? null;
+}
+
+export function freeStudioProviderInfo() {
+  const selected = selectedFreeStudioProvider();
+  const info = selected ? providerInfo(selected.id) : null;
+  return selected && info ? { ...info, models: selected.models.filter(Boolean).length ? selected.models.filter(Boolean) : [info.defaultModel] } : null;
+}
+
+/** Studio builds and Preview AI use one selected free/local provider, even when paid fallback is enabled. */
+export function freeStudioEngine(signal?: AbortSignal): AiEngine {
+  const s = settingsCache;
+  const selected = selectedFreeStudioProvider();
+  return withDailyGenerationCap(new ChainEngine(selected ? [selected] : [], {
+    timeoutMs: Math.min((s?.timeoutSec ?? 60) * 1000, 30000),
+    signal,
+    onCall: (m) => { if (db) repo.recordAiCall(db, m.model, m.ok, m.latencyMs, m.errorKind, m.provider).catch(() => {}); },
+  }));
+}
 
 export async function agentDeps(signal?: AbortSignal): Promise<AgentDeps> {
   const s = settingsCache ?? (await loadSettings());

@@ -290,6 +290,11 @@ export async function transitionApprovalStatus(db: Db, id: number, expected: App
     [status, result ?? null, now(), decidedBy ?? null, id, expected]);
   return r.changes === 1;
 }
+/** Atomically claim an approval only while its owning run remains active. */
+export async function claimApprovalForExecution(db: Db, id: number, decidedBy: string): Promise<boolean> {
+  const r = await db.run("UPDATE approvals SET status = 'approved', decided_at = ?, decided_by = ? WHERE id = ? AND status = 'pending' AND (run_id IS NULL OR EXISTS (SELECT 1 FROM agent_runs WHERE agent_runs.id = approvals.run_id AND agent_runs.status <> 'cancelled'))", [now(), decidedBy, id]);
+  return r.changes === 1;
+}
 export async function setApprovalStatus(db: Db, id: number, status: ApprovalStatus, result?: string, decidedBy?: string) {
   await db.run('UPDATE approvals SET status = ?, result = COALESCE(?, result), decided_at = ?, decided_by = COALESCE(?, decided_by) WHERE id = ?', [status, result ?? null, now(), decidedBy ?? null, id]);
 }
@@ -308,6 +313,32 @@ export async function updateRun(db: Db, id: number, patch: Partial<{ status: Run
   if (!r) return;
   await db.run('UPDATE agent_runs SET status = ?, state = ?, plan = ?, error = ?, updated_at = ? WHERE id = ?',
     [patch.status ?? r.status, patch.state ?? r.state, patch.plan ?? r.plan, patch.error === undefined ? r.error : patch.error, now(), id]);
+}
+/** Mark process-interrupted runs as resumable failures, preserving their last complete model/tool checkpoint. */
+export async function recoverInterruptedRuns(db: Db): Promise<number> {
+  const r = await db.run("UPDATE agent_runs SET status = 'failed', error = 'האפליקציה נסגרה בזמן ריצה; אפשר לחדש מהנקודה השמורה.', updated_at = ? WHERE status = 'running'", [now()]);
+  return r.changes;
+}
+/** Atomic claim prevents two UI taps/processes from resuming the same run concurrently. */
+export async function claimRunForResume(db: Db, id: number, maxGenerations: number): Promise<boolean> {
+  const r = await db.run("UPDATE agent_runs SET status = 'running', error = NULL, updated_at = ? WHERE id = ? AND status = 'failed' AND ai_generations < ? AND NOT EXISTS (SELECT 1 FROM approvals WHERE approvals.run_id = agent_runs.id AND approvals.status = 'pending')", [now(), id, maxGenerations]);
+  return r.changes === 1;
+}
+export async function claimRunGeneration(db: Db, id: number, maxGenerations: number): Promise<boolean> {
+  const r = await db.run("UPDATE agent_runs SET ai_generations = ai_generations + 1, updated_at = ? WHERE id = ? AND status = 'running' AND ai_generations < ?", [now(), id, maxGenerations]);
+  return r.changes === 1;
+}
+/** UTC-day, persisted cap for model generation attempts; this is not a monetary billing limit. */
+export async function claimDailyGeneration(db: Db, maxPerUtcDay: number): Promise<boolean> {
+  const day = new Date().toISOString().slice(0, 10);
+  await db.run('INSERT OR IGNORE INTO daily_generation_budget(day, reserved) VALUES (?, 0)', [day]);
+  const r = await db.run('UPDATE daily_generation_budget SET reserved = reserved + 1 WHERE day = ? AND reserved < ?', [day, maxPerUtcDay]);
+  return r.changes === 1;
+}
+export async function dailyGenerationUsage(db: Db): Promise<number> {
+  const day = new Date().toISOString().slice(0, 10);
+  const row = await db.get<{ reserved: number }>('SELECT reserved FROM daily_generation_budget WHERE day = ?', [day]);
+  return row?.reserved ?? 0;
 }
 export async function addStep(db: Db, s: Omit<AgentStep, 'id' | 'created_at'>): Promise<number> {
   const r = await db.run('INSERT INTO agent_steps (run_id, kind, tool, input, output, ok, verified, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',

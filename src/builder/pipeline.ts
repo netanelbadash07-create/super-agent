@@ -27,7 +27,15 @@ export interface Spec {
   success_criteria: string[]; assumptions: string[];
 }
 
-export interface Checkpoint { stage?: 'spec' | 'code' | 'qa' | 'done'; version?: number; fixRounds?: number; report?: QaReport }
+export interface Checkpoint {
+  stage?: 'spec' | 'code' | 'qa' | 'modify_code' | 'done';
+  operation?: 'build' | 'modify';
+  version?: number;
+  baseVersion?: number;
+  request?: string;
+  fixRounds?: number;
+  report?: QaReport;
+}
 export interface QaReport { passed: boolean; productionReady: boolean; integrationGaps: string[]; issues: StaticIssue[]; runtime: RuntimeReport | null; review: string }
 
 const FILE_FORMAT = `החזר את כל הקבצים בפורמט הזה בדיוק, בלי שום טקסט אחר:
@@ -48,6 +56,7 @@ const TECH_RULES = `כללים טכניים מחייבים:
 - בחר ניווט שמתאים למוצר ולא תבנית קבועה: טאבים תחתונים, סרגל צד, שלבים, סביבת עבודה, ניווט היררכי או ניווט אחר לפי הצורך. אין חובה להשתמש בטאבים.
 - עיצוב חייב להיות ייחודי לסוג המוצר ולמשתמשים שלו. אל תשתמש בפריסת Dashboard/כרטיסים/רשימות גנרית אלא אם זה באמת מתאים למוצר.
 - כל כפתור עובד. כל טופס בודק קלט ומציג הודעת שגיאה ברורה. אין alert למשוב רגיל; השתמש בהודעות בתוך העמוד.
+- אם האפיון דורש AI בתוך המוצר, הפעולה תופעל רק בלחיצת משתמש דרך window.SuperAgentAI.ask(text) בתצוגה המקדימה של SUPER AGENT; לעולם אין להשתמש ב-fetch, להטמיע מפתח או לשלוח בקשה אוטומטית בטעינת המסך. אם ה-bridge אינו זמין (למשל בקובץ ZIP), הצג מצב ברור שה-AI זמין רק ב-Preview. שמור שיחה רק ב-localStorage אם היא חלק מהותי מהמוצר.
 - בלי eval, בלי new Function, בלי innerHTML עם קלט משתמש שלא עבר escape.
 - רף ממשק מקצועי: הגדר design tokens כ־CSS variables לצבעים, ריווח, טיפוגרפיה, צללים ורדיוסים; בנה היררכיית כותרות וטקסט עקבית, קומפוזיציה מדויקת, מצבי hover/focus-visible/disabled/loading/empty/error/success לפי הצורך. אין להשאיר מראה ברירת מחדל של דפדפן.
 - מובייל קודם: בדוק רוחב 360px ללא גלילה אופקית, התאם גם לטאבלט/דסקטופ עם breakpoints, שמור על אזורי לחיצה נוחים, ואל תכווץ מסך דסקטופ לטלפון.
@@ -539,15 +548,24 @@ ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
 
 const MAX_FIX_ROUNDS = 2;
 
+async function stopIfCancelled(deps: BuilderDeps, projectId: number): Promise<void> {
+  if (await deps.isCancelled()) {
+    await repo.updateBuilderProject(deps.db, projectId, { status: 'cancelled' });
+    throw new Error('cancelled');
+  }
+}
+
 async function testAndFix(deps: BuilderDeps, projectId: number, spec: Spec, files: GenFile[], cp: Checkpoint): Promise<{ files: GenFile[]; report: QaReport }> {
   let report = await runQa(deps, projectId, spec, files);
+  await stopIfCancelled(deps, projectId);
   await deps.log(`בדיקות: ${report.passed ? 'עברו' : 'נכשלו'} (${report.issues.filter((i) => i.severity !== 'minor').length} בעיות משמעותיות)`);
   let rounds = cp.fixRounds ?? 0;
   while (!report.passed && rounds < MAX_FIX_ROUNDS) {
-    if (await deps.isCancelled()) throw new Error('cancelled');
+    await stopIfCancelled(deps, projectId);
     rounds++;
     await deps.log(`סבב תיקון ${rounds} מתוך ${MAX_FIX_ROUNDS}`);
     files = await fixCode(deps, spec, files, report.issues.filter((i) => i.severity !== 'minor'));
+    await stopIfCancelled(deps, projectId);
     // Persist the repaired files before another potentially long QA run so an interruption cannot discard this fix.
     if (Number.isInteger(cp.version) && cp.version! > 0) {
       await repo.saveBuilderFiles(deps.db, projectId, cp.version!, files);
@@ -572,8 +590,10 @@ export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpo
     await repo.updateBuilderProject(deps.db, projectId, { status: 'planning' });
     await deps.log('מנתח את סוג המוצר, קהל היעד והפעולה המרכזית — בלי תבנית קבועה');
     spec = await makeSpec(deps, p.description);
+    await stopIfCancelled(deps, projectId);
     await deps.log('מעצב המוצר בונה שפה חזותית מקורית וקומפוזיציה ייחודית לכל מסך');
     const ui = await designUi(deps, spec);
+    await stopIfCancelled(deps, projectId);
     spec = { ...spec, design: ui.design };
     await deps.log(`עיצוב: ${ui.note}`);
     await repo.updateBuilderProject(deps.db, projectId, { spec: JSON.stringify(spec), name: p.name === 'אפליקציה חדשה' ? spec.name : p.name });
@@ -581,7 +601,7 @@ export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpo
     await deps.saveCheckpoint(cp);
     await deps.log(`תוכנית: ${spec.screens.length} מסכים, ${spec.success_criteria.length} קריטריוני הצלחה`);
   }
-  if (await deps.isCancelled()) throw new Error('cancelled');
+  await stopIfCancelled(deps, projectId);
 
   let version: number;
   let files: GenFile[];
@@ -596,6 +616,7 @@ export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpo
     await deps.log('כותב את קבצי האפליקציה');
     version = (p.current_version || 0) + 1;
     files = await generateCode(deps, spec);
+    await stopIfCancelled(deps, projectId);
     await repo.saveBuilderFiles(deps.db, projectId, version, files);
     await deps.log(`נכתבו ${files.length} קבצים: ${files.map((f) => f.path).join(', ')}`);
     cp = { stage: 'qa', version, fixRounds: 0 };
@@ -604,6 +625,7 @@ export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpo
 
   await repo.updateBuilderProject(deps.db, projectId, { status: 'testing' });
   const out = await testAndFix(deps, projectId, spec, files, cp);
+  await stopIfCancelled(deps, projectId);
   files = out.files;
   await repo.saveBuilderFiles(deps.db, projectId, version, files);
   await repo.updateBuilderProject(deps.db, projectId, { status: out.report.passed ? (out.report.productionReady ? 'ready' : 'needs_integration') : 'needs_fix', current_version: version });
@@ -611,22 +633,46 @@ export async function buildApp(deps: BuilderDeps, projectId: number, cp: Checkpo
   return out.report;
 }
 
-/** Change request: new version from the current one, then test/fix. */
-export async function modifyApp(deps: BuilderDeps, projectId: number, request: string): Promise<QaReport> {
+/** Change request: new version from the current one, then test/fix. Resumes safely from its persisted checkpoint. */
+export async function modifyApp(deps: BuilderDeps, projectId: number, request: string, checkpoint: Checkpoint = {}): Promise<QaReport> {
   const p = await repo.getBuilderProject(deps.db, projectId);
   if (!p || !p.current_version) throw new Error('אין גרסה קיימת לשנות');
+  if (checkpoint.stage === 'done' && checkpoint.operation === 'modify' && checkpoint.report) return checkpoint.report;
+  const resuming = checkpoint.operation === 'modify';
+  if (resuming && checkpoint.request !== request) throw new Error('בקשת השינוי אינה תואמת לנקודת השמירה; השינוי לא חודש.');
+  const baseVersion = resuming ? Number(checkpoint.baseVersion) : p.current_version;
+  if (!Number.isInteger(baseVersion) || baseVersion < 1 || baseVersion !== p.current_version) {
+    throw new Error('גרסת הבסיס השתנתה מאז נקודת השמירה; לא יידרס שינוי של משתמש אחר. יש ליצור בקשת שינוי חדשה.');
+  }
+  const version = resuming ? Number(checkpoint.version) : baseVersion + 1;
+  if (!Number.isInteger(version) || version !== baseVersion + 1) throw new Error('נקודת החידוש של שינוי האפליקציה אינה מכילה מספר גרסה תקין');
   const spec: Spec = JSON.parse(p.spec);
-  const files = (await repo.listBuilderFiles(deps.db, projectId, p.current_version)).map(({ path, content }) => ({ path, content }));
-  await repo.updateBuilderProject(deps.db, projectId, { status: 'coding' });
-  await deps.log(`מבצע שינוי: ${request}`);
-  let next = await fixCode(deps, spec, files, [], request);
-  const version = p.current_version + 1;
-  await repo.saveBuilderFiles(deps.db, projectId, version, next);
+  let next: GenFile[];
+  let cp: Checkpoint;
+  if (resuming && checkpoint.stage === 'qa') {
+    next = (await repo.listBuilderFiles(deps.db, projectId, version)).map(({ path, content }) => ({ path, content }));
+    if (!next.length) throw new Error('קובצי השינוי שנשמרו לפני בדיקות האיכות חסרים; לא ניתן להמשיך בבטחה.');
+    cp = checkpoint;
+    await deps.log(`ממשיך בדיקות שינוי בגרסה ${version} מהקבצים שנשמרו`);
+  } else {
+    const files = (await repo.listBuilderFiles(deps.db, projectId, baseVersion)).map(({ path, content }) => ({ path, content }));
+    if (!files.length) throw new Error('קובצי גרסת הבסיס חסרים; השינוי לא התחיל.');
+    await repo.updateBuilderProject(deps.db, projectId, { status: 'coding' });
+    await deps.log(`מבצע שינוי: ${request}`);
+    await deps.saveCheckpoint({ operation: 'modify', stage: 'modify_code', version, baseVersion, request, fixRounds: 0 });
+    next = await fixCode(deps, spec, files, [], request);
+    await stopIfCancelled(deps, projectId);
+    // Persist the new version before any QA call so a restart never loses a completed code-generation step.
+    await repo.saveBuilderFiles(deps.db, projectId, version, next);
+    cp = { operation: 'modify', stage: 'qa', version, baseVersion, request, fixRounds: 0 };
+    await deps.saveCheckpoint(cp);
+  }
   await repo.updateBuilderProject(deps.db, projectId, { status: 'testing' });
-  const out = await testAndFix(deps, projectId, spec, next, { stage: 'qa', version });
+  const out = await testAndFix(deps, projectId, spec, next, cp);
+  await stopIfCancelled(deps, projectId);
   next = out.files;
   await repo.saveBuilderFiles(deps.db, projectId, version, next);
   await repo.updateBuilderProject(deps.db, projectId, { status: out.report.passed ? (out.report.productionReady ? 'ready' : 'needs_integration') : 'needs_fix', current_version: version });
-  await deps.saveCheckpoint({ stage: 'done', version, report: out.report });
+  await deps.saveCheckpoint({ operation: 'modify', stage: 'done', version, baseVersion, request, report: out.report });
   return out.report;
 }

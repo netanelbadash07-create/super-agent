@@ -5,7 +5,7 @@ import { Screen, H1, H2, P, Card, Button, Badge, Row, Empty, he, statusTone, Loa
 import { C } from '../../src/ui/theme';
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
-import { loadSettings, hasAi } from '../../src/core/services';
+import { loadSettings, hasAi, MAX_DAILY_MODEL_GENERATIONS } from '../../src/core/services';
 import { CAPABILITIES } from '../../src/core/capabilities';
 import { MorningReportCard, NightQueue } from '../../src/ui/NightCards';
 import { StopCard } from '../../src/ui/StopCard';
@@ -15,11 +15,11 @@ import { providerInfo } from '../../src/ai/providers';
 export default function Home() {
   const [d, reload_d, err_d] = useData(async (db) => {
     const s = await loadSettings();
-    const [approvals, jobs, runs, activity, tasks, ai] = await Promise.all([
+    const [approvals, jobs, runs, activity, tasks, ai, dailyGenerations] = await Promise.all([
       repo.listApprovals(db, 'pending'), repo.listJobs(db, 20), repo.listRuns(db, 10), repo.listActivity(db, 8),
-      repo.listTasks(db, { status: 'open' }), repo.aiStatsToday(db),
+      repo.listTasks(db, { status: 'open' }), repo.aiStatsToday(db), repo.dailyGenerationUsage(db),
     ]);
-    return { s, approvals, jobs, runs, activity, tasks, ai };
+    return { s, approvals, jobs, runs, activity, tasks, ai, dailyGenerations };
   }, [], 4000);
   if (!d) return <Screen><LoadState error={err_d} onRetry={reload_d} /></Screen>;
   const running = d.jobs.filter((j) => j.status === 'running' || j.status === 'queued');
@@ -76,7 +76,8 @@ export default function Home() {
 
       <Card title="מנוע ה־AI היום">
         <P dim>{d.ai.total} בקשות, {d.ai.ok} הצליחו{d.ai.avgLatency ? `, זמן תגובה ממוצע ${(d.ai.avgLatency / 1000).toFixed(1)} שניות` : ''}.</P>
-        <P dim>ספק ראשי: {providerInfo(d.s.primary)?.name ?? d.s.primary} · ספקים פעילים: {d.s.providers.filter((p) => p.enabled).map((p) => providerInfo(p.id)?.name ?? p.id).join(', ') || 'אין'} · תקציב: 0 ש״ח</P>
+        <P dim>ספק ראשי: {providerInfo(d.s.primary)?.name ?? d.s.primary} · ספקים פעילים: {d.s.providers.filter((p) => p.enabled).map((p) => providerInfo(p.id)?.name ?? p.id).join(', ') || 'אין'}.</P>
+        <P dim>מכסה פנימית יומית: {d.dailyGenerations}/{MAX_DAILY_MODEL_GENERATIONS} יצירות מודל. זו אינה תקרת עלות: חיוב חשבון הספק לא אומת.</P>
       </Card>
 
       <H2>מה עובד עכשיו, בכנות</H2>

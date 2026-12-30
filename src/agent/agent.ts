@@ -13,6 +13,7 @@ export interface AgentDeps extends Omit<ToolContext, 'runId'> {
 }
 
 export interface RunOutcome { runId: number; status: 'done' | 'waiting_approval' | 'failed' | 'cancelled'; text: string }
+export const MAX_AGENT_GENERATIONS_PER_RUN = 12;
 
 async function systemPrompt(db: Db, goal: string, conversationId: number | null = null): Promise<string> {
   const conv = conversationId != null ? await repo.getConversation(db, conversationId) : null;
@@ -85,6 +86,17 @@ export async function startRun(deps: AgentDeps, conversationId: number | null, u
   return continueRun(deps, run.id);
 }
 
+/** Resume only a failed run, with an atomic status claim and its persisted usage counter intact. */
+export async function resumeRun(deps: AgentDeps, runId: number): Promise<RunOutcome | null> {
+  if (!(await repo.claimRunForResume(deps.db, runId, MAX_AGENT_GENERATIONS_PER_RUN))) return null;
+  const run = await repo.getRun(deps.db, runId);
+  if (!run) return null;
+  const state: Content[] = JSON.parse(run.state || '[]');
+  state.push({ role: 'user', parts: [{ text: '[מערכת] המשך את המשימה מהנקודה השמורה, אל תחזור על פעולות שכבר הושלמו, והתבסס על תוצאות הכלים שנשמרו.' }] });
+  await repo.updateRun(deps.db, runId, { state: JSON.stringify(state), status: 'running' });
+  return continueRun(deps, runId);
+}
+
 // Gemini wants alternating turns; merge consecutive same-role text turns.
 function mergeRoles(cs: Content[]): Content[] {
   const out: Content[] = [];
@@ -119,6 +131,13 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
     try {
       const specialist = roleForGoal(run.goal);
       const selectedEngine = specialist && deps.engineFor ? deps.engineFor(specialist) : deps.engine();
+      if (!(await repo.claimRunGeneration(db, runId, MAX_AGENT_GENERATIONS_PER_RUN))) {
+        const reason = `הגעתי לתקרת שימוש פנימית של ${MAX_AGENT_GENERATIONS_PER_RUN} יצירות מודל לריצה. התקרה נשמרת גם לאחר חידוש ואינה תקרת חיוב כספית.`;
+        await repo.addStep(db, { run_id: runId, kind: 'error', tool: null, input: '', output: reason, ok: 0, verified: 0, detail: 'per-run generation cap' });
+        await repo.updateRun(db, runId, { status: 'failed', error: reason, state: JSON.stringify(state) });
+        deps.onUpdate?.(runId);
+        return { runId, status: 'failed', text: reason };
+      }
       res = await selectedEngine.generate({ system, contents: trimHistory(state, 60000), tools: declarations(), temperature: 0.35, maxOutputTokens: 5000 });
     } catch (e) {
       const msg = e instanceof AiError ? e.hebrew : 'תקלה לא צפויה במנוע ה־AI.';
@@ -149,17 +168,28 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
         deps.onUpdate?.(runId);
         return { runId, status: 'failed', text: incomplete };
       }
-      const status = pending.length ? 'waiting_approval' : 'done';
+      const steps = await repo.listSteps(db, runId);
+      const failedTools = steps.filter((s) => s.kind === 'tool' && !s.ok);
+      const latestPlan = await repo.getRun(db, runId);
+      const failedPlan = (() => { try { return (JSON.parse(latestPlan?.plan || '[]') as any[]).filter((s) => s.status === 'failed'); } catch { return []; } })();
+      const executionFailed = failedTools.length > 0 || failedPlan.length > 0 || steps.some((s) => s.kind === 'blocked');
+      const failureNote = executionFailed ? `\n\nהמשימה לא סומנה כהושלמה: ${failedTools.length} פעולות כלי נכשלו, ${failedPlan.length} שלבי תוכנית נכשלו${steps.some((s) => s.kind === 'blocked') ? ', וקיימת פעולה חסומה' : ''}.` : '';
+      const status = pending.length ? 'waiting_approval' : executionFailed ? 'failed' : 'done';
       // Work of several steps always ends with the report, built from what the tools actually returned.
-      const text = withRunReport(res.text, run.goal, await repo.listSteps(db, runId), pending.map((a) => a.summary));
+      const text = withRunReport(res.text + failureNote, run.goal, steps, pending.map((a) => a.summary));
       await repo.addStep(db, { run_id: runId, kind: 'answer', tool: null, input: '', output: text, ok: 1, verified: 0, detail: res.model });
-      await repo.updateRun(db, runId, { status, state: JSON.stringify(state) });
+      await repo.updateRun(db, runId, { status, error: executionFailed && !pending.length ? 'שלב כלי או תוכנית נכשל; נדרש טיפול לפני סימון כהושלם.' : null, state: JSON.stringify(state) });
       deps.onUpdate?.(runId);
       return { runId, status, text };
     }
 
     const responses: Part[] = [];
     for (const call of res.functionCalls) {
+      const beforeTool = await repo.getRun(db, runId);
+      if (beforeTool?.status === 'cancelled' || deps.signal?.aborted) {
+        await repo.updateRun(db, runId, { status: 'cancelled' });
+        return { runId, status: 'cancelled', text: 'המשימה בוטלה לפני ביצוע הפעולה הבאה.' };
+      }
       const tool = TOOL_MAP[call.name];
       const input = JSON.stringify(call.args).slice(0, 4000);
       let payload: Record<string, unknown>;
@@ -211,6 +241,11 @@ export async function decideApproval(deps: AgentDeps, approvalId: number, approv
   const db = deps.db;
   const ap = await repo.getApproval(db, approvalId);
   if (!ap || ap.status !== 'pending') return null;
+  const runBefore = ap.run_id ? await repo.getRun(db, ap.run_id) : null;
+  if (runBefore?.status === 'cancelled') {
+    await repo.transitionApprovalStatus(db, approvalId, 'pending', 'cancelled', 'בוטל עם המשימה', decidedBy);
+    return null;
+  }
   const tool = TOOL_MAP[ap.tool];
   let note: string;
   // Claim the pending approval with a conditional DB update before running any side effect.
@@ -223,8 +258,13 @@ export async function decideApproval(deps: AgentDeps, approvalId: number, approv
       : `[מערכת] המשתמשת דחתה את הפעולה "${ap.summary}". היא לא בוצעה.`;
     if (ap.run_id) await repo.addStep(db, { run_id: ap.run_id, kind: 'rejected', tool: ap.tool, input: ap.args, output: ap.summary, ok: 0, verified: 0, detail: '' });
   } else {
-    const claimed = await repo.transitionApprovalStatus(db, approvalId, 'pending', 'approved', undefined, decidedBy);
+    const claimed = await repo.claimApprovalForExecution(db, approvalId, decidedBy);
     if (!claimed) return null;
+    const stillActive = ap.run_id ? await repo.getRun(db, ap.run_id) : null;
+    if (ap.run_id && (!stillActive || stillActive.status === 'cancelled')) {
+      await repo.transitionApprovalStatus(db, approvalId, 'approved', 'cancelled', 'בוטל עם המשימה', decidedBy);
+      return null;
+    }
     let r: ToolResult;
     try { r = await tool.execute(JSON.parse(ap.args), { ...deps, runId: ap.run_id }); } catch (e: any) { r = { ok: false, message: String(e?.message ?? e), verified: false, verifyDetail: '' }; }
     await repo.transitionApprovalStatus(db, approvalId, 'approved', r.ok ? 'executed' : 'failed', r.message);
@@ -245,7 +285,7 @@ export async function decideApproval(deps: AgentDeps, approvalId: number, approv
 
 export async function cancelRun(db: Db, runId: number) {
   await repo.updateRun(db, runId, { status: 'cancelled' });
-  for (const a of await repo.listApprovals(db, 'pending')) if (a.run_id === runId) await repo.setApprovalStatus(db, a.id, 'rejected', 'בוטל עם המשימה');
+  for (const a of await repo.listApprovals(db, 'pending')) if (a.run_id === runId) await repo.transitionApprovalStatus(db, a.id, 'pending', 'cancelled', 'בוטל עם המשימה');
 }
 
 

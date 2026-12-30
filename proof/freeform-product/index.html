@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f6f2">
+  <meta name="description" content="תיאום חכם, הוגן ושקוף של רכב משפחתי אחד.">
+  <title>בדרך שלנו — מתאמים נסיעה, לא מתווכחים</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%23285f49'/%3E%3Cpath d='M9 28.5 12.7 16a5 5 0 0 1 4.8-3.6h13a5 5 0 0 1 4.8 3.6L39 28.5v8h-30z' fill='none' stroke='white' stroke-width='2.5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="rail" aria-label="ניווט ראשי">
+      <a class="brand" href="#week" aria-label="בדרך שלנו — לשבוע">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none"><path d="M9 28.5 12.7 16a5 5 0 0 1 4.8-3.6h13a5 5 0 0 1 4.8 3.6L39 28.5v8a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-2H15v2a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-8Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M13 25h22M17 31h.01M31 31h.01" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="m20 7 4-3 4 3" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span><strong>בדרך שלנו</strong><small>הרכב של כולנו</small></span>
+      </a>
+      <nav class="rail-nav" aria-label="מסכים">
+        <button class="nav-link is-active" type="button" data-screen-target="week" aria-current="page"><span class="nav-icon" aria-hidden="true">◷</span><span>השבוע</span><span class="nav-count" id="nav-conflict-count">0</span></button>
+        <button class="nav-link" type="button" data-screen-target="requests"><span class="nav-icon" aria-hidden="true">↔</span><span>בקשות</span><span class="nav-count" id="nav-pending-count">0</span></button>
+        <button class="nav-link" type="button" data-screen-target="assistant"><span class="nav-icon" aria-hidden="true">✳</span><span>מתכננים יחד</span></button>
+      </nav>
+      <div class="rail-bottom">
+        <div class="local-status"><span class="status-dot"></span><span><strong>רק אצלכם</strong><small>הנתונים נשמרים במכשיר</small></span></div>
+        <button class="text-button" id="reset-demo" type="button">איפוס נתוני ההדגמה</button>
+        <small class="privacy-note">מנוע תכנון מקומי, לא מודל שפה. בלי שרת ובלי שליחת מידע.</small>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="topbar-title"><span class="eyebrow">רכב אחד · תיאום אחד</span><h1 id="page-title">השבוע על הכביש</h1></div>
+        <div class="topbar-actions"><span class="week-label">השבוע שלנו</span><button class="primary-button" type="button" data-open-request><span aria-hidden="true">＋</span> בקשה לנסיעה</button></div>
+      </header>
+
+      <section id="screen-week" class="screen" data-product-screen="השבוע" aria-labelledby="page-title">
+        <div class="welcome-line"><div><p class="lede">כל מי שצריך להגיע — והדרך לשם.</p><p class="sublede">בקשה, שעה, פתרון. הכול ברור לפני שיוצאים.</p></div><div class="car-chip"><span class="car-chip-icon" aria-hidden="true">⌁</span><span><strong>הרכב המשפחתי</strong><small>זמין לפי הלוח המשותף</small></span></div></div>
+        <div class="week-strip" id="week-strip" role="group" aria-label="בחירת יום בשבוע"></div>
+        <div class="week-layout">
+          <section class="schedule-panel" aria-labelledby="schedule-heading">
+            <div class="section-heading"><div><span class="eyebrow" id="selected-day-kicker">היום שלנו</span><h2 id="schedule-heading">המסלול של היום</h2></div><span id="day-ride-count" class="count-pill">0 נסיעות</span></div>
+            <div id="conflict-banner" class="conflict-banner" hidden></div>
+            <div id="day-schedule" class="day-schedule"></div>
+          </section>
+          <aside class="side-column">
+            <section class="request-card" aria-labelledby="next-request-heading"><div class="section-heading compact"><div><span class="eyebrow">צריך את הרכב?</span><h2 id="next-request-heading">מגישים בקשה</h2></div><span class="request-glyph" aria-hidden="true">↗</span></div>
+              <p class="muted small-copy">הבקשה נכנסת ללוח. אם יש חפיפה, נציע שעה פנויה לפני אישור.</p>
+              <button class="outline-button full-width" type="button" data-open-request>＋ בקשה חדשה</button>
+              <div class="divider"></div><div class="mini-stat-row"><span>התנגשויות פתוחות</span><strong id="conflict-stat">0</strong></div><div class="mini-stat-row"><span>ממתינות לתיאום</span><strong id="pending-stat">0</strong></div>
+            </section>
+            <section class="helper-card" data-product-signature="מתכננת מקומית לפתרון חפיפות"><div class="helper-mark" aria-hidden="true">✳</div><div><span class="eyebrow">מתכננים יחד</span><h2>אפשר למצוא דרך</h2><p>העוזרת בודקת את הלוח, מזהה חפיפות ומציעה חלון פנוי.</p><button class="inline-link" type="button" data-screen-target="assistant">לשאול על הלוח <span aria-hidden="true">←</span></button></div></section>
+          </aside>
+        </div>
+      </section>
+
+      <section id="screen-requests" class="screen" data-product-screen="בקשות" aria-labelledby="requests-heading" hidden>
+        <div class="page-intro"><span class="eyebrow">מסכימים לפני שמתניעים</span><h2 id="requests-heading">בקשות שצריכות תיאום</h2><p>כל בקשה נשארת גלויה עד שיש לה שעה שמתאימה לכולם.</p></div>
+        <div id="requests-list" class="requests-list"></div>
+        <button class="outline-button" type="button" data-open-request>＋ להוסיף בקשה ללוח</button>
+      </section>
+
+      <section id="screen-assistant" class="screen" data-product-screen="מתכננים יחד" aria-labelledby="assistant-heading" hidden>
+        <div class="page-intro"><span class="eyebrow">תכנון מבוסס אילוצים</span><h2 id="assistant-heading">בואו נמצא חלון שמתאים</h2><p>שאלו על השבוע. התשובה מחושבת מהמועדים שכבר מופיעים בלוח הזה.</p></div>
+        <div class="assistant-layout">
+          <section class="conversation" data-product-signature="חלונות חלופיים לפי אילוצי המשפחה" aria-label="שיחה עם העוזרת המקומית">
+            <div class="assistant-disclosure"><span class="helper-mark" aria-hidden="true">✳</span><div><strong>עוזרת תכנון מקומית</strong><small>מנוע אילוצים מקומי · לא מודל שפה · המידע לא יוצא מהמכשיר</small></div><span class="local-badge">מקומי</span></div>
+            <div id="conversation-log" class="conversation-log" aria-live="polite" aria-relevant="additions text"></div>
+            <div class="suggested-prompts" aria-label="שאלות לדוגמה">
+              <button class="prompt-chip" type="button" data-prompt="איך נפתור את ההתנגשות ביום חמישי?">איך פותרים את ההתנגשות?</button>
+              <button class="prompt-chip" type="button" data-prompt="מתי יש חלון פנוי ביום חמישי?">מתי פנוי בחמישי?</button>
+              <button class="prompt-chip" type="button" data-prompt="מה חשוב לדעת על השבוע הזה?">סיכום השבוע</button>
+            </div>
+            <form id="assistant-form" class="assistant-form"><label class="sr-only" for="assistant-input">שאלה על תיאום הנסיעות</label><input id="assistant-input" name="question" autocomplete="off" maxlength="240" placeholder="למשל: מי יכול להזיז את הנסיעה בחמישי?" required><button class="send-button" type="submit" aria-label="שליחת שאלה"><span aria-hidden="true">↑</span></button></form>
+          </section>
+          <aside class="planner-note"><div class="planner-note-icon" aria-hidden="true">⌗</div><h3>איך ההצעה נוצרת?</h3><p>העוזרת משווה בין שעות הבקשות לבין החלונות הפנויים ברכב, שומרת על בקשות שאי אפשר להזיז ומעדיפה את החלופה הקרובה ביותר.</p><div class="note-rule"></div><small>היא לא שולחת הודעות לבני המשפחה ולא משנה את הלוח בלי לחיצה שלכם.</small></aside>
+        </div>
+      </section>
+
+      <footer class="app-footer"><span>בדרך שלנו</span><span>תיאום משפחתי, בלי עוד שרשור.</span><span class="save-indicator" id="save-indicator"><span class="status-dot"></span> נשמר במכשיר</span></footer>
+    </main>
+  </div>
+
+  <dialog id="request-dialog" class="request-dialog" aria-labelledby="dialog-title">
+    <form id="request-form" method="dialog" novalidate>
+      <div class="dialog-heading"><div><span class="eyebrow">בקשה ללוח המשותף</span><h2 id="dialog-title">מתי צריך את הרכב?</h2></div><button class="close-button" type="button" id="close-dialog" aria-label="סגירה">×</button></div>
+      <div class="form-grid">
+        <label class="field"><span>מי נוסע?</span><input name="person" required maxlength="36" placeholder="שם בן או בת המשפחה"></label>
+        <label class="field"><span>לאן / בשביל מה?</span><input name="purpose" required maxlength="70" placeholder="למשל: איסוף מחוג"></label>
+        <label class="field"><span>באיזה יום?</span><select name="day" required></select></label>
+        <div class="time-fields"><label class="field"><span>יציאה</span><input name="start" type="time" value="16:00" required></label><label class="field"><span>חזרה משוערת</span><input name="end" type="time" value="17:00" required></label></div>
+        <label class="field"><span>כמה אפשר להזיז?</span><select name="flexibility"><option value="fixed">השעה קבועה</option><option value="30">אפשר להזיז עד חצי שעה</option><option value="60" selected>אפשר להזיז עד שעה</option><option value="any">השעה גמישה</option></select></label>
+      </div>
+      <p id="form-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="quiet-button" type="button" id="cancel-dialog">ביטול</button><button class="primary-button" type="submit">הוספת הבקשה</button></div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="app.js" defer></script>
+</body>
+</html>
