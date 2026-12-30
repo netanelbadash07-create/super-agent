@@ -1311,13 +1311,14 @@ export const TOOLS: ToolDef[] = [
           sourceUrl: entry.sourceUrl,
         }));
         return ok(
-          `נמצאו ${result.returnedCount} כלים ושירותים מתוך קטלוג מקור שמצהיר על ${result.sourceCount} רשומות. אלה רישומי גילוי ממקור חיצוני, לא בדיקת API חיה ולא הצעת מחיר.`,
+          `נמצאו ${result.returnedCount} כלים ושירותים מתוך קטלוג מקור שמצהיר על ${result.sourceCount} רשומות. Data from Swarmnest. אלה רישומי גילוי ממקור חיצוני, לא בדיקת API חיה ולא הצעת מחיר.`,
           {
             entries,
             sourceCount: result.sourceCount,
             returnedCount: result.returnedCount,
             sourceGeneratedAt: result.sourceGeneratedAt,
             sourceUrl: result.sourceUrl,
+            attribution: 'Data from Swarmnest',
             complete: result.isComplete,
           },
           false,
