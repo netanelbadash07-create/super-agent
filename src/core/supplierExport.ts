@@ -17,10 +17,10 @@ export async function exportSupplierHistoryFile(): Promise<{ count: number; name
     ['מטבע', 'currency'], ['כמות', 'quantity'], ['יחידה', 'unit'],
     ['מחיר אומת', 'verified'], ['נבדק בתאריך', 'checked_at'], ['מועדף', 'favorite'],
   ];
-  const csv = '\\uFEFF' + [
+  const csv = '\uFEFF' + [
     columns.map(([label]) => csvCell(label)).join(','),
     ...rows.map((row) => columns.map(([, key]) => csvCell(row[key])).join(',')),
-  ].join('\\r\\n');
+  ].join('\r\n');
   const day = new Date().toISOString().slice(0, 10);
   const name = `supplier-history-${day}.csv`;
   const uri = await device.writeFile(name, csv);
