@@ -1,5 +1,5 @@
 import { parseFileBlocks, staticCheck, securityCheck, utf8ByteLength, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, VISUAL_FINISH_CONTRACT, PRODUCT_DISCOVERY_CONTRACT, type Checkpoint } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, fixCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, auditDesignCraft, buildDesignBlueprint, parseQualityScores, qualityScoreIssues, QUALITY_SCORE_BAR, VISUAL_FINISH_CONTRACT, PRODUCT_DISCOVERY_CONTRACT, type Checkpoint } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -989,5 +989,128 @@ describe('freeform product intelligence', () => {
   test('keeps genuinely new ideas open instead of forcing a known category', () => {
     expect(productPlaybookFor('מערכת חדשה לתיאום החלפת כישורים בין שכנים'))
       .toContain('אין להניח קטגוריה מוכרת');
+  });
+});
+
+describe('builder quality gate and design-elevation rewrite loop', () => {
+  test('parseQualityScores validates 5-axis 1-10 rubric and qualityScoreIssues enforces >= 8 bar', () => {
+    const low = parseQualityScores({ originality: 5, design: 4, completeness: 5, interaction: 5, mobile: 6 });
+    expect(low).toEqual({ originality: 5, design: 4, completeness: 5, interaction: 5, mobile: 6 });
+    const issues = qualityScoreIssues(low, ['הוסף היררכיית טיפוגרפיה ו־:root design tokens']);
+    expect(issues).toHaveLength(5);
+    expect(issues.every((i) => i.severity === 'major')).toBe(true);
+    expect(issues.find((i) => i.message.includes('עיצוב'))?.file).toBe('styles.css');
+    expect(issues.find((i) => i.message.includes('עיצוב'))?.message).toContain(':root design tokens');
+
+    const passing = parseQualityScores({ originality: 8, design: 9, completeness: 8, interaction: 8.5, mobile: 8 });
+    expect(qualityScoreIssues(passing)).toEqual([]);
+    expect(() => parseQualityScores({ originality: 11, design: 8, completeness: 8, interaction: 8, mobile: 8 })).toThrow('ציון לא תקין');
+  });
+
+  test('auditDesignCraft catches shallow CSS missing tokens, breakpoints, states, SVG and planned palette', () => {
+    const shallow = auditDesignCraft({ ...SPEC, design: DESIGN_OBJECT } as any, parseFileBlocks(files(GOOD_JS)));
+    expect(shallow.cssVarCount).toBe(0);
+    expect(shallow.mediaQueryCount).toBe(0);
+    expect(shallow.hasReducedMotion).toBe(false);
+    expect(shallow.svgCount).toBe(0);
+    expect(shallow.usesPlannedPrimary).toBe(false);
+    expect(shallow.findings.length).toBeGreaterThanOrEqual(6);
+
+    const richCss = `:root{--bg:#ffffff;--surface:#f8fafc;--text:#111827;--muted:#4b5563;--primary:#0f766e;--accent:#f59e0b;--radius:14px}
+      body{background:var(--bg);color:var(--text)} .a{padding:1px}.b{padding:2px}.c{padding:3px}.d{padding:4px}.e{padding:5px}.f{padding:6px}.g{padding:7px}.h{padding:8px}.i{padding:9px}.j{padding:10px}.k{padding:11px}.l{padding:12px}.m{padding:13px}.n{padding:14px}.o{padding:15px}.p{padding:16px}.q{padding:17px}
+      button:hover{opacity:.9} button:focus-visible{outline:2px solid var(--primary)} button:disabled{opacity:.4}
+      @media (min-width:768px){main{display:grid}} @media (prefers-reduced-motion:reduce){*{transition:none}}`;
+    const richHtml = GOOD_HTML.replace('<h1>', '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg><h1>');
+    const rich = auditDesignCraft({ ...SPEC, design: DESIGN_OBJECT } as any, [
+      { path: 'index.html', content: richHtml },
+      { path: 'styles.css', content: richCss },
+      { path: 'app.js', content: GOOD_JS },
+    ]);
+    expect(rich.findings).toEqual([]);
+  });
+
+  test('buildDesignBlueprint supplies exact CSS tokens and contract markers derived from spec', () => {
+    const bp = buildDesignBlueprint({ ...SPEC, design: DESIGN_OBJECT } as any);
+    expect(bp).toContain('--primary: #0f766e');
+    expect(bp).toContain('--bg: #ffffff');
+    expect(bp).toContain('data-product-screen="ראשי"');
+    expect(bp).toContain('data-product-signature="ציר-זמן-מודגש"');
+    expect(bp).toContain('data-product-signature="תור-מעקבים-לפי-דחיפות"');
+  });
+
+  test('runQa fails closed when any 5-axis quality score is below 8 even with empty issues', async () => {
+    const db = await testDb();
+    const f = fakeGemini([textReply(JSON.stringify({
+      summary: 'האפליקציה עובדת אך העיצוב שטוח וגנרי',
+      scores: { originality: 5, design: 4, completeness: 5, interaction: 5, mobile: 6 },
+      design_fixes: ['בנה היררכיה טיפוגרפית ברורה ומערכת צבעי משטח ב־styles.css'],
+      issues: [],
+    }))]);
+    const deps = {
+      db, engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} }),
+      runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {},
+    } as any;
+    const report = await runQa(deps, 1, { ...SPEC, design: DESIGN_OBJECT } as any, parseFileBlocks(files(GOOD_JS)));
+    expect(report.passed).toBe(false);
+    expect(report.scores?.design).toBe(4);
+    expect(report.issues.filter((i) => i.severity === 'major' && i.message.includes(`מתחת לרף ${QUALITY_SCORE_BAR}`))).toHaveLength(5);
+  });
+
+  test('testAndFix elevates design with designer persona, higher temperature, scores, audit and review history', async () => {
+    const calls: any[] = [];
+    const responses = [
+      JSON.stringify(SPEC),
+      DESIGN,
+      files(GOOD_JS),
+      JSON.stringify({
+        summary: 'העיצוב דל מדי וחסרים design tokens ו־@media',
+        scores: { originality: 5, design: 4, completeness: 5, interaction: 5, mobile: 6 },
+        design_fixes: ['הגדר :root tokens והוסף breakpoint ל־768px'],
+        issues: [{ severity: 'major', file: 'styles.css', message: 'עיצוב בסיסי מדי' }],
+      }),
+      files(GOOD_JS),
+      JSON.stringify({
+        summary: 'שדרוג עיצוב ומובייל עבר מעל רף 8',
+        scores: { originality: 8, design: 9, completeness: 8, interaction: 8, mobile: 9 },
+        design_fixes: [],
+        issues: [],
+      }),
+    ];
+    const db = await testDb();
+    const logs: string[] = [];
+    const deps = {
+      db,
+      engine: () => ({
+        generate: async (req: any) => {
+          calls.push(req);
+          return { text: responses.shift() ?? '' };
+        },
+      }),
+      runtimeTest: (html: string) => jsdomRuntimeTest(html),
+      log: async (line: string) => { logs.push(line); },
+      isCancelled: async () => false,
+      saveCheckpoint: async () => {},
+    } as any;
+    const p = await repo.createBuilderProject(db, 'אפליקציה חדשה', 'ניהול לקוחות');
+    const report = await buildApp(deps, p.id, {});
+    expect(report.passed).toBe(true);
+    expect(report.scores?.design).toBe(9);
+    const fixReq = calls[4];
+    expect(fixReq.temperature).toBeGreaterThanOrEqual(0.4);
+    expect(fixReq.system).toContain('מעצב מוצר בכיר UX/UI');
+    const fixPrompt = fixReq.contents[0].parts[0].text;
+    expect(fixPrompt).toContain('עיצוב 4');
+    expect(fixPrompt).toContain('ממצאי ביקורת CSS ועיצוב מדודים');
+    expect(fixPrompt).toContain('הגדר :root tokens');
+    expect(logs.some((l) => l.includes('שדרוג עיצוב ו־CSS'))).toBe(true);
+  });
+
+  test('runtimeIssues flags 360px horizontal overflow as a blocking mobile failure', () => {
+    const issues = runtimeIssues({
+      errors: [], consoleErrors: [], clicked: 2, effectiveClicks: 2, inputs: 1, forms: 0,
+      title: 'בדיקה', textLength: 100, buttons: 2, done: true,
+      viewportWidth: 360, overflowPx: 42, horizontalOverflow: true,
+    });
+    expect(issues.some((i) => i.severity === 'major' && i.file === 'styles.css' && i.message.includes('גלילה אופקית'))).toBe(true);
   });
 });
