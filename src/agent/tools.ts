@@ -1,5 +1,7 @@
 import type { Db, Task } from '../db/types';
 import * as repo from '../db/repo';
+import { saveSupplierSearch } from '../db/supplierHistory';
+import { emitChange } from '../core/bus';
 import type { AiEngine, FunctionDeclaration } from '../ai/gemini';
 import { AiError } from '../ai/gemini';
 import { PhoneController, SYSTEM_BUTTONS, BUTTON_HE, isSensitiveApp, type ScreenRead } from './phoneControl';
@@ -584,6 +586,8 @@ export const TOOLS: ToolDef[] = [
           }
         }));
         const verified = results.filter((r) => r.pageStatus === 200 && r.listedPrice !== 'לא ידוע');
+        const history = await saveSupplierSearch(ctx.db, { product, checkedAt, requestedQuantity: requestedQty, requestedUnit: str(a.unit, 'לא ידוע'), results });
+        emitChange();
         return ok(`נמצאו ${sources.length} מקורות; ${verified.length} דפים הציגו מחיר קריא שאומת בטקסט הדף`, {
           product, requestedQuantity: requestedQty ?? 'לא ידוע', requestedUnit: str(a.unit, 'לא ידוע'), checkedAt,
           results, searchSummary: search.text,
