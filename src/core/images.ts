@@ -1,6 +1,6 @@
 // Section 31: creating pictures for free. Pollinations is a free image service that needs no account or key.
 // The picture is saved in the file center like any other file.
-import { bytesToBase64, MAX_IMAGE_BYTES } from '../lib/b64';
+import { base64ToBytes, bytesToBase64, MAX_IMAGE_BYTES } from '../lib/b64';
 import { isBrowserApp, cloudflareRelayOn, cloudflareRelayUrl } from '../ai/providers';
 
 export const IMAGE_HOST = 'image.pollinations.ai';
@@ -149,12 +149,124 @@ export async function generateImage(prompt: string, opts: { width?: number; heig
   throw new Error(`לא הצלחתי ליצור תמונה. ${errors.map((x) => x.replace(/[.\s]+$/, '')).join(' · ')}.${hint}`);
 }
 
+export const FLUX_KONTEXT_FREE_SPACE_BASE = 'https://black-forest-labs-flux-1-kontext-dev.hf.space';
+export const QWEN_IMAGE_EDIT_FREE_SPACE_BASE = 'https://qwen-qwen-image-edit.hf.space';
+
+export const IMAGE_EDIT_SOURCES = [
+  { id: 'pollinations_kontext', name: 'Pollinations Edit (Kontext / Flux)', needs: 'מפתח sk_ חינמי של Pollinations' },
+  { id: 'flux_kontext_free', name: 'FLUX.1-Kontext Free (עריכת תמונה אמיתית בלי מפתח)', needs: 'חינמי בלי מפתח ובלי חשבון' },
+  { id: 'qwen_image_edit_free', name: 'Qwen-Image-Edit Free (גיבוי חינמי בלי מפתח)', needs: 'חינמי בלי מפתח ובלי חשבון' },
+];
+
+/** Verify downloaded bytes are a real PNG/JPEG/WebP/GIF image, never HTML or JSON error text. */
+export function isValidImageBytes(buf: Uint8Array): boolean {
+  if (buf.length < 1000 || buf.length > MAX_IMAGE_BYTES) return false;
+  const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  const isWebp = buf.length >= 12 && buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 && buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50;
+  const isGif = buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38;
+  return isPng || isJpeg || isWebp || isGif;
+}
+
+function sniffImageMime(buf: Uint8Array, headerMime: string): string {
+  const clean = (headerMime || '').split(';')[0].trim().toLowerCase();
+  if (clean.startsWith('image/')) return clean;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length >= 12 && buf[0] === 0x52 && buf[1] === 0x49 && buf[8] === 0x57 && buf[9] === 0x45) return 'image/webp';
+  return 'image/png';
+}
+
+function extractGradioImageUrl(sseText: string, baseUrl: string): string | null {
+  const lines = sseText.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i].trim();
+    if (!line.startsWith('data:')) continue;
+    try {
+      const parsed = JSON.parse(line.slice(5).trim());
+      const first = Array.isArray(parsed) ? parsed[0] : parsed;
+      const img = first?.image ?? first;
+      const url = typeof img === 'string' ? img : (img?.url ?? (img?.path ? `${baseUrl}/gradio_api/file=${img.path}` : null));
+      if (typeof url === 'string' && /^https?:\/\//i.test(url)) return url;
+    } catch {}
+  }
+  return null;
+}
+
+async function fetchTimed(f: typeof fetch, url: string, init: RequestInit, ms: number): Promise<Response> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try { return await f(url, { ...init, signal: ctrl.signal }); }
+  finally { clearTimeout(t); }
+}
+
+function decodeImageDataUrl(dataUrl: string): { bytes: Uint8Array; mime: string; ext: string } | null {
+  const m = String(dataUrl ?? '').match(/^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!m) return null;
+  const mime = m[1].toLowerCase();
+  const bytes = base64ToBytes(m[2]);
+  if (bytes.length < 100 || bytes.length > MAX_IMAGE_BYTES) return null;
+  const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+  return { bytes, mime, ext };
+}
+
+async function gradioImageEdit(
+  f: typeof fetch,
+  baseUrl: string,
+  kind: 'flux_kontext' | 'qwen_image_edit',
+  source: { bytes: Uint8Array; mime: string; ext: string },
+  instruction: string,
+  seed: number | undefined,
+  ms: number,
+): Promise<ImageResult> {
+  const base = baseUrl.replace(/\/+$/, '');
+  if (typeof FormData === 'undefined' || typeof Blob === 'undefined') throw new Error('אין תמיכה בהעלאת קובץ בסביבה זו');
+  const form = new FormData();
+  form.append('files', new Blob([source.bytes.slice().buffer as ArrayBuffer], { type: source.mime }), `input.${source.ext}`);
+  const upRes = await fetchTimed(f, `${base}/gradio_api/upload`, { method: 'POST', body: form }, Math.min(ms, 30_000));
+  if (!upRes.ok) throw new Error(`שגיאת העלאה ${upRes.status}`);
+  const uploaded = await upRes.json();
+  const uploadedPath = Array.isArray(uploaded) ? uploaded[0] : null;
+  if (typeof uploadedPath !== 'string' || !uploadedPath) throw new Error('לא התקבל נתיב תמונה מהספק');
+  const fileRef = { path: uploadedPath, meta: { _type: 'gradio.FileData' } };
+  const payload = kind === 'flux_kontext'
+    ? [fileRef, instruction.slice(0, 900), seed ?? 0, seed == null, 2.5, 20]
+    : [fileRef, instruction.slice(0, 900), seed ?? 0, seed == null, 4.0, 28, true];
+  const subRes = await fetchTimed(f, `${base}/gradio_api/call/infer`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: payload }),
+  }, Math.min(ms, 30_000));
+  if (!subRes.ok) throw new Error(`שגיאת הגשה ${subRes.status}`);
+  const sub = await subRes.json();
+  const eventId = sub?.event_id;
+  if (!eventId) throw new Error('לא התקבל מזהה משימת עריכה');
+  const sseRes = await fetchTimed(f, `${base}/gradio_api/call/infer/${encodeURIComponent(String(eventId))}`, {}, ms);
+  if (!sseRes.ok) throw new Error(`שגיאת סטטוס ${sseRes.status}`);
+  const sseText = await sseRes.text();
+  if (/event:\s*error/i.test(sseText)) throw new Error('הספק החזיר שגיאת עריכה');
+  const outUrl = extractGradioImageUrl(sseText, base);
+  if (!outUrl) throw new Error('לא הוחזרה תמונה ערוכה מהספק');
+  const imgRes = await fetchTimed(f, outUrl, {}, Math.min(ms, 45_000));
+  if (!imgRes.ok) throw new Error(`שגיאת הורדת תמונה ${imgRes.status}`);
+  const buf = new Uint8Array(await imgRes.arrayBuffer());
+  if (!isValidImageBytes(buf)) throw new Error('הקובץ שהתקבל אינו תמונה תקינה');
+  const mime = sniffImageMime(buf, imgRes.headers.get('content-type') ?? '');
+  return {
+    dataUrl: `data:${mime};base64,${bytesToBase64(buf)}`,
+    bytes: buf.length,
+    mime,
+    source: kind === 'flux_kontext' ? 'FLUX.1-Kontext Free' : 'Qwen-Image-Edit Free',
+  };
+}
+
 /** Word-based image editing using zero-cost / free-tier image-edit models with automatic failover. */
 export async function editImage(
   instruction: string,
   opts: {
     baseDescription?: string;
     sourceImageUrl?: string;
+    sourceImageDataUrl?: string;
     width?: number;
     height?: number;
     seed?: number;
@@ -162,6 +274,8 @@ export async function editImage(
     timeoutMs?: number;
     providers?: ImageKeys[];
     browser?: boolean;
+    kontextBaseUrl?: string;
+    qwenEditBaseUrl?: string;
   } = {},
 ): Promise<ImageResult> {
   const edit = instruction.trim();
@@ -173,6 +287,8 @@ export async function editImage(
   const combinedPrompt = opts.baseDescription?.trim()
     ? `${opts.baseDescription.trim()}, edited as requested: ${edit}`
     : edit;
+
+  // 1. Pollinations true image-to-image edit when user saved a free sk_ key and has an HTTP source URL
   if (pk && opts.sourceImageUrl && /^https?:\/\//i.test(opts.sourceImageUrl)) {
     for (const model of ['kontext', 'flux-klein', 'flux-2-flex']) {
       try {
@@ -182,5 +298,33 @@ export async function editImage(
       } catch {}
     }
   }
+
+  // 2. Real zero-cost keyless image-to-image editing with automatic failover: FLUX.1-Kontext Free -> Qwen-Image-Edit Free
+  let source = opts.sourceImageDataUrl ? decodeImageDataUrl(opts.sourceImageDataUrl) : null;
+  if (!source && opts.sourceImageUrl && /^https?:\/\//i.test(opts.sourceImageUrl)) {
+    try {
+      const r = await fetchTimed(f, opts.sourceImageUrl, {}, Math.min(ms, 30_000));
+      if (r.ok) {
+        const buf = new Uint8Array(await r.arrayBuffer());
+        if (isValidImageBytes(buf)) {
+          const mime = sniffImageMime(buf, r.headers.get('content-type') ?? '');
+          source = { bytes: buf, mime, ext: mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg' };
+        }
+      }
+    } catch {}
+  }
+  if (source) {
+    const editSpaces: { base: string; kind: 'flux_kontext' | 'qwen_image_edit' }[] = [
+      { base: opts.kontextBaseUrl ?? FLUX_KONTEXT_FREE_SPACE_BASE, kind: 'flux_kontext' },
+      { base: opts.qwenEditBaseUrl ?? QWEN_IMAGE_EDIT_FREE_SPACE_BASE, kind: 'qwen_image_edit' },
+    ];
+    for (const sp of editSpaces) {
+      try {
+        return await gradioImageEdit(f, sp.base, sp.kind, source, edit, opts.seed, ms);
+      } catch {}
+    }
+  }
+
+  // 3. Final failover when image-to-image services are unreachable or no source pixels were supplied
   return generateImage(combinedPrompt, { width: w, height: h, seed: opts.seed, fetchImpl: f, timeoutMs: ms, providers: saved, browser: opts.browser });
 }
