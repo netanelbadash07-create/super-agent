@@ -5,7 +5,7 @@ import { Screen, H1, P, Card, Button, Field, Badge, Row, Empty, Chip, he, status
 import { useData } from '../../src/ui/useData';
 import * as repo from '../../src/db/repo';
 import { initServices, kickJobs, loadSettings, freeStudioEngine, freeStudioProviderInfo } from '../../src/core/services';
-import { clarifyingQuestions, withAnswers } from '../../src/builder/pipeline';
+import { clarifyingQuestions, freeformDescriptionIssue, withAnswers } from '../../src/builder/pipeline';
 import { emitChange } from '../../src/core/bus';
 import { C } from '../../src/ui/theme';
 
@@ -41,7 +41,8 @@ export default function Studio() {
 
   const ask = async () => {
     setErr(null);
-    if (desc.trim().length < 10) { setErr('כדאי לתאר את האפליקציה במשפט או שניים לפחות.'); return; }
+    const descriptionIssue = freeformDescriptionIssue(desc);
+    if (descriptionIssue) { setErr(descriptionIssue); return; }
     setAsking(true);
     try {
       const approved = await approveFreeProvider();
@@ -54,7 +55,8 @@ export default function Studio() {
 
   const create = async (approvedSelection?: string) => {
     setErr(null);
-    if (desc.trim().length < 10) { setErr('כדאי לתאר את האפליקציה במשפט או שניים לפחות.'); return; }
+    const descriptionIssue = freeformDescriptionIssue(desc);
+    if (descriptionIssue) { setErr(descriptionIssue); return; }
     if (!await approveFreeProvider(approvedSelection)) return;
     const db = await initServices();
     const p = await repo.createBuilderProject(db, name.trim() || 'אפליקציה חדשה', withAnswers(desc.trim(), qs ?? []));
@@ -69,11 +71,11 @@ export default function Studio() {
     <Screen>
       <H1>סטודיו לבניית אפליקציות</H1>
       <P dim>SUPER AGENT הופך בקשה חופשית לאפליקציה ייחודית, בונה ומריץ בדיקות, ואז נותן לך Preview שאפשר לנסות ולשפר.</P>
-      <P>הצעד הראשון: כתבו במשפט מה רוצים להשיג → לחצו „לבנות” → כשהגרסה מוכנה פתחו „תצוגה מקדימה” ונסו את הכפתורים.</P>
+      <P>הצעד הראשון: כתבו תיאור ממוקד של 5–10 מילים → לחצו „לבנות” → כשהגרסה מוכנה פתחו „תצוגה מקדימה” ונסו את הכפתורים.</P>
       <P dim>הבנייה משתמשת רק בספק Free או Local יחיד, ללא מעבר לספק בתשלום. לפני שליחת הבקשה יוצגו הספק והמודלים; מצב Billing והעלות בפועל אינם נבדקים באפליקציה.</P>
       <Button small kind="ghost" title="בדיקת ספק ומכסה" onPress={() => router.push('/settings/models')} />
       <Card title="אפליקציה חדשה">
-        <Field label="מה לבנות?" value={desc} onChangeText={setDesc} multiline placeholder="למשל: אפליקציה לניהול לקוחות, הכנסות, הוצאות ודוחות" />
+        <Field label="מה לבנות?" value={desc} onChangeText={setDesc} multiline placeholder="למשל: מערכת להזמנות תורים וניהול לקוחות למספרה" />
         <Row style={{ flexWrap: 'wrap' }}>{EXAMPLES.map((e) => <Chip key={e} text={e.slice(0, 32) + '…'} active={desc === e} onPress={() => setDesc(e)} />)}</Row>
         <Field label="שם (לא חובה)" value={name} onChangeText={setName} placeholder="השם ייבחר לבד אם משאירים ריק" />
         {qs ? <View style={{ gap: 6 }}>
