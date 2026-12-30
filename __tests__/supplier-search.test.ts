@@ -57,4 +57,24 @@ describe('supplier_search', () => {
     expect(result.ok).toBe(true);
     expect((result.data as any).results[0]).toMatchObject({ moq: '500 pcs', leadTime: '21 days', finalTotal: 'לא ידוע' });
   });
+
+  it('keeps source price unknown and returns a Hebrew-safe result when the page is offline', async () => {
+    const engine = { models: ['test'], generate: jest.fn().mockResolvedValue({
+      model: 'test', parts: [], functionCalls: [], latencyMs: 1, content: { role: 'model', parts: [] },
+      text: 'נמצא דף מוצר.', sources: [{ title: 'דף ספק', uri: 'https://supplier.example/item' }],
+    }) };
+    const ctx = {
+      db: { get: jest.fn().mockResolvedValue(null), run: jest.fn().mockResolvedValue({ lastId: 1, changes: 1 }) } as any,
+      engine: () => engine as any, device: {} as any, runId: 3,
+      fetchImpl: jest.fn().mockRejectedValue(new Error('network offline')),
+    } as ToolContext;
+    const result = await TOOL_MAP.supplier_search.execute({ product: 'מוצר בדיקה' }, ctx);
+    expect(result.ok).toBe(true);
+    expect(result.verified).toBe(false);
+    expect((result.data as any).results[0]).toMatchObject({
+      listedPrice: 'לא ידוע',
+      finalTotal: 'לא ידוע',
+      evidence: 'לא ניתן לאמת את הדף',
+    });
+  });
 });
