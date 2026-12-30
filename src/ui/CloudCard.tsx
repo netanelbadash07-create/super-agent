@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Card, P, Button, Field, Badge, Row, LoadState } from './kit';
 import { C } from './theme';
-import { cloudSetup, connectCloud, disconnectCloud, syncCloud, restoreFromCloud, cloudOverview, setNightAiKey, DEFAULT_CLOUD_URL, DEFAULT_CLOUD_KEY } from '../core/cloud';
+import { cloudSetup, connectCloud, disconnectCloud, syncCloud, restoreFromCloud, cloudOverview, setNightAiKey, deleteCloudData, DEFAULT_CLOUD_URL, DEFAULT_CLOUD_KEY } from '../core/cloud';
+import { rememberApprover, savedApprover } from '../core/actions';
 import { CloudError } from '../cloud/client';
 import { useData } from './useData';
 import * as repo from '../db/repo';
@@ -13,6 +14,10 @@ export function CloudCard() {
   const [anon, setAnon] = useState(DEFAULT_CLOUD_KEY);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [who, setWho] = useState('');
+  const [delText, setDelText] = useState('');
+  React.useEffect(() => { savedApprover().then(setWho).catch(() => {}); }, []);
   const [st, reload, err_st] = useData(async (db) => {
     const s = await cloudSetup();
     const ov = s.enabled ? await cloudOverview() : { status: null, jobs: [], error: null };
@@ -36,7 +41,9 @@ export function CloudCard() {
         <Field label="כתובת הפרויקט" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} />
         <Field label="מפתח ציבורי (Publishable)" value={anon} onChangeText={setAnon} autoCapitalize="none" autoCorrect={false} />
         <P dim>הכתובת והמפתח הציבורי כבר ממולאים לפרויקט שלך. זה מפתח ציבורי שמותר שיהיה באפליקציה; הנתונים מוגנים במפתח פרטי שנוצר בטלפון.</P>
-        <Button title="לחבר את הענן" busy={busy === 'connect'} disabled={!url.trim() || !anon.trim()} onPress={() => act('connect', async () => { const t = await connectCloud(url, anon); await syncCloud(); return t; })} />
+        <Field label="מי מאשר/ת את הסנכרון?" value={who} onChangeText={setWho} autoCorrect={false} />
+        <Button small kind="quiet" title={consent ? '✓ אני מסכים/ה לסנכרון הנתונים לענן' : 'אני מסכים/ה לסנכרון הנתונים לענן'} onPress={() => setConsent(!consent)} />
+        <Button title="לחבר את הענן" busy={busy === 'connect'} disabled={!url.trim() || !anon.trim() || !consent || !who.trim()} onPress={() => act('connect', async () => { const name = await rememberApprover(who); const t = await connectCloud(url, anon, { sync: true, decidedBy: { id: name, label: name }, at: new Date().toISOString() }); await syncCloud(); return t; })} />
       </> : <>
         {s ? <P dim>בענן: {s.records} רשומות · {s.jobs_queued} עבודות בתור · {s.jobs_done} הסתיימו · {s.approvals_pending} מחכות לאישור</P> : null}
         <P dim>{st.last ? `סנכרון אחרון: ${new Date(st.last).toLocaleString('he-IL')}` : 'עוד לא סונכרן.'} הסנכרון רץ לבד כל 5 דקות ובכל פתיחה.</P>
@@ -55,6 +62,12 @@ export function CloudCard() {
           </Row>
         </View>
       </>}
+      {on ? <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8 }}>
+        <P dim>מחיקת כל נתוני הענן של המכשיר. כדי לאשר, הקלידו בדיוק: מחק נתוני ענן</P>
+        <Field label="מי מוחק/ת?" value={who} onChangeText={setWho} autoCorrect={false} />
+        <Field label="אישור מחיקה" value={delText} onChangeText={setDelText} autoCorrect={false} />
+        <Button small kind="danger" title="למחוק את נתוני הענן" busy={busy === 'delcloud'} disabled={delText.trim() !== 'מחק נתוני ענן' || !who.trim()} onPress={() => act('delcloud', async () => { await deleteCloudData(await rememberApprover(who), delText); setDelText(''); return 'נתוני הענן נמחקו ואומתו בשרת.'; })} />
+      </View> : null}
       {msg ? <P style={{ color: msg.ok ? C.success : C.danger }}>{msg.text}</P> : null}
     </Card>
   );

@@ -214,6 +214,14 @@ export function aiChain(purpose: 'chat' | 'studio' = 'chat') {
 }
 
 /** The chat engine: primary first, then only free/local backups with fresh live proof. */
+/** Incognito engine: no daily-cap claim and no ai_calls row, so a secret chat leaves no DB residue. */
+export function incognitoEngine(signal?: AbortSignal): AiEngine {
+  const s = settingsCache;
+  return new ChainEngine(orderProvidersWithProof(s?.providers ?? [], s?.primary ?? 'gemini', freshProvenSet()), {
+    timeoutMs: (s?.timeoutSec ?? 60) * 1000, signal,
+  });
+}
+
 export function engine(signal?: AbortSignal, purpose: 'chat' | 'studio' = 'chat'): AiEngine {
   const s = settingsCache;
   const list = (s?.providers ?? []).map((c) => (c.id === 'gemini' && purpose === 'studio' && s?.studioModels?.length ? { ...c, models: s.studioModels } : c));

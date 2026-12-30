@@ -209,7 +209,7 @@ test('sensitive action waits for approval and runs only after approval', async (
   expect(device.log).toEqual([]);
   const [ap] = await repo.listApprovals(db, 'pending');
   expect(ap.tool).toBe('share_text');
-  const after = await decideApproval(deps as any, ap.id, true);
+  const after = await decideApproval(deps as any, ap.id, true, { id: "test-user", label: "בודק" });
   expect(device.log).toEqual(['share:הצעת מחיר']);
   expect(after!.status).toBe('done');
   expect((await repo.getApproval(db, ap.id))!.status).toBe('executed');
@@ -224,8 +224,8 @@ test('concurrent approval requests execute a sensitive action only once', async 
   await startRun(deps as any, null, 'שתף את המסמך');
   const [ap] = await repo.listApprovals(db, 'pending');
   const results = await Promise.all([
-    decideApproval(deps as any, ap.id, true),
-    decideApproval(deps as any, ap.id, true),
+    decideApproval(deps as any, ap.id, true, { id: "test-user", label: "בודק" }),
+    decideApproval(deps as any, ap.id, true, { id: "test-user", label: "בודק" }),
   ]);
   expect(results.filter(Boolean)).toHaveLength(1);
   expect(device.log).toEqual(['share:מסמך חשוב']);
@@ -237,7 +237,7 @@ test('approval cannot execute after its run is cancelled and is not recorded as 
   const out = await startRun(deps as any, null, 'שתף את הטקסט');
   const [approval] = await repo.listApprovals(db, 'pending');
   await repo.updateRun(db, out.runId, { status: 'cancelled' });
-  expect(await decideApproval(deps as any, approval.id, true)).toBeNull();
+  expect(await decideApproval(deps as any, approval.id, true, { id: "test-user", label: "בודק" })).toBeNull();
   expect(device.log).toEqual([]);
   expect((await repo.getApproval(db, approval.id))!.status).toBe('cancelled');
 });
@@ -250,7 +250,7 @@ test('rejected action never runs', async () => {
   ]);
   await startRun(deps as any, null, 'שלח מייל');
   const [ap] = await repo.listApprovals(db, 'pending');
-  const after = await decideApproval(deps as any, ap.id, false);
+  const after = await decideApproval(deps as any, ap.id, false, { id: "test-user", label: "בודק" });
   expect(device.log).toEqual([]);
   expect(after!.text).toBe('בסדר, לא שלחתי.');
   expect((await repo.getApproval(db, ap.id))!.status).toBe('rejected');

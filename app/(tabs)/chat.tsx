@@ -8,7 +8,7 @@ import { useData } from '../../src/ui/useData';
 import { RunCard } from '../../src/ui/RunCard';
 import * as repo from '../../src/db/repo';
 import { initServices, device, loadSettings, hasAi } from '../../src/core/services';
-import { sendToAgent } from '../../src/core/actions';
+import { sendToAgent, sendIncognito } from '../../src/core/actions';
 import { pickAttachment, type Picked } from '../../src/core/pick';
 import { emitChange } from '../../src/core/bus';
 import { MicButton } from '../../src/ui/MicButton';
@@ -24,6 +24,8 @@ export default function Chat() {
   const [att, setAtt] = useState<Picked | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [manage, setManage] = useState(false);
+  const [incognito, setIncognito] = useState(false);
+  const [secretMsgs, setSecretMsgs] = useState<{ role: 'user' | 'assistant'; text: string }[]>([]);
   const listRef = useRef<FlatList>(null);
   const params = useLocalSearchParams<{ prompt?: string }>();
   useEffect(() => { if (typeof params.prompt === 'string' && params.prompt) setText(params.prompt); }, [params.prompt]);
@@ -57,14 +59,22 @@ export default function Chat() {
 
   const send = async (t = text) => {
     const body = t.trim();
-    if (!body || !convId || sending) return;
+    if (!body || sending || (!incognito && !convId)) return;
     setErr(null);
     const s = await loadSettings();
     if (!hasAi(s)) { setErr('צריך קודם לחבר מודל במנהל המודלים בהגדרות.'); return; }
     setText(''); setSending(true);
     const a = att; setAtt(null);
     if (voice) awaitingSpeech.current = msgs?.length ? msgs[msgs.length - 1].id : 0;
-    try { await sendToAgent(convId, body, a ? [a.part] : [], a ? [a.name] : []); }
+    try {
+      if (incognito) {
+        if (a) { setErr('במצב חסוי אי אפשר לצרף קובץ.'); return; }
+        const hist = secretMsgs;
+        setSecretMsgs([...hist, { role: 'user', text: body }]);
+        const reply = await sendIncognito(hist, body);
+        setSecretMsgs([...hist, { role: 'user', text: body }, { role: 'assistant', text: reply }]);
+      } else await sendToAgent(convId!, body, a ? [a.part] : [], a ? [a.name] : []);
+    }
     catch (e: any) { setErr(String(e?.message ?? e)); }
     finally { setSending(false); }
   };
@@ -87,13 +97,14 @@ export default function Chat() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             <Chip text="+ שיחה חדשה" onPress={newConv} />
             <Chip text="☰ ניהול שיחות" active={manage} onPress={() => setManage(!manage)} />
+            <Chip text={incognito ? '🕶 חסוי פעיל: לא נשמר, לא מסונכרן' : '🕶 מצב חסוי'} active={incognito} onPress={() => { if (incognito) setSecretMsgs([]); setIncognito(!incognito); }} />
             {convs?.map((c) => <Chip key={c.id} text={c.title} active={c.id === convId} onPress={() => setConvId(c.id)} />)}
           </ScrollView>
           {manage ? <ScrollView style={{ maxHeight: 420 }}><ConversationManager current={convId} onOpen={setConvId} onClose={() => setManage(false)} /></ScrollView> : null}
         </View>
         <FlatList
           ref={listRef}
-          data={msgs ?? []}
+          data={incognito ? secretMsgs.map((m, i) => ({ id: -i - 1, role: m.role, text: m.text, run_id: null })) as any : msgs ?? []}
           keyExtractor={(m) => String(m.id)}
           contentContainerStyle={{ padding: S.lg, gap: S.md }}
           ListEmptyComponent={

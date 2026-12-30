@@ -19,6 +19,7 @@ import { isImageDoc, imageMime, isVideoDataUrl, videoMime } from '../lib/b64';
 import { chartProblem, chartSvg, parseChart, type ChartSpec, type ChartType } from '../lib/chart';
 import { planVideo, parseStoryboard, totalSeconds, addScenePictures, addSceneVoices, generateLiveVideo } from '../core/video';
 import { narrate, hasVoice } from '../core/speech';
+import { needsApprovalGate } from '../core/privacy';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
 export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | 'documents';
@@ -987,6 +988,7 @@ async function relocate(c: PhoneController, index: number, label: string): Promi
 export function decide(tool: ToolDef, mode: PhoneMode, autoAllowed: string[]): ApprovalDecision {
   if (levelOf(tool) === 3) return tool.category === 'phone' && mode === 'view' ? 'blocked' : 'ask';
   if (tool.category === 'phone' && mode === 'view' && tool.risk !== 'safe') return 'blocked';
+  if (needsApprovalGate(tool)) return 'ask';
   if (tool.risk === 'safe') return 'run';
   if (tool.risk === 'always_approval') return 'ask';
   if (tool.category === 'phone' && mode === 'auto' && autoAllowed.includes(tool.name)) return 'run';

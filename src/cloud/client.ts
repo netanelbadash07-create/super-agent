@@ -13,7 +13,7 @@ export type Fetch = (url: string, init: { method: string; headers: Record<string
 // Only app-facing RPCs belong in the mobile client. Worker/admin RPCs must stay server-side.
 export const APP_CLOUD_RPCS = [
   'sa_register', 'sa_status', 'sa_push', 'sa_pull', 'sa_enqueue', 'sa_jobs',
-  'sa_cancel_job', 'sa_approvals', 'sa_decide', 'sa_morning_report', 'sa_set_ai_key',
+  'sa_cancel_job', 'sa_approvals', 'sa_decide', 'sa_morning_report', 'sa_set_ai_key', 'sa_delete_account_data',
 ] as const;
 export type AppCloudRpc = typeof APP_CLOUD_RPCS[number];
 
