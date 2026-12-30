@@ -6,6 +6,8 @@ import { initServices, kickJobs, device } from './services';
 import { runDueAutomations } from './automations';
 import { syncCloud } from './cloud';
 import { backgroundTick } from './backgroundTick';
+import { checkAllPublicConnectors } from './connectorHealth';
+import { tokenStore } from './tokenStore';
 
 export const BG_TASK = 'super-agent-every-15-minutes';
 
@@ -14,7 +16,22 @@ if (Platform.OS === 'android') {
     try {
       const db = await initServices();
       kickJobs();
-      await backgroundTick({ db, runDueAutomations, syncCloud, control: device.control, notifyNow: device.notifyNow });
+      await backgroundTick({
+        db,
+        runDueAutomations,
+        syncCloud,
+        control: device.control,
+        notifyNow: device.notifyNow,
+        checkConnectors: async () => {
+          const r = await checkAllPublicConnectors(db, tokenStore);
+          return {
+            skipped: r.skipped,
+            working: r.summary.working,
+            waiting: r.summary.waiting,
+            blocked: r.entries.filter((e) => e.status === 'blocked').map((e) => ({ name: e.name, reason: e.reason })),
+          };
+        },
+      });
       return BackgroundTask.BackgroundTaskResult.Success;
     } catch {
       return BackgroundTask.BackgroundTaskResult.Failed;

@@ -533,6 +533,10 @@ export async function connectorUsageSummary(db: Db, connector: string): Promise<
   const last = await db.get<ConnectorUsageRow>('SELECT * FROM connector_usage WHERE connector = ? ORDER BY id DESC LIMIT 1', [connector]);
   return { count: agg?.count ?? 0, okCount: agg?.ok_count ?? 0, lastAt: last?.created_at ?? null, lastAction: last?.action ?? null, lastRefId: last?.ref_id ?? null, lastLatencyMs: last ? last.latency_ms : null };
 }
+/** Guard: a blocked connector is NEVER counted as connected, even if a stale DB row says 'connected'. */
+export function isConnectorConnected(status: Connection['status'] | string, healthStatus?: string): boolean {
+  return status === 'connected' && healthStatus !== 'blocked';
+}
 /** Never fake "מחובר" for an unused connector: if verified but never used, report "מוכן, טרם שימש". */
 export function connectorDisplayStatus(status: Connection['status'] | string, usageCount: number): { label: string; tone: 'good' | 'warn' | 'bad' | 'info' | 'neutral' } {
   if (status === 'error') return { label: 'שגיאה', tone: 'bad' };
