@@ -34,7 +34,7 @@ export async function saveSupplierSearch(
     if (!/^https?:\/\//i.test(url)) continue;
     const verified = result.pageStatus === 200 && typeof result.listedPrice === 'string' && result.listedPrice !== 'לא ידוע';
     const previous = verified
-      ? await db.get<SupplierHistoryRow>('SELECT * FROM supplier_history WHERE url = ? AND verified = 1 ORDER BY id DESC LIMIT 1', [url])
+      ? await db.get<SupplierHistoryRow>('SELECT * FROM supplier_history WHERE url = ? ORDER BY id DESC LIMIT 1', [url])
       : null;
     const price = String(result.listedPrice ?? 'לא ידוע');
     const currency = String(result.currency ?? 'לא ידוע');
@@ -44,7 +44,7 @@ export async function saveSupplierSearch(
         String(result.quantity ?? input.requestedQuantity ?? 'לא ידוע'), String(result.unit ?? input.requestedUnit ?? 'לא ידוע'), verified ? 1 : 0, input.checkedAt],
     );
     saved += 1;
-    if (verified && previous && previous.currency === currency && currency !== 'לא ידוע') {
+    if (verified && previous?.verified === 1 && previous.currency === currency && currency !== 'לא ידוע') {
       const oldN = numericPrice(previous.listed_price);
       const newN = numericPrice(price);
       if (oldN != null && newN != null && oldN !== newN) {
