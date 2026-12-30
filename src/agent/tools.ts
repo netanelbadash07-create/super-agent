@@ -570,7 +570,7 @@ export const TOOLS: ToolDef[] = [
               const html = await response.text();
               if (html.length > 1000000) throw new Error('page too large');
               const page = htmlToText(html).text;
-              const evidence = parseSupplierPageText(page, requestedQty, str(a.unit, 'לא ידוע'));
+              const evidence = parseSupplierPageText(page);
               return { title: source.title, url, pageStatus: response.status, ...evidence };
             } finally { clearTimeout(timer); }
           } catch {
