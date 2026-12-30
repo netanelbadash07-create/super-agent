@@ -80,6 +80,8 @@ export default function Settings() {
       <Card title="פרטיות ונתונים">
         <P dim>הנתונים נשמרים בטלפון, ואם חיברת את הענן, גם בפרויקט Supabase הפרטי שלך. רק הטקסט שאת שולחת לסוכן, והקבצים שאת מצרפת, נשלחים לספק ה־AI שבחרת במנהל המודלים כדי לקבל תשובה.</P>
         <Button small kind="danger" title="מחיקת כל השיחות וההיסטוריה" onPress={async () => {
+          if (!(await confirmAsk('מחיקת היסטוריה', 'כל השיחות, הריצות, האישורים ורישומי הפעילות יימחקו מהמכשיר. אי אפשר לשחזר אותם בלי גיבוי.', 'מחיקה לצמיתות'))) return;
+          setSaved(null);
           const db = await initServices();
           for (const t of ['messages', 'conversations', 'agent_runs', 'agent_steps', 'approvals', 'activity', 'ai_calls']) await db.run(`DELETE FROM ${t}`);
           await repo.logActivity(db, 'privacy', 'ההיסטוריה נמחקה');
