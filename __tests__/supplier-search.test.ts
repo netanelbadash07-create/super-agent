@@ -73,6 +73,8 @@ describe('supplier_search', () => {
     expect(result.verified).toBe(false);
     expect((result.data as any).results[0]).toMatchObject({
       listedPrice: 'לא ידוע',
+      quantity: 'לא ידוע',
+      unit: 'לא ידוע',
       finalTotal: 'לא ידוע',
       evidence: 'לא ניתן לאמת את הדף',
     });
