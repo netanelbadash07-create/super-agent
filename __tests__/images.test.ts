@@ -22,7 +22,7 @@ test('image address is the free service, with the size asked for', () => {
 });
 
 test('a filter block page or an error is explained, not saved as a picture', async () => {
-  await expect(generateImage('x', { fetchImpl: fakeFetch('text/html') })).rejects.toThrow('רימון');
+  await expect(generateImage('x', { fetchImpl: fakeFetch('text/html') })).rejects.toThrow('לא הצלחתי ליצור תמונה');
   await expect(generateImage('x', { fetchImpl: fakeFetch('image/png', 502) })).rejects.toThrow('502');
   await expect(generateImage('x', { fetchImpl: fakeFetch('image/png', 200, new Uint8Array(10)) })).rejects.toThrow('ריקה');
   await expect(generateImage('  ')).rejects.toThrow('תיאור');
