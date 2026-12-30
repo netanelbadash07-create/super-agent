@@ -63,7 +63,7 @@ function CloudApprovals() {
   const decide = async (id: number, approve: boolean) => {
     setBusy(id); setMsg(null);
     try { await decideCloudApproval(id, approve, await rememberApprover(who)); setMsg(approve ? 'אושר בענן.' : 'נדחה בענן.'); }
-    catch (e: any) { setMsg(String(e?.message ?? e)); }
+    catch (e: any) { setMsg(hebrewError(e)); }
     finally { setBusy(null); reload(); }
   };
   return <Card title="אישורי ענן (עבודת לילה)">
@@ -138,7 +138,7 @@ function Business() {
     </Card>
     <Card title={`לקוחות (${d.clients.length})`}>
       <Row><View style={{ flex: 1 }}><Field value={cname} onChangeText={setCname} placeholder="שם לקוח" /></View>
-        <Button small title="הוספה" onPress={async () => { if (!cname.trim()) return; await repo.addClient(await initServices(), { name: cname.trim() }); setCname(''); emitChange(); }} /></Row>
+        <Button small title="הוספה" onPress={async () => { if (!cname.trim()) return; setErr(null); try { await repo.addClient(await initServices(), { name: cname.trim() }); setCname(''); emitChange(); } catch (e: any) { setErr(hebrewError(e)); } }} /></Row>
       {d.clients.map((c) => <P key={c.id}>• {c.name}{c.phone ? ` · ${c.phone}` : ''}{c.email ? ` · ${c.email}` : ''}</P>)}
     </Card>
     <Card title="תנועות אחרונות">{d.txns.length === 0 ? <Empty text="אין תנועות." /> : d.txns.map((t) => <P key={t.id} dim>{t.date} · {t.kind === 'income' ? '+' : '−'}{t.amount.toLocaleString('he-IL')} ₪ · {t.category}{t.note ? ` · ${t.note}` : ''}</P>)}</Card>
@@ -226,10 +226,12 @@ function Automations() {
     setMsg(null);
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) { setMsg({ ok: false, text: 'השעה צריכה להיות בפורמט 08:00' }); return; }
     if (!name.trim() || !prompt.trim()) { setMsg({ ok: false, text: 'צריך שם ותיאור של מה הסוכן יעשה' }); return; }
-    const db = await initServices();
-    const a = await repo.addAutomation(db, { name: name.trim(), kind: 'daily', time, prompt: prompt.trim() });
-    const r = await setAutomationEnabled(device, a, true);
-    setMsg(r.reminder ? { ok: true, text: `האוטומציה נשמרה. תזכורת נקבעה ל־${time}.` } : { ok: false, text: 'האוטומציה נשמרה, אבל התזכורת לא נקבעה (אולי חסרה הרשאת התראות).' });
+    try {
+      const db = await initServices();
+      const a = await repo.addAutomation(db, { name: name.trim(), kind: 'daily', time, prompt: prompt.trim() });
+      const r = await setAutomationEnabled(device, a, true);
+      setMsg(r.reminder ? { ok: true, text: `האוטומציה נשמרה. תזכורת נקבעה ל־${time}.` } : { ok: false, text: 'האוטומציה נשמרה, אבל התזכורת לא נקבעה (אולי חסרה הרשאת התראות).' });
+    } catch (e: any) { setMsg({ ok: false, text: hebrewError(e) }); }
   };
   const act = async (id: number, f: () => Promise<string>) => {
     setBusy(id); setMsg(null);

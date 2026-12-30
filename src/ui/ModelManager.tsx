@@ -141,7 +141,7 @@ function ProviderEditor({ id, cfg, isPrimary, onSaved, autoFocusKey }: { id: str
   return (
     <View style={{ gap: 6 }}>
       <P dim>{p.costNote}</P>
-      {p.keyUrl ? <Button small kind="ghost" title="ליצירת מפתח אצל הספק" onPress={() => Linking.openURL(p.keyUrl!)} /> : null}
+      {p.keyUrl ? <Button small kind="ghost" title="ליצירת מפתח אצל הספק" onPress={() => Linking.openURL(p.keyUrl!).catch(() => setRes({ ok: false, text: 'לא הצלחתי לפתוח את הקישור בדפדפן.' }))} /> : null}
       {p.needsKey || p.id === 'custom' ? <Field label="מפתח API" autoFocus={!!autoFocusKey} value={key} onChangeText={setKey} placeholder={hasKey ? '•••••••• (שמור)' : p.keyHint ?? ''} secureTextEntry autoCapitalize="none" autoCorrect={false} /> : null}
       {cleaned && cleaned.length !== key.length ? <P dim>הוסרו מהמפתח רווחים או סימני כיוון נסתרים שנוספו בהדבקה.</P> : null}
       {p.id === 'ollama' || p.id === 'custom' || p.id === 'cloudflare' ? <Field label="כתובת השרת" value={base} onChangeText={setBase} autoCapitalize="none" autoCorrect={false} placeholder="http://192.168.1.10:11434/v1" /> : null}
@@ -155,7 +155,7 @@ function ProviderEditor({ id, cfg, isPrimary, onSaved, autoFocusKey }: { id: str
           if (p.cost === 'paid' && !(await confirmAsk(`להפוך את ${p.name} לראשי?`, `${p.costNote}.`, 'להפוך לראשי'))) return;
           await saveSettings({ primary: id }); setRes({ ok: true, text: `${p.name} הוא עכשיו הספק הראשי.` }); onSaved();
         }} /> : null}
-        {hasKey ? <Button small kind="ghost" title="מחיקת המפתח" disabled={busy} onPress={async () => { await saveProvider(id, { key: '', enabled: false }); setRes({ ok: true, text: 'המפתח נמחק מהטלפון.' }); onSaved(); }} /> : null}
+        {hasKey ? <Button small kind="ghost" title="מחיקת המפתח" disabled={busy} onPress={async () => { try { await saveProvider(id, { key: '', enabled: false }); setRes({ ok: true, text: 'המפתח נמחק מהטלפון.' }); onSaved(); } catch (e: any) { setRes({ ok: false, text: e?.message || 'מחיקת המפתח נכשלה.' }); } }} /> : null}
       </Row>
       {models.length ? <P dim>לחיצה על מודל מוסיפה אותו לרשימה או מוציאה ממנה. כל המודלים ברשימה נוסו לפי הסדר.</P> : null}
       {p.cost === 'paid' && cfg?.enabled && !isPrimary ? <Row><Chip text={cfg.paidBackup ? '✓ משמש גם כגיבוי (בתשלום)' : 'לא משמש כגיבוי'} active={!!cfg.paidBackup} onPress={async () => {

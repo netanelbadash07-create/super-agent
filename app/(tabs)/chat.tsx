@@ -75,13 +75,20 @@ export default function Chat() {
     return Array.from(byRole.values());
   }, [activeRun?.id], 800);
 
-  useEffect(() => { setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100); }, [msgs?.length]);
+  const scrollToLatest = (animated = true) => { listRef.current?.scrollToEnd({ animated }); };
+  useEffect(() => {
+    const t = setTimeout(() => scrollToLatest(false), 120);
+    return () => clearTimeout(t);
+  }, [convId, incognito, msgs?.length, secretMsgs.length]);
 
   // Voice mode: a finished dictation is sent by itself, and the agent's answer is read aloud.
   const [voice, setVoice] = useState(false);
   const awaitingSpeech = useRef<number | null>(null);
   useEffect(() => { initServices().then((db) => repo.getSetting(db, 'voice_mode')).then((v) => setVoice(v === '1')).catch(() => {}); }, []);
-  const toggleVoice = async () => { const v = !voice; setVoice(v); if (!incognito) await repo.setSetting(await initServices(), 'voice_mode', v ? '1' : ''); };
+  const toggleVoice = async () => {
+    const v = !voice; setVoice(v);
+    if (!incognito) { try { await repo.setSetting(await initServices(), 'voice_mode', v ? '1' : ''); } catch (e: any) { setErr(hebrewError(e)); } }
+  };
   useEffect(() => {
     const after = awaitingSpeech.current;
     if (after == null || !msgs?.length) return;
@@ -95,12 +102,12 @@ export default function Chat() {
     setErr(null);
     const s = await loadSettings();
     if (!hasAi(s)) { setErr('צריך קודם לחבר מודל במנהל המודלים בהגדרות.'); return; }
-    setText(''); setSending(true);
-    const a = att; setAtt(null);
+    const a = att;
+    if (incognito && a) { setErr('במצב חסוי אי אפשר לצרף קובץ.'); return; }
+    setText(''); setAtt(null); setSending(true);
     if (voice && !incognito) awaitingSpeech.current = msgs?.length ? msgs[msgs.length - 1].id : 0;
     try {
       if (incognito) {
-        if (a) { setErr('במצב חסוי אי אפשר לצרף קובץ.'); return; }
         const hist = secretMsgs;
         setSecretMsgs([...hist, { role: 'user', text: body }]);
         const reply = await sendIncognito(hist, body);
@@ -117,9 +124,11 @@ export default function Chat() {
   };
 
   const newConv = async () => {
-    const db = await initServices();
-    const c = await repo.createConversation(db, `שיחה ${new Date().toLocaleDateString('he-IL')}`);
-    setConvId(c.id); emitChange();
+    try {
+      const db = await initServices();
+      const c = await repo.createConversation(db, `שיחה ${new Date().toLocaleDateString('he-IL')}`);
+      setConvId(c.id); emitChange();
+    } catch (e: any) { setErr(hebrewError(e)); }
   };
 
   return (
@@ -153,7 +162,7 @@ export default function Chat() {
               <View style={{ maxWidth: '88%', backgroundColor: item.role === 'user' ? C.accent : C.surface, borderRadius: 16, padding: 12, borderWidth: item.role === 'user' ? 0 : 1, borderColor: C.border }}>
                 <Text selectable style={{ color: item.role === 'user' ? C.accentText : C.text, fontSize: 16, lineHeight: 23 }}>{item.text}</Text>
                 {item.role === 'assistant' && (
-                  <Pressable onPress={() => device.speak(item.text)} accessibilityLabel="הקראה בקול" style={{ alignSelf: 'flex-end', marginTop: 4 }}>
+                  <Pressable onPress={() => device.speak(item.text).catch(() => setErr('ההקראה בקול אינה זמינה במכשיר הזה.'))} accessibilityLabel="הקראה בקול" style={{ alignSelf: 'flex-end', marginTop: 4 }}>
                     <Ionicons name="volume-high" size={18} color={C.textDim} />
                   </Pressable>
                 )}

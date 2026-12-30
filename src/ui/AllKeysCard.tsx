@@ -120,7 +120,7 @@ export function AllKeysCard() {
         <P dim>כל הכפתורים פותחים את דף המפתחות של השירות עצמו. בכולם יש מסלול חינמי, חוץ מאלה שמסומנים בתשלום.</P>
         {keyed.map((p) => <Row key={p.id} style={{ justifyContent: 'space-between' }}>
           <P style={{ flex: 1 }}>{p.name}{p.cost === 'paid' ? ' (בתשלום)' : ''}</P>
-          <Button small kind="ghost" title="ליצירת מפתח" onPress={() => Linking.openURL(p.keyUrl!)} />
+          <Button small kind="ghost" title="ליצירת מפתח" onPress={() => Linking.openURL(p.keyUrl!).catch(() => setMsg({ tone: 'bad', text: 'לא הצלחתי לפתוח את הקישור בדפדפן.' }))} />
         </Row>)}
         <P>תמונות אמיתיות:</P>
         {IMAGE_SOURCES.map((s) => <P dim key={s.id}>• {s.name}: {s.needs}</P>)}
