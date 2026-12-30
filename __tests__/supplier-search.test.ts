@@ -17,7 +17,8 @@ describe('supplier_search', () => {
     const data = result.data as any;
     expect(data.results[0].listedPrice).toContain('25.90');
     expect(data.results[0].unitPrice).toContain('25.90');
-    expect(data.results[0].quantity).toBe('4');
+    expect(data.results[0].quantity).toBe('לא ידוע');
+    expect(data.requestedQuantity).toBe(4);
     expect(data.results[0].shipping).toBe('לא ידוע');
     expect(data.results[0].tax).toBe('לא ידוע');
     expect(data.results[0].fees).toBe('לא ידוע');
