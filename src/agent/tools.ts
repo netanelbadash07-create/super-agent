@@ -1280,18 +1280,18 @@ export const TOOLS: ToolDef[] = [
 
   {
     name: 'provider_directory_search', label: 'חיפוש 600 כלים וספקי API', risk: 'safe', category: 'web',
-    description: 'Search a public, source-backed directory of up to 600 digital tools, APIs and services for app/web development, AI, search, media, presentations, commerce and business workflows. These are discovery listings, not connected integrations or verified price quotes. Use query and category filters; never claim a provider is integrated merely because it is listed.',
+    description: 'Search a public, source-backed directory containing thousands of digital tools, APIs and services for app/web development, AI, search, media, presentations, commerce and business workflows. These are discovery listings, not connected integrations or verified price quotes. Use query and category filters; never claim a provider is integrated merely because it is listed.',
     parameters: {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Optional search terms for a task, product or capability.' },
         category: { type: 'string', description: 'Optional exact category slug from the source directory.' },
-        limit: { type: 'integer', description: 'Maximum number of results, from 1 to 600. Default 20.' },
+        limit: { type: 'integer', description: 'Maximum number of results, from 1 to 30. Default 20.' },
       },
     },
     async execute(a, ctx) {
       try {
-        const requested = a.limit == null ? 20 : Math.max(1, Math.min(600, Math.floor(num(a.limit))));
+        const requested = a.limit == null ? 20 : Math.max(1, Math.min(30, Math.floor(num(a.limit))));
         const result = await fetchPublicProviderDirectory(ctx.fetchImpl ?? fetch, {
           query: str(a.query),
           category: str(a.category),
