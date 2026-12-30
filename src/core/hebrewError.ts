@@ -1,5 +1,6 @@
 /** Every error shown to the user is Hebrew. Raw provider/OS messages stay in logs only. */
 const RULES: [RegExp, string][] = [
+  [/רימון/, 'שירות התמונות חסום כנראה בסינון. אפשר לבקש מרימון לפתוח את הכתובת.'],
   [/network request failed|failed to fetch|load failed|unreachable|econn|enotfound|socket/i, 'אין חיבור לרשת כרגע. בדקו את החיבור ונסו שוב.'],
   [/timeout|timed out|abort/i, 'הבקשה לקחה יותר מדי זמן. נסו שוב.'],
   [/api key|apikey|unauthorized|401|403|permission denied|forbidden/i, 'המפתח או ההרשאה נדחו. בדקו את המפתח בהגדרות.'],
@@ -21,7 +22,7 @@ export function hebrewError(e: unknown): string {
   const raw = String(anyE?.message ?? e ?? '').trim();
   if (!raw) return 'משהו נכשל. נסו שוב.';
   for (const [re, he] of RULES) if (re.test(raw)) return he;
-  // Already Hebrew (allow names/numbers mixed in): pass through.
-  if (/[\u0590-\u05FF]/.test(raw)) return raw;
+  // Do not leak raw provider/OS text when it is mixed with Hebrew (for example a Hebrew prefix plus an English stack message).
+  if (/[\u0590-\u05FF]/.test(raw) && !/[A-Za-z]{2,}/.test(raw)) return raw;
   return 'משהו נכשל. נסו שוב, ואם זה חוזר, בדקו את ההגדרות.';
 }
