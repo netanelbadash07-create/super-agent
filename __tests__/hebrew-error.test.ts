@@ -14,7 +14,7 @@ describe('hebrewError: user-facing errors are Hebrew only', () => {
   });
   test('mixed Hebrew and English provider text is replaced with a Hebrew-safe fallback', () => {
     const out = hebrewError(new Error('הפעולה נכשלה: upstream connection reset by peer'));
-    expect(out).toMatch(/[\u0590-\u05FF]/);
+    expect(out).toMatch(/[א-ת]/);
     expect(out).not.toContain('upstream');
     expect(out).not.toContain('connection reset');
   });
