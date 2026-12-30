@@ -118,7 +118,7 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
   let nudges = 0;
   const ctx: ToolContext = { ...deps, runId };
   const run = await repo.getRun(db, runId);
-  if (!run) throw new Error('run not found');
+  if (!run) throw new Error('הריצה לא נמצאה.');
   let state: Content[] = JSON.parse(run.state || '[]');
   await repo.updateRun(db, runId, { status: 'running', error: null });
   const system = await systemPrompt(db, run.goal, run.conversation_id);

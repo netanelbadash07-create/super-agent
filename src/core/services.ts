@@ -96,7 +96,7 @@ async function doInit(): Promise<Db> {
   return db;
 }
 
-export const getDbSync = () => { if (!db) throw new Error('db not ready'); return db; };
+export const getDbSync = () => { if (!db) throw new Error('מסד הנתונים עוד לא מוכן. נסו שוב בעוד רגע.'); return db; };
 export const jobs = () => runner!;
 export function kickJobs() { runner?.drain().catch(() => {}); }
 
