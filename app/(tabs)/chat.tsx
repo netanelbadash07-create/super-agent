@@ -131,7 +131,7 @@ export default function Chat() {
           contentContainerStyle={{ padding: S.lg, gap: S.md }}
           ListEmptyComponent={
             <View style={{ gap: S.md }}>
-              <Empty text="כתבי לסוכן מה לעשות, בעברית. הוא יתכנן, יבצע עם כלים אמיתיים ויבקש אישור לפני פעולות רגישות." />
+              <Empty text="כתבו לסוכן מה לעשות, בעברית. הוא יתכנן, יבצע עם כלים אמיתיים ויבקש אישור לפני פעולות רגישות." />
               {SUGGESTIONS.map((s) => <Chip key={s} text={s} onPress={() => send(s)} />)}
             </View>
           }
