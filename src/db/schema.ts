@@ -223,7 +223,7 @@ export const MIGRATIONS: string[] = [
   `,
 ];
 
- // Tables that are copied to the cloud (see src/cloud/sync.ts).
+// Tables that are copied to the cloud (see src/cloud/sync.ts).
 export const SYNCED_TABLES = ["projects", "tasks", "conversations", "messages", "memories", "documents", "clients", "transactions", "automations", "builder_projects"] as const;
 
 export async function migrate(db: Db): Promise<void> {
