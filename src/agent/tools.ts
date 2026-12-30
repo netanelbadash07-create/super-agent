@@ -19,6 +19,7 @@ import { isImageDoc, imageMime, isVideoDataUrl, videoMime } from '../lib/b64';
 import { chartProblem, chartSvg, parseChart, type ChartSpec, type ChartType } from '../lib/chart';
 import { planVideo, parseStoryboard, totalSeconds, addScenePictures, addSceneVoices, generateLiveVideo } from '../core/video';
 import { narrate, hasVoice } from '../core/speech';
+import { needsApprovalGate } from '../core/privacy';
 
 export type Risk = 'safe' | 'approval' | 'always_approval';
 export type Category = 'internal' | 'phone' | 'web' | 'builder' | 'business' | 'documents';
@@ -293,13 +294,13 @@ export const TOOLS: ToolDef[] = [
     name: 'github_repos', label: 'GitHub: רשימת מאגרים', risk: 'safe', category: 'web',
     description: 'List the user\'s GitHub repositories (needs GitHub connected in Control > Connections).',
     parameters: { type: 'object', properties: {} },
-    async execute() { try { const l = await githubRepos(currentTokenStore()); return ok(`${l.length} מאגרים`, l, true, 'נקרא מ־GitHub'); } catch (e: any) { return fail(e.message); } },
+    async execute(_a, ctx) { try { const l = await githubRepos(currentTokenStore(), fetch, { db: ctx.db, refId: ctx.runId ? `run:${ctx.runId}` : '' }); return ok(`${l.length} מאגרים`, l, true, 'נקרא מ־GitHub'); } catch (e: any) { return fail(e.message); } },
   },
   {
     name: 'github_issues', label: 'GitHub: משימות פתוחות במאגר', risk: 'safe', category: 'web',
     description: 'List open issues of a repository "owner/name".',
     parameters: { type: 'object', properties: { repo: { type: 'string' } }, required: ['repo'] },
-    async execute(a) { try { const l = await githubIssues(currentTokenStore(), str(a.repo)); return ok(`${l.length} משימות פתוחות`, l, true, 'נקרא מ־GitHub'); } catch (e: any) { return fail(e.message); } },
+    async execute(a, ctx) { try { const l = await githubIssues(currentTokenStore(), str(a.repo), fetch, { db: ctx.db, refId: ctx.runId ? `run:${ctx.runId}` : '' }); return ok(`${l.length} משימות פתוחות`, l, true, 'נקרא מ־GitHub'); } catch (e: any) { return fail(e.message); } },
   },
   {
     name: 'github_create_issue', label: 'GitHub: פתיחת Issue', risk: 'always_approval', category: 'web', level: 2,
@@ -307,13 +308,13 @@ export const TOOLS: ToolDef[] = [
     parameters: { type: 'object', properties: { repo: { type: 'string' }, title: { type: 'string' }, body: { type: 'string' } }, required: ['repo', 'title'] },
     summarize: (a) => `פתיחת Issue ב־${str(a.repo)}: "${str(a.title).slice(0, 60)}"`,
     impact: (a) => `ייפתח Issue חדש במאגר ${str(a.repo)}, וכל מי שיש לו גישה למאגר יראה אותו.`,
-    async execute(a) { try { const r = await githubCreateIssue(currentTokenStore(), str(a.repo), str(a.title), str(a.body)); return ok(`נפתח Issue #${r.number}`, r, !!r.number, 'GitHub החזיר מספר Issue'); } catch (e: any) { return fail(e.message); } },
+    async execute(a, ctx) { try { const r = await githubCreateIssue(currentTokenStore(), str(a.repo), str(a.title), str(a.body), fetch, { db: ctx.db, refId: ctx.runId ? `run:${ctx.runId}` : '' }); return ok(`נפתח Issue #${r.number}`, r, !!r.number, 'GitHub החזיר מספר Issue'); } catch (e: any) { return fail(e.message); } },
   },
   {
     name: 'notion_search', label: 'Notion: חיפוש', risk: 'safe', category: 'web',
     description: 'Search pages and databases shared with the user\'s Notion integration.',
     parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
-    async execute(a) { try { const l = await notionSearch(currentTokenStore(), str(a.query)); return ok(`${l.length} תוצאות ב־Notion`, l, true, 'נקרא מ־Notion'); } catch (e: any) { return fail(e.message); } },
+    async execute(a, ctx) { try { const l = await notionSearch(currentTokenStore(), str(a.query), fetch, { db: ctx.db, refId: ctx.runId ? `run:${ctx.runId}` : '' }); return ok(`${l.length} תוצאות ב־Notion`, l, true, 'נקרא מ־Notion'); } catch (e: any) { return fail(e.message); } },
   },
   {
     name: 'notion_create_page', label: 'Notion: יצירת עמוד', risk: 'always_approval', category: 'web', level: 2,
@@ -321,7 +322,7 @@ export const TOOLS: ToolDef[] = [
     parameters: { type: 'object', properties: { parent_id: { type: 'string' }, title: { type: 'string' }, text: { type: 'string' } }, required: ['parent_id', 'title', 'text'] },
     summarize: (a) => `יצירת עמוד ב־Notion: "${str(a.title).slice(0, 60)}"`,
     impact: () => 'ייווצר עמוד חדש בסביבת ה־Notion שלך, וכל מי ששותף בעמוד האב יראה אותו.',
-    async execute(a) { try { const r = await notionCreatePage(currentTokenStore(), str(a.parent_id), str(a.title), str(a.text)); return ok('העמוד נוצר ב־Notion', r, !!r.id, 'Notion החזיר מזהה עמוד'); } catch (e: any) { return fail(e.message); } },
+    async execute(a, ctx) { try { const r = await notionCreatePage(currentTokenStore(), str(a.parent_id), str(a.title), str(a.text), fetch, { db: ctx.db, refId: ctx.runId ? `run:${ctx.runId}` : '' }); return ok('העמוד נוצר ב־Notion', r, !!r.id, 'Notion החזיר מזהה עמוד'); } catch (e: any) { return fail(e.message); } },
   },
 
   {
@@ -491,7 +492,7 @@ export const TOOLS: ToolDef[] = [
             const timer = setTimeout(() => controller.abort(), 12000);
             try {
               const response = await (ctx.fetchImpl ?? fetch)(url, { signal: controller.signal, redirect: 'error', headers: { 'User-Agent': 'SuperAgent/1.0' } });
-              if (!response.ok) return { title: source.title, url, pageStatus: response.status, listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: requestedQty ?? 'לא ידוע', unit: str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', evidence: 'הדף לא נטען בהצלחה' };
+              if (!response.ok) return { title: source.title, url, pageStatus: response.status, listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: requestedQty == null ? 'לא ידוע' : String(requestedQty), unit: str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', evidence: 'הדף לא נטען בהצלחה' };
               const html = await response.text();
               if (html.length > 1000000) throw new Error('page too large');
               const page = htmlToText(html).text.replace(/\s+/g, ' ').slice(0, 120000);
@@ -506,13 +507,13 @@ export const TOOLS: ToolDef[] = [
               return {
                 title: source.title, url, pageStatus: response.status,
                 listedPrice: price ?? 'לא ידוע', currency: price && /₪|ש["״']?ח|ILS/i.test(price) ? 'ILS' : price && /\$|USD/i.test(price) ? 'USD' : price && /€|EUR/i.test(price) ? 'EUR' : 'לא ידוע',
-                unitPrice: unitMatch && price ? price : 'לא ידוע', quantity: qtyMatch?.[1] ?? requestedQty ?? 'לא ידוע',
+                unitPrice: unitMatch && price ? price : 'לא ידוע', quantity: qtyMatch?.[1] ?? (requestedQty == null ? 'לא ידוע' : String(requestedQty)),
                 unit: qtyMatch?.[2] ?? str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע',
                 availability: availabilityMatch?.[1] ?? 'לא ידוע', finalTotal: 'לא ידוע', evidence,
               };
             } finally { clearTimeout(timer); }
           } catch {
-            return { title: source.title, url, pageStatus: 'לא נגיש', listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: requestedQty ?? 'לא ידוע', unit: str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', evidence: 'לא ניתן לאמת את הדף' };
+            return { title: source.title, url, pageStatus: 'לא נגיש', listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: requestedQty == null ? 'לא ידוע' : String(requestedQty), unit: str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', evidence: 'לא ניתן לאמת את הדף' };
           }
         }));
         const verified = results.filter((r) => r.pageStatus === 200 && r.listedPrice !== 'לא ידוע');
@@ -1057,6 +1058,7 @@ async function relocate(c: PhoneController, index: number, label: string): Promi
 export function decide(tool: ToolDef, mode: PhoneMode, autoAllowed: string[]): ApprovalDecision {
   if (levelOf(tool) === 3) return tool.category === 'phone' && mode === 'view' ? 'blocked' : 'ask';
   if (tool.category === 'phone' && mode === 'view' && tool.risk !== 'safe') return 'blocked';
+  if (needsApprovalGate(tool)) return 'ask';
   if (tool.risk === 'safe') return 'run';
   if (tool.risk === 'always_approval') return 'ask';
   if (tool.category === 'phone' && mode === 'auto' && autoAllowed.includes(tool.name)) return 'run';
