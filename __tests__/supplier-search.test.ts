@@ -1,0 +1,43 @@
+import { TOOL_MAP } from '../src/agent/tools';
+import type { ToolContext } from '../src/agent/tools';
+
+describe('supplier_search', () => {
+  it('returns only a page-visible price and keeps unverified landed-cost fields unknown', async () => {
+    const engine = { models: ['test'], generate: jest.fn().mockResolvedValue({
+      model: 'test', parts: [], functionCalls: [], latencyMs: 1, content: { role: 'model', parts: [] },
+      text: 'נמצא דף מוצר ישראלי.', sources: [{ title: 'דף מוצר לדוגמה', uri: 'https://supplier.example/product' }],
+    }) };
+    const ctx = {
+      db: {} as any, engine: () => engine as any, device: {} as any, runId: 1,
+      fetchImpl: jest.fn().mockResolvedValue(new Response('<html><title>מוצר</title><body>מחיר ליחידה: ₪25.90 במלאי</body></html>', { status: 200 })),
+    } as ToolContext;
+    const result = await TOOL_MAP.supplier_search.execute({ product: 'מוצר בדיקה', quantity: 4, unit: 'יחידות' }, ctx);
+    expect(result.ok).toBe(true);
+    expect(result.verified).toBe(true);
+    const data = result.data as any;
+    expect(data.results[0].listedPrice).toContain('25.90');
+    expect(data.results[0].unitPrice).toContain('25.90');
+    expect(data.results[0].quantity).toBe('4');
+    expect(data.results[0].shipping).toBe('לא ידוע');
+    expect(data.results[0].tax).toBe('לא ידוע');
+    expect(data.results[0].fees).toBe('לא ידוע');
+    expect(data.results[0].finalTotal).toBe('לא ידוע');
+    expect(data.results[0].url).toBe('https://supplier.example/product');
+  });
+
+  it('does not claim a verified price when the page has no visible price', async () => {
+    const engine = { models: ['test'], generate: jest.fn().mockResolvedValue({
+      model: 'test', parts: [], functionCalls: [], latencyMs: 1, content: { role: 'model', parts: [] },
+      text: 'מקור ללא מחיר.', sources: [{ title: 'דף קטלוג', uri: 'https://supplier.example/catalog' }],
+    }) };
+    const ctx = {
+      db: {} as any, engine: () => engine as any, device: {} as any, runId: 1,
+      fetchImpl: jest.fn().mockResolvedValue(new Response('<html><body>פנו לקבלת הצעת מחיר</body></html>', { status: 200 })),
+    } as ToolContext;
+    const result = await TOOL_MAP.supplier_search.execute({ product: 'מוצר ללא מחיר' }, ctx);
+    expect(result.ok).toBe(true);
+    expect(result.verified).toBe(false);
+    expect((result.data as any).results[0].listedPrice).toBe('לא ידוע');
+    expect((result.data as any).results[0].finalTotal).toBe('לא ידוע');
+  });
+});
