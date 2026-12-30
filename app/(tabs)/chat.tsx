@@ -10,13 +10,23 @@ import { RunCard } from '../../src/ui/RunCard';
 import * as repo from '../../src/db/repo';
 import { initServices, device, loadSettings, hasAi } from '../../src/core/services';
 import { sendToAgent, sendIncognito } from '../../src/core/actions';
+import { cancelRun } from '../../src/agent/agent';
 import { pickAttachment, type Picked } from '../../src/core/pick';
 import { emitChange } from '../../src/core/bus';
 import { MicButton } from '../../src/ui/MicButton';
 import { useLocalSearchParams } from 'expo-router';
 import { ConversationManager } from '../../src/ui/ConversationManager';
 
-const SUGGESTIONS = ['בנה לי אפליקציה לניהול לקוחות והכנסות', 'תכין לי תוכנית עבודה לשבוע ותיצור משימות', 'תכין הצעת מחיר כ־PDF', 'מה המצב של הפרויקטים שלי?'];
+const SUGGESTIONS = [
+  'בנה לי אפליקציה לניהול לקוחות והכנסות',
+  'תכין לי תוכנית עבודה לשבוע ותיצור משימות',
+  'תכין הצעת מחיר כ־PDF',
+  'מה המצב של הפרויקטים שלי?',
+  'הרץ בדיקת מוצר עם צוות מומחים',
+  'תכנון עם צוות מומחים',
+  'סקירת אבטחה עם צוות מומחים',
+  'סקירת עיצוב עם צוות מומחים',
+];
 
 export default function Chat() {
   const [convId, setConvId] = useState<number | null>(null);

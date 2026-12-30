@@ -111,6 +111,26 @@ export function safeHttpUrl(u: string): string | null {
   } catch { return null; }
 }
 
+export const TEAM_STATUS_HE: Record<string,string> = { waiting:'ממתין', running:'רץ', done:'סיים', failed:'נכשל', stopped:'נעצר', cancelled:'נעצר' };
+export const MAX_TEAM_PARALLEL_ROLES = 13;
+export const TEAM_TEMPLATES = [
+  { id: 'product_review', name: 'בדיקת מוצר', task: 'בדקו את המוצר מקצה לקצה: מה עובד, מה שבור, מה חסר, לפי חומרה.', roles: ['qa', 'planner', 'security'] },
+  { id: 'planning', name: 'תכנון', task: 'בנו תוכנית עבודה מדורגת עם סיכונים וקריטריוני קבלה.', roles: ['planner', 'architect', 'pm'] },
+  { id: 'security', name: 'אבטחה', task: 'בדקו אבטחה ופרטיות: הרשאות, אישורים, דליפות וסיכונים.', roles: ['security', 'qa'] },
+  { id: 'design', name: 'עיצוב', task: 'בדקו עיצוב וחוויית משתמש: היררכיה, קריאות, נגישות ומובייל.', roles: ['designer', 'qa'] },
+];
+export function reduceSpecialistLiveStatus(steps: any[]) {
+  const byRole = new Map<string, any>();
+  for (const s of steps.filter((x) => x.kind === 'specialist' && x.tool === 'team_review')) {
+    let role = '', status = '', attempt = 0;
+    try { const inp = JSON.parse(s.input || '{}'); role = inp.role || ''; status = inp.status || ''; attempt = inp.attempt || 0; } catch {}
+    const m = String(s.detail || '').match(/status=(\w+)\s+role=(\S+)/);
+    if (m) { status = status || m[1]; role = role || m[2]; }
+    if (!role) continue;
+    byRole.set(role, { role, status, statusHe: TEAM_STATUS_HE[status] || status, attempt, output: String(s.output || '').slice(0, 80) });
+  }
+  return Array.from(byRole.values());
+}
 export const TOOLS: ToolDef[] = [
   // ---------- planning ----------
   {
@@ -156,10 +176,17 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'team_review', label: 'עבודת צוות מומחים', risk: 'safe', category: 'internal',
     description: 'Send one task to several specialist roles at the same time (parallel requests), with live per-agent status steps, optional self-correction retry on failure, then the chief manager merges their answers into one decision. Use for planning, design reviews, architecture and QA of larger work. Every selected role must run and return a result.',
-    parameters: { type: 'object', properties: { task: { type: 'string' }, roles: { type: 'array', items: { type: 'string', enum: ROLES.map((r) => r.id) } } }, required: ['task', 'roles'] },
+    parameters: { type: 'object', properties: { task: { type: 'string' }, template_id: { type: 'string' }, roles: { type: 'array', items: { type: 'string', enum: ROLES.map((r) => r.id) } } } },
     async execute(a, ctx) {
-      const roles = (Array.isArray(a.roles) ? a.roles : []).map((r: unknown) => roleById(str(r))).filter(Boolean).slice(0, 8) as typeof ROLES;
+      const tpl = TEAM_TEMPLATES.find((x) => x.id === str(a.template_id));
+      if (tpl && !str(a.task)) a.task = tpl.task;
+      const roleIds = Array.isArray(a.roles) && a.roles.length ? a.roles : (tpl?.roles ?? []);
+      const roles = roleIds.map((r: unknown) => roleById(str(r))).filter(Boolean).slice(0, MAX_TEAM_PARALLEL_ROLES) as typeof ROLES;
       if (!roles.length) return fail('לא נבחרו תפקידים');
+      if ((ctx as any).signal?.aborted) {
+        if (ctx.runId != null) for (const r of roles) await repo.addStep(ctx.db, { run_id: ctx.runId, kind: 'specialist', tool: 'team_review', input: JSON.stringify({ role: r.id, status: 'cancelled', attempt: 0 }), output: `${r.name}: נעצר`, ok: 0, verified: 0, detail: `status=cancelled role=${r.id} attempt=0` });
+        return ok('המשימה נעצרה לפני שהתחילה.', { answers: [], decision: '' }, true, 'נעצר');
+      }
       const runId = ctx.runId;
       const run = runId == null ? null : await repo.getRun(ctx.db, runId);
       const conversation = run?.conversation_id == null ? null : await repo.getConversation(ctx.db, run.conversation_id);
@@ -244,6 +271,12 @@ export const TOOLS: ToolDef[] = [
         contents: [{ role: 'user', parts: [{ text: `המשימה: ${task}\n\nתשובות המומחים (כולל ניסיונות תיקון עצמי אם היו):\n${answers.map((x) => `### ${x.role}${x.ok ? '' : ' (נכשל)'}${x.attempt > 1 ? ` [ניסיון ${x.attempt}]` : ''}\n${x.text}`).join('\n\n')}\n\nאחד לתוכנית/החלטה אחת ברורה. אל תטשטש מחלוקות: ציין מה מוסכם, מה שנוי במחלוקת, מה הוחלט, אילו הנחות נותרו, מי אחראי לכל צעד ומהו קריטריון הקבלה. הפרד בין המלצה לבין פעולה שבוצעה בפועל.` }] }],
       });
 
+      try {
+        const doc = await repo.createDocument(ctx.db, `משימת צוות: ${str(a.task).slice(0, 60)}`, 'team_mission', JSON.stringify({ task: str(a.task), roles: roles.map((r) => r.id), decision: cleanProviderText(merged.text), at: new Date().toISOString() }));
+        const raw = await repo.getSetting(ctx.db, 'team_mission_ids', '[]');
+        let ids: number[] = []; try { ids = JSON.parse(raw); } catch {}
+        await repo.setSetting(ctx.db, 'team_mission_ids', JSON.stringify([doc.id, ...ids.filter((x) => x !== doc.id)].slice(0, 100)));
+      } catch {}
       const allRan = answers.length === roles.length;
       const allOk = good.length === roles.length;
       return ok(
@@ -252,6 +285,32 @@ export const TOOLS: ToolDef[] = [
         allRan && allOk && merged.text.length > 0,
         allOk ? 'כל המומחים ענו והתקבלה החלטה מאוחדת' : `חלק מהמומחים נכשלו; אוחדו ${good.length} תשובות`,
       );
+    },
+  },
+
+  {
+    name: 'list_team_templates', label: 'תבניות משימת צוות', risk: 'safe', category: 'internal',
+    description: 'List team task templates.', parameters: { type: 'object', properties: {} },
+    async execute() { return ok(`${TEAM_TEMPLATES.length} תבניות`, TEAM_TEMPLATES, true, 'רשימה קבועה'); },
+  },
+  {
+    name: 'list_team_history', label: 'היסטוריית משימות צוות', risk: 'safe', category: 'internal',
+    description: 'List saved team missions.', parameters: { type: 'object', properties: {} },
+    async execute(_a, ctx) {
+      const raw = await repo.getSetting(ctx.db, 'team_mission_ids', '[]');
+      let ids: number[] = []; try { ids = JSON.parse(raw); } catch {}
+      const items: any[] = [];
+      for (const id of ids) { const d = await repo.getDocument(ctx.db, id).catch(() => null); if (d?.format === 'team_mission') { try { items.push({ id, ...JSON.parse(d.content) }); } catch {} } }
+      return ok(`${items.length} משימות בהיסטוריה`, items, true, 'נקרא מהאינדקס');
+    },
+  },
+  {
+    name: 'get_team_history', label: 'פתיחת משימת צוות מההיסטוריה', risk: 'safe', category: 'internal',
+    description: 'Open one saved team mission by id.', parameters: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] },
+    async execute(a, ctx) {
+      const d = await repo.getDocument(ctx.db, num(a.id));
+      if (!d || d.format !== 'team_mission') return fail('היסטוריית משימה לא נמצאה');
+      try { return ok('נפתחה משימה מההיסטוריה', { id: d.id, ...JSON.parse(d.content) }, true, 'נקרא מהמסמך'); } catch { return fail('היסטוריית משימה פגומה'); }
     },
   },
 
@@ -1096,6 +1155,127 @@ export const TOOLS: ToolDef[] = [
       return ok(`נוצרה האוטומציה "${au.name}"`, au, true, 'נשמרה במסד הנתונים');
     },
   },
+  {
+    name: 'autonomous_task', label: 'משימה אוטונומית ברקע', risk: 'safe', category: 'internal',
+    description: 'Start one autonomous background mission: saves goal, optional plan steps, reports progress via document and steps. Sensitive external actions still require approval. Use stop via cancelling the run or stop_active_run. Does not bypass approval gates.',
+    parameters: {
+      type: 'object',
+      properties: {
+        goal: { type: 'string' },
+        steps: { type: 'array', items: { type: 'string' } },
+        report_interval_note: { type: 'string', description: 'How to report (informational)' },
+      },
+      required: ['goal'],
+    },
+    async execute(a, ctx) {
+      const goal = str(a.goal).trim();
+      if (goal.length < 2) return fail('חסרה מטרה למשימה האוטונומית');
+      const steps = (Array.isArray(a.steps) ? a.steps : []).map((s: unknown) => str(s)).filter(Boolean).slice(0, 20);
+      if (ctx.runId != null && steps.length) {
+        const plan = steps.map((title: string) => ({ title, status: 'pending', note: '' }));
+        await repo.updateRun(ctx.db, ctx.runId, { plan: JSON.stringify(plan) });
+      }
+      const payload = {
+        goal,
+        steps,
+        status: 'running',
+        statusHe: 'רץ',
+        startedAt: new Date().toISOString(),
+        runId: ctx.runId,
+        note: 'פעולות רגישות (שליחה, מחיקה, שליטה בטלפון) תמיד דורשות אישור. עצירה: ביטול הריצה.',
+        report: str(a.report_interval_note) || 'דיווח דרך שלבי הריצה ומסמך ההתקדמות',
+      };
+      const d = await repo.createDocument(ctx.db, `אוטונומי: ${goal.slice(0, 40)}`, 'autonomous_mission', JSON.stringify(payload));
+      if (ctx.runId != null) {
+        await repo.addStep(ctx.db, {
+          run_id: ctx.runId, kind: 'tool', tool: 'autonomous_task',
+          input: JSON.stringify({ goal, docId: d.id }),
+          output: `משימה אוטונומית נשמרה (#${d.id})`, ok: 1, verified: 1,
+          detail: 'status=running autonomous',
+        });
+        emitChange();
+      }
+      return ok(
+        `משימה אוטונומית נפתחה (#${d.id}). עובדת במסגרת הריצה; פעולה רגישה תעצור לאישור. לעצירה — בטלי את הריצה.`,
+        { id: d.id, ...payload },
+        true,
+        'נשמר מסמך התקדמות',
+      );
+    },
+  },
+  {
+    name: 'report_autonomous_progress', label: 'דיווח התקדמות אוטונומית', risk: 'safe', category: 'internal',
+    description: 'Append a Hebrew progress report to an autonomous mission document.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'integer' },
+        status: { type: 'string', enum: ['running', 'done', 'failed', 'cancelled'] },
+        message: { type: 'string' },
+      },
+      required: ['id', 'message'],
+    },
+    async execute(a, ctx) {
+      const d = await repo.getDocument(ctx.db, num(a.id));
+      if (!d || d.format !== 'autonomous_mission') return fail('משימה אוטונומית לא נמצאה');
+      let p: any;
+      try { p = JSON.parse(d.content); } catch { return fail('מסמך המשימה פגום'); }
+      const status = str(a.status, p.status || 'running');
+      p.status = status;
+      p.statusHe = TEAM_STATUS_HE[status] || status;
+      p.reports = Array.isArray(p.reports) ? p.reports : [];
+      p.reports.push({ at: new Date().toISOString(), message: str(a.message), status });
+      p.updatedAt = new Date().toISOString();
+      if (status === 'done' || status === 'failed' || status === 'cancelled') p.finishedAt = p.updatedAt;
+      const updated = await repo.updateDocument(ctx.db, d.id, JSON.stringify(p));
+      if (ctx.runId != null) {
+        await repo.addStep(ctx.db, {
+          run_id: ctx.runId, kind: 'tool', tool: 'report_autonomous_progress',
+          input: JSON.stringify({ id: d.id, status }),
+          output: str(a.message).slice(0, 500), ok: 1, verified: 1,
+          detail: `status=${status} autonomous`,
+        });
+        emitChange();
+      }
+      return ok(`עודכן דיווח: ${p.statusHe}`, { id: d.id, status: p.status, statusHe: p.statusHe }, !!updated, 'המסמך עודכן');
+    },
+  },
+  {
+    name: 'builder_create_product', label: 'בניית מוצר גמור בסטודיו', risk: 'safe', category: 'builder',
+    description: 'Build one complete product from a free-text Hebrew description (no fixed templates). Queues App Studio build job and records a proof document with the request.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        description: { type: 'string' },
+      },
+      required: ['description'],
+    },
+    async execute(a, ctx) {
+      const description = str(a.description).trim();
+      if (description.length < 5) return fail('צריך תיאור מוצר ברור (לפחות כמה מילים)');
+      const name = str(a.name, 'מוצר חדש').trim() || 'מוצר חדש';
+      const p = await repo.createBuilderProject(ctx.db, name, description);
+      const job = await repo.enqueueJob(ctx.db, 'builder_build', { projectId: p.id }, p.id);
+      const proof = {
+        productName: name,
+        description,
+        projectId: p.id,
+        jobId: job.id,
+        createdAt: new Date().toISOString(),
+        proof: 'נוצר פרויקט בסטודיו והבנייה נכנסה לתור — בלי תבנית קבועה',
+      };
+      const doc = await repo.createDocument(ctx.db, `הוכחת מוצר: ${name}`, 'product_proof', JSON.stringify(proof));
+      const back = await repo.getJob(ctx.db, job.id);
+      return ok(
+        `מוצר "${name}" נוצר בפרויקט #${p.id}, עבודת בנייה #${job.id}, הוכחה במסמך #${doc.id}`,
+        { ...proof, proofDocId: doc.id },
+        back?.status === 'queued' || back?.status === 'running' || !!back,
+        'הפרויקט קיים והעבודה בתור',
+      );
+    },
+  },
+
 ];
 
 export const TOOL_MAP: Record<string, ToolDef> = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
