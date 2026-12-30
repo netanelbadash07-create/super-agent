@@ -18,8 +18,8 @@ function safeSupplierUrl(value: string): string | null {
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
     if (u.username || u.password) return null;
     const host = u.hostname.toLowerCase();
-    if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return null;
-    if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host) || host === '::1') return null;
+    if (!host || host.startsWith('[') || /^[0-9.]+$/.test(host) || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return null;
+    if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host)) return null;
     return u.toString();
   } catch { return null; }
 }
