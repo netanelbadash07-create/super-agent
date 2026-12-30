@@ -29,9 +29,20 @@ export default function Suppliers() {
   const [alerts, reloadAlerts] = useData((db) => listSupplierPriceAlerts(db, 30), [], 10000);
 
   const refresh = () => { reloadHistory(); reloadFavorites(); reloadAlerts(); reloadLastScan(); };
-  const scanNow = async () => {\n    setScanBusy(true); setOperationMessage('');\n    try {\n      const result = await scanFavoriteSupplierPrices(await initServices());\n      setOperationMessage(`הסריקה הסתיימה: ${result.checked} מועדפים נבדקו, ${result.verified} מחירים אומתו, ${result.alerts} שינויי מחיר זוהו, ${result.failed} מקורות לא אומתו.`);\n      refresh();\n    } catch (e: any) { setOperationMessage(`הסריקה נכשלה: ${String(e?.message ?? 'שגיאה לא ידועה')}`); }\n    finally { setScanBusy(false); }
+  const scanNow = async () => {
+    setScanBusy(true); setOperationMessage('');
+    try {
+      const result = await scanFavoriteSupplierPrices(await initServices());
+      setOperationMessage(`הסריקה הסתיימה: ${result.checked} מועדפים נבדקו, ${result.verified} מחירים אומתו, ${result.alerts} שינויי מחיר זוהו, ${result.failed} מקורות לא אומתו.`);
+      refresh();
+    } catch (e: any) { setOperationMessage(`הסריקה נכשלה: ${String(e?.message ?? 'שגיאה לא ידועה')}`); }
+    finally { setScanBusy(false); }
   };
-  const exportHistory = async () => {\n    setExportBusy(true); setOperationMessage('');\n    try { const result = await exportSupplierHistoryFile(); setOperationMessage(`נוצר קובץ ${result.name} עם ${result.count} רשומות.`); }\n    catch (e: any) { setOperationMessage(`הייצוא נכשל: ${String(e?.message ?? 'שגיאה לא ידועה')}`); }\n    finally { setExportBusy(false); }
+  const exportHistory = async () => {
+    setExportBusy(true); setOperationMessage('');
+    try { const result = await exportSupplierHistoryFile(); setOperationMessage(`נוצר קובץ ${result.name} עם ${result.count} רשומות.`); }
+    catch (e: any) { setOperationMessage(`הייצוא נכשל: ${String(e?.message ?? 'שגיאה לא ידועה')}`); }
+    finally { setExportBusy(false); }
   };
   const search = () => {
     const name = product.trim();
