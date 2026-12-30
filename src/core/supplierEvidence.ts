@@ -35,7 +35,7 @@ export function parseSupplierPageText(text: string, requestedQuantity?: number |
   const tax = /כולל\s*מע["״']?מ|מע["״']?מ\s*כלול|vat\s*included/i.test(clean) ? 'כלול במחיר (לפי הדף)'
     : /לא\s*כולל\s*מע["״']?מ|מע["״']?מ\s*יתווסף|vat\s*excluded/i.test(clean) ? 'לא כלול במחיר (לפי הדף)' : UNKNOWN;
   const fees = capture(clean, [/(?:עמלות?|דמי\s*טיפול)\s*[:：]?\s*((?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*)/i]);
-  const finalTotal = capture(clean, [/(?:סה["״']?כ\s*(?:סופי|לתשלום)|total\s*(?:including|incl\.?)\s*(?:shipping|tax)|final\s*total)\s*[:：]?\s*((?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*)/i]);
+  const finalTotal = capture(clean, [/(?:סה["״']?כ\s*(?:סופי(?:\s*לתשלום)?|לתשלום)|total\s*(?:including|incl\.?)\s*(?:shipping|tax)|final\s*total)\s*[:：]?\s*((?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*)/i]);
   const moq = capture(clean, [/(?:MOQ|minimum\s*order\s*quantity|כמות\s*מינימלית\s*להזמנה|מינימום\s*הזמנה)\s*[:：]?\s*(\d[\d,.]*\s*(?:pcs|pieces|units|יחידות|יח׳|ק["״]?ג|kg|cartons|קרטונים)?)/i]);
   const leadTime = capture(clean, [/(?:זמן\s*אספקה|אספקה\s*תוך|זמן\s*ייצור|lead\s*time|delivery\s*time)\s*[:：]?\s*(\d+\s*(?:ימי(?:ם)?|שבוע(?:ות)?|חודשי(?:ם)?|days?|weeks?|months?))/i]);
   const availability = capture(clean, [/(במלאי|אזל\s*המלאי|זמין\s*לרכישה|out of stock|in stock|available)/i]);
