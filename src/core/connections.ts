@@ -16,12 +16,25 @@ type F = typeof fetch;
 export interface TokenStore { get(id: ServiceId): Promise<string | null>; set(id: ServiceId, v: string): Promise<void> }
 
 async function call(fetchImpl: F, url: string, init: RequestInit): Promise<any> {
-  const r = await fetchImpl(url, init);
-  const text = await r.text();
+  let r: Response;
+  try {
+    r = await fetchImpl(url, init);
+  } catch {
+    const e: any = new Error('אין חיבור לרשת או שהשירות חסום כרגע. בדקי אינטרנט ונסי שוב.');
+    e.status = 0;
+    throw e;
+  }
+  const text = await r.text().catch(() => '');
   let body: any = null; try { body = text ? JSON.parse(text) : null; } catch { body = text; }
   if (!r.ok) {
     const msg = typeof body === 'object' && body ? (body.message ?? JSON.stringify(body).slice(0, 200)) : String(text).slice(0, 200);
-    const e: any = new Error(r.status === 401 ? 'ה־token לא תקין או שפג תוקפו.' : r.status === 403 ? `אין הרשאה: ${msg}` : r.status === 404 ? 'לא נמצא, או שלא נתת לאינטגרציה גישה לעמוד הזה.' : `שגיאה ${r.status}: ${msg}`);
+    const e: any = new Error(
+      r.status === 401 ? 'ה־token לא תקין או שפג תוקפו.'
+      : r.status === 403 ? `אין הרשאה: ${msg || 'גישה נדחתה'}`
+      : r.status === 404 ? 'לא נמצא, או שלא נתת לאינטגרציה גישה לעמוד הזה.'
+      : r.status === 429 ? 'הגעת למגבלת הבקשות של השירות. אפשר לנסות שוב בעוד כמה דקות.'
+      : `שגיאה ${r.status}: ${msg || 'תקלה בשירות'}`
+    );
     e.status = r.status; throw e;
   }
   return body;

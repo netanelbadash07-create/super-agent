@@ -1,3 +1,4 @@
+import { hebrewError } from './hebrewError';
 // Short videos from a free description, made for free on the phone itself.
 // The agent writes a storyboard (scenes, captions, picture descriptions); each scene gets a picture from the
 // free picture service when it can be reached, or a colored background when it cannot. The video plays in the
@@ -66,7 +67,7 @@ export async function planVideo(engine: AiEngine, description: string, seconds =
     if (sb) return { storyboard: sb, note: `תסריט של ${sb.scenes.length} סצנות, ${totalSeconds(sb)} שניות` };
     return { storyboard: fallbackStoryboard(description, secs), note: 'המודל לא החזיר תסריט תקין, אז הסרטון נבנה ישר מהתיאור שלך' };
   } catch (e: any) {
-    return { storyboard: fallbackStoryboard(description, secs), note: `אין כרגע חיבור למודל (${String(e?.hebrew ?? e?.message ?? e).slice(0, 80)}), אז הסרטון נבנה ישר מהתיאור שלך` };
+    return { storyboard: fallbackStoryboard(description, secs), note: `אין כרגע חיבור למודל (${hebrewError(e)}), אז הסרטון נבנה ישר מהתיאור שלך` };
   }
 }
 
@@ -137,7 +138,7 @@ export async function addScenePictures(sb: Storyboard, makeImage: (prompt: strin
   for (let k = 0; k < todo.length; k++) {
     if (opts.isCancelled?.()) break;
     if (k > 0) await sleep(wait);
-    try { scenes[todo[k].i].imageId = await makeImage(todo[k].s.imagePrompt); added++; } catch (e: any) { failed.push(String(e?.message ?? e)); if (/חסום|אין חיבור/.test(String(e?.message))) break; }
+    try { scenes[todo[k].i].imageId = await makeImage(todo[k].s.imagePrompt); added++; } catch (e: any) { failed.push(hebrewError(e)); if (/חסום|אין חיבור/.test(String(e?.message))) break; }
     opts.onProgress?.(k + 1, todo.length);
   }
   return { storyboard: { ...sb, scenes }, added, failed };
@@ -150,7 +151,7 @@ export async function addSceneVoices(sb: Storyboard, makeAudio: (text: string) =
   let added = 0; const failed: string[] = [];
   for (let k = 0; k < todo.length; k++) {
     if (opts.isCancelled?.()) break;
-    try { scenes[todo[k].i].audioId = await makeAudio(todo[k].s.text); added++; } catch (e: any) { failed.push(String(e?.message ?? e)); if (/נדחה|חסום|אין חיבור|נגמרה|מוסיפים מפתח/.test(String(e?.message))) break; }
+    try { scenes[todo[k].i].audioId = await makeAudio(todo[k].s.text); added++; } catch (e: any) { failed.push(hebrewError(e)); if (/נדחה|חסום|אין חיבור|נגמרה|מוסיפים מפתח/.test(String(e?.message))) break; }
     opts.onProgress?.(k + 1, todo.length);
   }
   return { storyboard: { ...sb, scenes }, added, failed };
@@ -260,7 +261,7 @@ export async function generateLiveVideo(
         const mime = sniffVideoMime(buf, res.headers.get('content-type') ?? '');
         return { dataUrl: `data:${mime};base64,${bytesToBase64(buf)}`, bytes: buf.length, mime, source: 'Pollinations Video', model, durationSeconds: duration };
       } catch (e: any) {
-        errors.push(`Pollinations (${model}): ${e?.name === 'AbortError' ? 'לקח יותר מדי זמן' : String(e?.message ?? e)}`);
+        errors.push(`Pollinations (${model}): ${hebrewError(e)}`);
       }
     }
   }
@@ -305,7 +306,7 @@ export async function generateLiveVideo(
     const mime = sniffVideoMime(buf, fileRes.headers.get('content-type') ?? '');
     return { dataUrl: `data:${mime};base64,${bytesToBase64(buf)}`, bytes: buf.length, mime, source: 'LTX-Video Free', model: 'lightricks/ltx-video-distilled', durationSeconds: duration };
   } catch (e: any) {
-    errors.push(`LTX-Video Free: ${e?.name === 'AbortError' ? 'לקח יותר מדי זמן' : String(e?.message ?? e)}`);
+    errors.push(`LTX-Video Free: ${hebrewError(e)}`);
   }
 
   // 3. Hugging Face free Inference Router (when user saved an hf_ key)

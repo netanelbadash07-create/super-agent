@@ -1,3 +1,4 @@
+import { hebrewError } from '../core/hebrewError';
 // Real Office files (.docx, .xlsx, .pptx) built from Markdown / rows with JSZip, right-to-left for Hebrew.
 // No extra library, works on the phone and in tests. Output is base64.
 import JSZip from 'jszip';

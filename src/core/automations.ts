@@ -1,3 +1,4 @@
+import { hebrewError } from './hebrewError';
 import * as repo from '../db/repo';
 import { startRun } from '../agent/agent';
 import { agentDeps, initServices } from './services';
@@ -40,7 +41,7 @@ export async function runAutomation(a: Automation): Promise<string> {
     emitChange();
     return out.status;
   } catch (e: any) {
-    await repo.logActivity(db, 'automation', `האוטומציה "${a.name}" נכשלה: ${e?.message ?? e}`);
+    await repo.logActivity(db, 'automation', `האוטומציה "${a.name}" נכשלה: ${hebrewError(e)}`);
     emitChange();
     throw e;
   }

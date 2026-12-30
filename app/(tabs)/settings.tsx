@@ -1,3 +1,4 @@
+import { hebrewError } from '../../src/core/hebrewError';
 import React, { useEffect, useState } from 'react';
 import { View, Linking } from 'react-native';
 import { Screen, H1, P, Card, Button, Field, Badge, Row, Chip } from '../../src/ui/kit';
@@ -67,10 +68,10 @@ export default function Settings() {
       <Card title="גיבוי ושחזור">
         <P dim>גיבוי לקובץ אחד עם כל הפרויקטים, המשימות, השיחות, המסמכים, הלקוחות וההגדרות. מפתחות וסיסמאות לא נכנסים לגיבוי.</P>
         <Row>
-          <Button small title="גיבוי לקובץ" busy={backupBusy === 'out'} onPress={async () => { setBackupBusy('out'); try { setSaved(await exportBackupFile()); } catch (e: any) { setSaved(`הגיבוי נכשל: ${e?.message ?? e}`); } finally { setBackupBusy(null); } }} />
+          <Button small title="גיבוי לקובץ" busy={backupBusy === 'out'} onPress={async () => { setBackupBusy('out'); try { setSaved(await exportBackupFile()); } catch (e: any) { setSaved(`הגיבוי נכשל: ${hebrewError(e)}`); } finally { setBackupBusy(null); } }} />
           <Button small kind="quiet" title="שחזור מקובץ" busy={backupBusy === 'in'} onPress={async () => {
             if (!(await confirmAsk('שחזור מגיבוי', 'רשומות מהגיבוי יחליפו רשומות עם אותו מספר בטלפון. רשומות אחרות יישארו.', 'שחזור'))) return;
-            setBackupBusy('in'); try { const m = await importBackupFile(); if (m) setSaved(m); } catch (e: any) { setSaved(`השחזור נכשל: ${e?.message ?? e}`); } finally { setBackupBusy(null); }
+            setBackupBusy('in'); try { const m = await importBackupFile(); if (m) setSaved(m); } catch (e: any) { setSaved(`השחזור נכשל: ${hebrewError(e)}`); } finally { setBackupBusy(null); }
           }} />
         </Row>
         {saved ? <P dim>{saved}</P> : null}

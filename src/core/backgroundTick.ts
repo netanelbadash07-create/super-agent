@@ -1,3 +1,4 @@
+import { hebrewError } from './hebrewError';
 // The work Android lets SUPER AGENT do while the app is closed: about every 15 minutes
 // (Android's shortest interval for background work, and it may stretch it to save battery).
 // Kept free of native imports so it can be tested.
@@ -37,7 +38,7 @@ export async function backgroundTick(d: TickDeps): Promise<string[]> {
       done.push(`רצו ${ran} אוטומציות`);
       await d.notifyNow?.('SUPER AGENT', ran === 1 ? 'אוטומציה אחת רצה ברקע. התוצאה בשיחה "אוטומציות".' : `${ran} אוטומציות רצו ברקע. התוצאות בשיחה "אוטומציות".`).catch(() => {});
     }
-  } catch (e: any) { done.push(`אוטומציות נכשלו: ${String(e?.message ?? e).slice(0, 120)}`); }
+  } catch (e: any) { done.push(`אוטומציות נכשלו: ${hebrewError(e)}`); }
   // 2. Cloud backup and sync.
   try { const r = await d.syncCloud(); if (r) done.push('סונכרן עם הענן'); } catch { done.push('הענן לא זמין עכשיו'); }
   // 3. Screen time, refreshed so it is ready when she asks (Android gives no live feed of it).
