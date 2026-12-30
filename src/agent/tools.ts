@@ -535,7 +535,7 @@ export const TOOLS: ToolDef[] = [
   // ---------- suppliers ----------
   {
     name: 'supplier_search', label: 'חיפוש ספקים ומחירים', risk: 'safe', category: 'web',
-    description: 'Find real suppliers, factories or shops for a product. Search Israel first, then China only if asked or Israel has no useful sources. Search uses the configured Gemini Google Search grounding; inspect the actual source pages. Never contact a supplier, place an order or pay. Return only prices visibly present on source pages. Mark missing quantity, unit, shipping, tax, fees, availability and final total as unknown. Include exact source URL and checkedAt.',
+    description: 'Find real suppliers, factories or shops for a product. Search Israeli shops and suppliers; when include_china is true, also search Chinese factories as a separate group. Search uses configured Gemini Google Search grounding; inspect actual source pages. Never contact a supplier, place an order or pay. Return only prices visibly present on source pages. Mark missing quantity, unit, shipping, tax, fees, availability and final total as unknown. Include exact source URL and checkedAt.',
     parameters: { type: 'object', properties: { product: { type: 'string' }, quantity: { type: 'number', description: 'Requested quantity, if known' }, unit: { type: 'string', description: 'Requested unit, if known' }, include_china: { type: 'boolean' } }, required: ['product'] },
     async execute(a, ctx) {
       const product = str(a.product).trim();
@@ -544,7 +544,7 @@ export const TOOLS: ToolDef[] = [
       if (requestedQty != null && (!Number.isFinite(requestedQty) || requestedQty <= 0 || requestedQty > 1000000)) return fail('הכמות המבוקשת אינה תקינה');
       const query = [
         `מצא ספקים, חנויות או מפעלים אמיתיים שמוכרים: ${product} בישראל. העדף אתר ספק/חנות רשמי ודפי מוצר עם מחיר שמופיע בפועל. החזר מקורות URL מדויקים. אל תנחש מחירים או זמינות.`,
-        a.include_china ? `אם אין תוצאות ישראליות מועילות, חפש גם מפעלים בסין עבור: ${product}. ציין במפורש שמדובר בסין.` : '',
+        a.include_china ? `חפש במקביל ובנפרד גם מפעלים בסין עבור: ${product}. סמן בבירור ישראל מול סין. עבור מפעלים בסין חפש MOQ וזמן אספקה, אך הצג אותם רק אם מופיעים בדף המקור שנפתח.` : '',
       ].filter(Boolean).join('\n');
       try {
         const search = await ctx.engine().generate({
