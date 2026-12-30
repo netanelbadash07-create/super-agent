@@ -201,6 +201,11 @@ let cachedPayload: unknown | null = null;
 let cachedAt = 0;
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
+export function resetPublicProviderDirectoryCache(): void {
+  cachedPayload = null;
+  cachedAt = 0;
+}
+
 /**
  * Search the public directory and return a small page of results.
  * We deliberately cap each response to 30 entries and do not export or persist
