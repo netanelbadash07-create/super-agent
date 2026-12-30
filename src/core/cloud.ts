@@ -7,6 +7,7 @@ import { getSecret, setSecret } from './secrets';
 import { initServices, device } from './services';
 import * as repo from '../db/repo';
 import { emitChange } from './bus';
+import { maySyncToCloud, requireApprover, requireCloudConsent, type CloudConsent } from './privacy';
 
 const extra: any = Constants.expoConfig?.extra ?? {};
 export const DEFAULT_CLOUD_URL: string = extra.cloudUrl ?? '';
@@ -26,7 +27,13 @@ export async function cloudSetup(): Promise<CloudSetup> {
   };
 }
 
+export async function cloudConsent(): Promise<CloudConsent | null> {
+  const db = await initServices();
+  try { return JSON.parse(await repo.getSetting(db, 'cloud_consent', 'null')); } catch { return null; }
+}
+
 export async function getCloud(): Promise<CloudClient | null> {
+  if (!maySyncToCloud(await cloudConsent())) { client = null; return null; }
   const s = await cloudSetup();
   const accountKey = await getSecret('cloud_account_key');
   if (!s.enabled || !accountKey || !s.url || !s.anonKey) { client = null; return null; }
@@ -36,7 +43,8 @@ export async function getCloud(): Promise<CloudClient | null> {
 setCloudProvider(() => client);
 
 /** Turn the cloud on: create this phone's private key and register it in her project. */
-export async function connectCloud(url: string, anonKey: string): Promise<string> {
+export async function connectCloud(url: string, anonKey: string, consent: CloudConsent): Promise<string> {
+  requireCloudConsent(consent);
   const db = await initServices();
   await repo.setSetting(db, 'cloud_url', url.trim());
   await repo.setSetting(db, 'cloud_anon_key', anonKey.trim());
@@ -44,6 +52,7 @@ export async function connectCloud(url: string, anonKey: string): Promise<string
   if (!key) { key = newAccountKey(); await setSecret('cloud_account_key', key); }
   const c = new CloudClient({ url: url.trim(), anonKey: anonKey.trim(), accountKey: key });
   const r = await c.rpc<{ created: boolean }>('sa_register', { p_label: 'SUPER AGENT phone' });
+  await repo.setSetting(db, 'cloud_consent', JSON.stringify(consent));
   await repo.setSetting(db, 'cloud_enabled', '1');
   client = c;
   await repo.logActivity(db, 'cloud', r.created ? 'הענן חובר: המכשיר נרשם בפרויקט Supabase' : 'הענן חובר מחדש');
@@ -55,6 +64,7 @@ export async function connectCloud(url: string, anonKey: string): Promise<string
 export async function disconnectCloud() {
   const db = await initServices();
   await repo.setSetting(db, 'cloud_enabled', '0');
+  await repo.setSetting(db, 'cloud_consent', 'null');
   await repo.setSetting(db, 'cloud_auto_done', '1');
   client = null; emitChange();
 }
@@ -128,21 +138,25 @@ export async function scheduleMorningNotice(): Promise<void> {
   } catch { /* notifications not allowed or not available */ }
 }
 
-/** First launch: connect her own Supabase cloud automatically, once. A manual disconnect is respected. */
-export async function autoConnectCloudOnce(): Promise<string | null> {
+/** Never auto-connect: cloud sync starts only after explicit consent via connectCloud. */
+export async function autoConnectCloudOnce(): Promise<string | null> { return null; }
+
+/** Delete this account's cloud data. Local key/consent are cleared only after the server confirms.
+ *  Requires the server RPC sa_delete_account_data; if it is absent this throws and nothing is claimed deleted. */
+export async function deleteCloudData(decidedBy: string, confirmText: string): Promise<void> {
+  const who = requireApprover(decidedBy);
+  if (confirmText.trim() !== 'מחק נתוני ענן') throw new Error('כדי למחוק נתוני ענן צריך להקליד בדיוק: מחק נתוני ענן');
+  const c = await getCloud();
+  if (!c) throw new Error('הענן לא מחובר או שאין הסכמת סנכרון, אז אי אפשר לאמת מחיקה בענן.');
+  const ok = await c.rpc<boolean>('sa_delete_account_data', {});
+  if (ok !== true) throw new Error('השרת לא אישר מחיקה. שום דבר לא נמחק מקומית.');
   const db = await initServices();
-  if ((await repo.getSetting(db, 'cloud_auto_done', '0')) === '1') return null;
-  const s = await cloudSetup();
-  if (s.enabled || !s.url || !s.anonKey) { await repo.setSetting(db, 'cloud_auto_done', '1'); return null; }
-  try {
-    const msg = await connectCloud(s.url, s.anonKey);
-    await repo.setSetting(db, 'cloud_auto_done', '1');
-    return msg;
-  } catch (e) {
-    await repo.setSetting(db, 'cloud_last_error', e instanceof CloudError ? e.hebrew : String(e));
-    emitChange();
-    return null;
-  }
+  await setSecret('cloud_account_key', '');
+  await repo.setSetting(db, 'cloud_enabled', '0');
+  await repo.setSetting(db, 'cloud_consent', 'null');
+  client = null;
+  await repo.logActivity(db, 'cloud', `נתוני הענן נמחקו ואומתו בשרת, לפי בקשת ${who.label}`);
+  emitChange();
 }
 
 export function startCloudLoop() {

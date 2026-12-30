@@ -3,7 +3,7 @@ import { Card, P, Button, Badge, Row } from './kit';
 import { C } from './theme';
 import { initServices, loadSettings, engine, hasAi } from '../core/services';
 import { systemCheck, checkSummary, type CheckItem } from '../core/systemCheck';
-import { cloudOverview, cloudSetup, connectCloud, syncCloud } from '../core/cloud';
+import { cloudOverview, cloudSetup } from '../core/cloud';
 import { diagnoseNetwork, providerInfo } from '../ai/providers';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
@@ -37,18 +37,7 @@ export function SystemCheckCard() {
   };
   const [cloudMsg, setCloudMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const connect = async () => {
-    setBusy(true); setCloudMsg(null);
-    try {
-      const cs = await cloudSetup();
-      const m = await connectCloud(cs.url, cs.anonKey);
-      const r = await syncCloud();
-      setCloudMsg({ ok: true, text: `${m}${r ? ` סונכרנו ${r.pushed} רשומות.` : ''}` });
-    } catch (e: any) {
-      const cs = await cloudSetup();
-      const net = e?.kind === 'network' ? ` ${await diagnoseNetwork(cs.url)}` : '';
-      setCloudMsg({ ok: false, text: `${e?.hebrew ?? e?.message ?? String(e)}${net}` });
-    } finally { setBusy(false); }
-    run();
+    setCloudMsg({ ok: false, text: 'חיבור לענן דורש הסכמה מפורשת במסך הענן.' });
   };
   const cloudOff = items?.some((i) => i.name === 'ענן Supabase' && i.ok === null);
   return (

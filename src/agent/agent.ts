@@ -4,6 +4,7 @@ import { AiError, trimHistory, type Content, type Part } from '../ai/gemini';
 import { MAIN_AGENT_SYSTEM, roleForGoal } from './roles';
 import { TOOL_MAP, declarations, decide, levelOf, type ToolContext, type ToolResult } from './tools';
 import type { PhoneMode } from './device';
+import { classifyDecision, decisionLabel, requireApprover, type Approver } from '../core/privacy';
 
 export interface AgentDeps extends Omit<ToolContext, 'runId'> {
   phoneMode: PhoneMode;
@@ -237,7 +238,8 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
 }
 
 /** The user approved or rejected an action. Approved actions run now; then the agent continues. */
-export async function decideApproval(deps: AgentDeps, approvalId: number, approve: boolean, decidedBy = 'מיטל', changeRequest?: string): Promise<RunOutcome | null> {
+export async function decideApproval(deps: AgentDeps, approvalId: number, approve: boolean, decidedBy: Approver | string, changeRequest?: string): Promise<RunOutcome | null> {
+  const approver = requireApprover(decidedBy); decidedBy = approver.label;
   const db = deps.db;
   const ap = await repo.getApproval(db, approvalId);
   if (!ap || ap.status !== 'pending') return null;
@@ -271,7 +273,7 @@ export async function decideApproval(deps: AgentDeps, approvalId: number, approv
     if (ap.run_id) await repo.addStep(db, { run_id: ap.run_id, kind: 'tool', tool: ap.tool, input: ap.args, output: r.message, ok: r.ok ? 1 : 0, verified: r.verified ? 1 : 0, detail: r.verifyDetail });
     note = `[מערכת] המשתמשת אישרה את "${ap.summary}". תוצאה: ${r.ok ? 'הצליח' : 'נכשל'} - ${r.message}${r.verified ? ' (אומת)' : ''}.`;
   }
-  await repo.logActivity(db, 'approval', `${approve ? 'אושר' : (changeRequest ?? '').trim() ? 'התבקש שינוי' : 'נדחה'}: ${ap.summary}`);
+  await repo.logActivity(db, 'approval', `${decisionLabel(classifyDecision(approve, changeRequest))} על ידי ${approver.label} (${approver.id}): ${ap.summary}`);
   if (!ap.run_id) return null;
   const run = await repo.getRun(db, ap.run_id);
   if (!run || run.status === 'cancelled') return null;
@@ -283,9 +285,18 @@ export async function decideApproval(deps: AgentDeps, approvalId: number, approv
   return continueRun(deps, ap.run_id);
 }
 
-export async function cancelRun(db: Db, runId: number) {
+/** Cancel one pending approval without rejecting it: the person stopped it, not said no to its content. */
+export async function cancelApproval(db: Db, approvalId: number, cancelledBy: Approver | string): Promise<boolean> {
+  const who = requireApprover(cancelledBy);
+  const claimed = await repo.transitionApprovalStatus(db, approvalId, 'pending', 'cancelled', `בוטל על ידי ${who.label}`, who.label);
+  if (claimed) await repo.logActivity(db, 'approval', `בוטל על ידי ${who.label} (${who.id}): אישור #${approvalId}`);
+  return !!claimed;
+}
+
+export async function cancelRun(db: Db, runId: number, cancelledBy: Approver | string = 'מערכת: עצירת משימה') {
+  const who = typeof cancelledBy === 'string' ? cancelledBy : `${cancelledBy.label} (${cancelledBy.id})`;
   await repo.updateRun(db, runId, { status: 'cancelled' });
-  for (const a of await repo.listApprovals(db, 'pending')) if (a.run_id === runId) await repo.transitionApprovalStatus(db, a.id, 'pending', 'cancelled', 'בוטל עם המשימה');
+  for (const a of await repo.listApprovals(db, 'pending')) if (a.run_id === runId) await repo.transitionApprovalStatus(db, a.id, 'pending', 'cancelled', `בוטל עם המשימה על ידי ${who}`, who);
 }
 
 

@@ -1,7 +1,8 @@
 import * as repo from '../db/repo';
-import { startRun, resumeRun, decideApproval } from '../agent/agent';
+import { startRun, resumeRun, decideApproval, cancelApproval } from '../agent/agent';
+import { requireApprover } from './privacy';
 import type { Part } from '../ai/gemini';
-import { agentDeps, initServices, kickJobs } from './services';
+import { agentDeps, incognitoEngine, initServices, kickJobs, loadSettings } from './services';
 import { emitChange } from './bus';
 
 const controllers = new Map<number, AbortController>();
@@ -46,14 +47,14 @@ export async function resumeAgentRun(runId: number) {
 }
 
 /** Approve or reject an action; the agent then continues and its answer is added to the conversation. */
-export async function resolveApproval(approvalId: number, approve: boolean, changeRequest?: string) {
+export async function resolveApproval(approvalId: number, approve: boolean, decidedBy: string, changeRequest?: string) {
   const db = await initServices();
   const ap = await repo.getApproval(db, approvalId);
   if (changeRequest?.trim() && ap?.run_id) {
     const run = await repo.getRun(db, ap.run_id);
     if (run?.conversation_id) await repo.addMessage(db, run.conversation_id, 'user', `שינוי לפני אישור: ${changeRequest.trim()}`);
   }
-  const out = await decideApproval(await agentDeps(), approvalId, approve, 'מיטל', changeRequest);
+  const out = await decideApproval(await agentDeps(), approvalId, approve, decidedBy, changeRequest);
   if (out?.text && ap?.run_id) {
     const run = await repo.getRun(db, ap.run_id);
     if (run?.conversation_id) await repo.addMessage(db, run.conversation_id, 'assistant', out.text, ap.run_id);
@@ -61,4 +62,32 @@ export async function resolveApproval(approvalId: number, approve: boolean, chan
   emitChange();
   kickJobs();
   return out;
+}
+
+/** Who is deciding. Stored locally only (settings are not synced); required, never defaulted. */
+export async function rememberApprover(name: string): Promise<string> {
+  const who = requireApprover(name);
+  await repo.setSetting(await initServices(), 'approver_name', who.label);
+  return who.label;
+}
+export async function savedApprover(): Promise<string> {
+  return repo.getSetting(await initServices(), 'approver_name', '');
+}
+
+/** Cancel a pending approval (distinct from rejecting it). */
+export async function cancelPendingApproval(approvalId: number, decidedBy: string) {
+  const db = await initServices();
+  const ok = await cancelApproval(db, approvalId, decidedBy);
+  emitChange();
+  return ok;
+}
+
+/** Incognito: one direct model call. No message, run, step, memory, activity or sync row is written.
+ *  The text still goes to the chosen AI provider to get an answer; tools are not offered. */
+export async function sendIncognito(history: { role: 'user' | 'assistant'; text: string }[], text: string): Promise<string> {
+  await loadSettings();
+  const contents = [...history.map((m) => ({ role: m.role === 'user' ? 'user' as const : 'model' as const, parts: [{ text: m.text }] })),
+    { role: 'user' as const, parts: [{ text }] }];
+  const res = await incognitoEngine().generate({ system: 'מצב חסוי: ענה ישירות. אין כלים, אין זיכרון ואין שמירה.', contents, tools: [], temperature: 0.35, maxOutputTokens: 3000 });
+  return res.text;
 }
