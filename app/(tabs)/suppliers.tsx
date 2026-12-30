@@ -5,6 +5,8 @@ import { Screen, H1, H2, P, Card, Button, Badge, Row, Field } from '../../src/ui
 import { useData } from '../../src/ui/useData';
 import { initServices } from '../../src/core/services';
 import { emitChange } from '../../src/core/bus';
+import { scanFavoriteSupplierPrices } from '../../src/core/supplierFavoriteScan';
+import { exportSupplierHistoryFile } from '../../src/core/supplierExport';
 import { listSupplierHistory, listSupplierFavorites, listSupplierPriceAlerts, setSupplierFavorite, markSupplierAlertRead } from '../../src/db/supplierHistory';
 
 const dateLabel = (value: string) => {
@@ -18,11 +20,15 @@ export default function Suppliers() {
   const [unit, setUnit] = useState('יחידות');
   const [china, setChina] = useState(false);
   const [error, setError] = useState('');
+  const [scanBusy, setScanBusy] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [operationMessage, setOperationMessage] = useState('');
+  const [lastScan, reloadLastScan] = useData((db) => db.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', ['supplier_favorites_scan_last']), [], 10000);
   const [history, reloadHistory] = useData((db) => listSupplierHistory(db, 50), [], 10000);
   const [favorites, reloadFavorites] = useData((db) => listSupplierFavorites(db), [], 10000);
   const [alerts, reloadAlerts] = useData((db) => listSupplierPriceAlerts(db, 30), [], 10000);
 
-  const refresh = () => { reloadHistory(); reloadFavorites(); reloadAlerts(); };
+  const refresh = () => { reloadHistory(); reloadFavorites(); reloadAlerts(); reloadLastScan(); };\n  const scanNow = async () => {\n    setScanBusy(true); setOperationMessage('');\n    try {\n      const result = await scanFavoriteSupplierPrices(await initServices());\n      setOperationMessage(`הסריקה הסתיימה: ${result.checked} מועדפים נבדקו, ${result.verified} מחירים אומתו, ${result.alerts} שינויי מחיר זוהו, ${result.failed} מקורות לא אומתו.`);\n      refresh();\n    } catch (e: any) { setOperationMessage(`הסריקה נכשלה: ${String(e?.message ?? 'שגיאה לא ידועה')}`); }\n    finally { setScanBusy(false); }\n  };\n  const exportHistory = async () => {\n    setExportBusy(true); setOperationMessage('');\n    try { const result = await exportSupplierHistoryFile(); setOperationMessage(`נוצר קובץ ${result.name} עם ${result.count} רשומות.`); }\n    catch (e: any) { setOperationMessage(`הייצוא נכשל: ${String(e?.message ?? 'שגיאה לא ידועה')}`); }\n    finally { setExportBusy(false); }\n  };
   const search = () => {
     const name = product.trim();
     if (name.length < 2) { setError('צריך להזין שם מוצר ברור.'); return; }
@@ -65,6 +71,16 @@ export default function Suppliers() {
         <Row><Button small kind={china ? 'primary' : 'quiet'} title={china ? '✓ כולל מפעלים בסין' : 'הוסף חיפוש מפעלים בסין'} onPress={() => setChina(!china)} /></Row>
         {error ? <P style={{ color: '#D94B4B' }}>{error}</P> : null}
         <Button title="חפש והשווה ספקים" onPress={search} />
+      </Card>
+
+      <Card title="סריקה מתוזמנת וייצוא">
+        <P dim>המערכת בודקת את כתובות הספקים המועדפים ישירות, ללא מנוע AI וללא פנייה לספק. באנדרואיד הסריקה רצה ברקע לכל היותר פעם ב־24 שעות; מערכת ההפעלה עשויה לדחות את מועד הריצה כדי לחסוך בסוללה.</P>
+        <P dim>סריקה אחרונה: {lastScan?.value ? dateLabel(lastScan.value) : 'עדיין לא בוצעה'}</P>
+        <Row>
+          <Button small title="סרוק עכשיו" busy={scanBusy} onPress={() => { void scanNow(); }} />
+          <Button small kind="quiet" title="ייצא היסטוריה ל־CSV" busy={exportBusy} onPress={() => { void exportHistory(); }} />
+        </Row>
+        {operationMessage ? <P>{operationMessage}</P> : null}
       </Card>
 
       <Card title="התראות שינוי מחיר">
