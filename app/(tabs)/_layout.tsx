@@ -16,6 +16,7 @@ export default function TabsLayout() {
     }}>
       <Tabs.Screen name="index" options={{ title: 'בית', tabBarIcon: icon('home') }} />
       <Tabs.Screen name="chat" options={{ title: 'צ׳אט', tabBarIcon: icon('chatbubbles') }} />
+      <Tabs.Screen name="suppliers" options={{ title: 'ספקים', tabBarIcon: icon('pricetags') }} />
       <Tabs.Screen name="studio" options={{ title: 'סטודיו', tabBarIcon: icon('construct') }} />
       <Tabs.Screen name="control" options={{ title: 'בקרה', tabBarIcon: icon('grid'), tabBarBadge: pending?.length ? pending.length : undefined }} />
       <Tabs.Screen name="settings" options={{ title: 'הגדרות', tabBarIcon: icon('settings') }} />
