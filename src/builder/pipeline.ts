@@ -144,6 +144,14 @@ function extractJson(text: string): any {
   }
 }
 
+/** Validates the short free-form brief accepted by the app studio. */
+export function freeformDescriptionIssue(description: string): string | null {
+  const words = description.trim().split(/\\s+/u).filter(Boolean);
+  if (words.length < 5) return 'צריך לתאר את הרעיון ב־5 מילים לפחות.';
+  if (words.length > 10) return 'כדי להתחיל, קצר את התיאור ל־10 מילים לכל היותר.';
+  return null;
+}
+
 /** Section 21, step 1: up to 4 short questions whose answers would change what gets built. Empty when the request is clear. */
 export async function clarifyingQuestions(engine: AiEngine, description: string): Promise<string[]> {
   const res = await engine.generate({
