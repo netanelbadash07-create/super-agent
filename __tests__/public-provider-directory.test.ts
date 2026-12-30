@@ -62,7 +62,7 @@ describe('public provider directory', () => {
       }),
     );
     const result = parsePublicProviderDirectory({ count: 650, entries });
-    expect(result.returnedCount).toBe(PUBLIC_PROVIDER_DIRECTORY_TARGET);
+    expect(result.returnedCount).toBe(PUBLIC_PROVIDER_DIRECTORY_MAX_RESULTS);
     const filtered = parsePublicProviderDirectory(
       { count: 650, entries },
       { category: 'ai-app-builders', query: 'builder 12', limit: 50 },
