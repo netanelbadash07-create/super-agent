@@ -41,6 +41,6 @@ export function parseSupplierPageText(text: string, requestedQuantity?: number |
   const availability = capture(clean, [/(במלאי|אזל\s*המלאי|זמין\s*לרכישה|out of stock|in stock|available)/i]);
   const at = listedPrice === UNKNOWN ? -1 : clean.indexOf(listedPrice);
   const evidence = at >= 0 ? clean.slice(Math.max(0, at - 100), Math.min(clean.length, at + 180)) : 'לא נמצא מחיר קריא בטקסט הדף';
-  return { listedPrice, currency, unitPrice, quantity: quantity !== UNKNOWN ? quantity : requestedQuantity == null ? UNKNOWN : String(requestedQuantity),
-    unit: unit !== UNKNOWN ? unit : requestedUnit || UNKNOWN, shipping, tax, fees, finalTotal, moq, leadTime, availability, evidence };
+  return { listedPrice, currency, unitPrice, quantity: quantity,
+    unit: unit, shipping, tax, fees, finalTotal, moq, leadTime, availability, evidence };
 }
