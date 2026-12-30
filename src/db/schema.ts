@@ -180,6 +180,37 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS idx_connector_usage_conn ON connector_usage(connector, id);
   `,
+
+  `
+  CREATE TABLE IF NOT EXISTS supplier_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    search_id TEXT NOT NULL,
+    product TEXT NOT NULL,
+    source_title TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL,
+    listed_price TEXT NOT NULL DEFAULT 'לא ידוע',
+    currency TEXT NOT NULL DEFAULT 'לא ידוע',
+    quantity TEXT NOT NULL DEFAULT 'לא ידוע',
+    unit TEXT NOT NULL DEFAULT 'לא ידוע',
+    verified INTEGER NOT NULL DEFAULT 0,
+    checked_at TEXT NOT NULL,
+    favorite INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_supplier_history_url ON supplier_history(url, id);
+  CREATE INDEX IF NOT EXISTS idx_supplier_history_search ON supplier_history(search_id, id);
+  CREATE TABLE IF NOT EXISTS supplier_price_alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    history_id INTEGER NOT NULL,
+    product TEXT NOT NULL,
+    url TEXT NOT NULL,
+    previous_price TEXT NOT NULL,
+    current_price TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    detected_at TEXT NOT NULL,
+    read_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_supplier_alerts_date ON supplier_price_alerts(id DESC);
+  `,
 ];
 
 // Tables that are copied to the cloud (see src/cloud/sync.ts).
