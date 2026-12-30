@@ -8,6 +8,7 @@ import { syncCloud } from './cloud';
 import { backgroundTick } from './backgroundTick';
 import { checkAllPublicConnectors } from './connectorHealth';
 import { tokenStore } from './tokenStore';
+import { scanFavoriteSupplierPrices } from './supplierFavoriteScan';
 
 export const BG_TASK = 'super-agent-every-15-minutes';
 
