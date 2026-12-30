@@ -12,6 +12,12 @@ describe('hebrewError: user-facing errors are Hebrew only', () => {
     expect(out).not.toContain('exploded');
     expect(/[\u0590-\u05FF]/.test(out)).toBe(true);
   });
+  test('mixed Hebrew and English provider text is replaced with a Hebrew-safe fallback', () => {
+    const out = hebrewError(new Error('הפעולה נכשלה: upstream connection reset by peer'));
+    expect(out).toMatch(/[\\u0590-\\u05FF]/);
+    expect(out).not.toContain('upstream');
+    expect(out).not.toContain('connection reset');
+  });
   test('Hebrew errors and .hebrew pass through', () => {
     expect(hebrewError(new Error('הענן לא מחובר.'))).toBe('הענן לא מחובר.');
     expect(hebrewError({ hebrew: 'אין חיבור לענן.', message: 'network' })).toBe('אין חיבור לענן.');
