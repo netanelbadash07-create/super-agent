@@ -1324,7 +1324,7 @@ export const TOOLS: ToolDef[] = [
           'המקור הציבורי נטען ונבדק מבנית; זמינות, מחירים וחיבור API לא אומתו בזמן אמת',
         );
       } catch (error) {
-        return fail(hebrewError(error, 'לא ניתן לטעון כרגע את קטלוג הכלים הציבורי'));
+        return fail(hebrewError(error));
       }
     },
   },
