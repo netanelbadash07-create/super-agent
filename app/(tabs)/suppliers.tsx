@@ -142,7 +142,9 @@ export default function Suppliers() {
           <Row key={item.id} style={{ justifyContent: 'space-between' }}>
             <Pressable onPress={() => Linking.openURL(item.url)} style={{ flex: 1, gap: 3 }}>
               <P>{item.source_title || item.product}</P>
-              <P dim>{item.listed_price} · {dateLabel(item.checked_at)}</P>
+              <P dim>{item.listed_price} · מחיר ליחידה: {item.unit_price}</P>
+              <P dim>משלוח: {item.shipping} · מע״מ: {item.tax} · סה״כ: {item.final_total}</P>
+              <P dim>נבדק: {dateLabel(item.checked_at)}</P>
             </Pressable>
             <Button small kind="quiet" title="הסר מועדף" onPress={() => toggleFavorite(item.id, true)} />
           </Row>
@@ -154,7 +156,8 @@ export default function Suppliers() {
           <Row key={item.id} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <Pressable onPress={() => Linking.openURL(item.url)} style={{ flex: 1, gap: 3 }}>
               <P>{item.product} · {item.source_title || 'מקור ספק'}</P>
-              <P>{item.listed_price} {item.currency !== 'לא ידוע' ? item.currency : ''}</P>
+              <P>{item.listed_price} {item.currency !== 'לא ידוע' ? item.currency : ''} · ליחידה: {item.unit_price}</P>
+              <P dim>משלוח: {item.shipping} · מע״מ: {item.tax} · סה״כ: {item.final_total}</P>
               <P dim>{item.verified ? 'מחיר אומת בדף' : 'מחיר לא אומת'} · {dateLabel(item.checked_at)}</P>
             </Pressable>
             <Button small kind={item.favorite ? 'primary' : 'quiet'} title={item.favorite ? '★' : '☆'} onPress={() => toggleFavorite(item.id, !!item.favorite)} />
