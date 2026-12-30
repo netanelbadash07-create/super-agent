@@ -28,7 +28,11 @@ export default function Suppliers() {
   const [favorites, reloadFavorites] = useData((db) => listSupplierFavorites(db), [], 10000);
   const [alerts, reloadAlerts] = useData((db) => listSupplierPriceAlerts(db, 30), [], 10000);
 
-  const refresh = () => { reloadHistory(); reloadFavorites(); reloadAlerts(); reloadLastScan(); };\n  const scanNow = async () => {\n    setScanBusy(true); setOperationMessage('');\n    try {\n      const result = await scanFavoriteSupplierPrices(await initServices());\n      setOperationMessage(`הסריקה הסתיימה: ${result.checked} מועדפים נבדקו, ${result.verified} מחירים אומתו, ${result.alerts} שינויי מחיר זוהו, ${result.failed} מקורות לא אומתו.`);\n      refresh();\n    } catch (e: any) { setOperationMessage(`הסריקה נכשלה: ${String(e?.message ?? 'שגיאה לא ידועה')}`); }\n    finally { setScanBusy(false); }\n  };\n  const exportHistory = async () => {\n    setExportBusy(true); setOperationMessage('');\n    try { const result = await exportSupplierHistoryFile(); setOperationMessage(`נוצר קובץ ${result.name} עם ${result.count} רשומות.`); }\n    catch (e: any) { setOperationMessage(`הייצוא נכשל: ${String(e?.message ?? 'שגיאה לא ידועה')}`); }\n    finally { setExportBusy(false); }\n  };
+  const refresh = () => { reloadHistory(); reloadFavorites(); reloadAlerts(); reloadLastScan(); };
+  const scanNow = async () => {\n    setScanBusy(true); setOperationMessage('');\n    try {\n      const result = await scanFavoriteSupplierPrices(await initServices());\n      setOperationMessage(`הסריקה הסתיימה: ${result.checked} מועדפים נבדקו, ${result.verified} מחירים אומתו, ${result.alerts} שינויי מחיר זוהו, ${result.failed} מקורות לא אומתו.`);\n      refresh();\n    } catch (e: any) { setOperationMessage(`הסריקה נכשלה: ${String(e?.message ?? 'שגיאה לא ידועה')}`); }\n    finally { setScanBusy(false); }
+  };
+  const exportHistory = async () => {\n    setExportBusy(true); setOperationMessage('');\n    try { const result = await exportSupplierHistoryFile(); setOperationMessage(`נוצר קובץ ${result.name} עם ${result.count} רשומות.`); }\n    catch (e: any) { setOperationMessage(`הייצוא נכשל: ${String(e?.message ?? 'שגיאה לא ידועה')}`); }\n    finally { setExportBusy(false); }
+  };
   const search = () => {
     const name = product.trim();
     if (name.length < 2) { setError('צריך להזין שם מוצר ברור.'); return; }
