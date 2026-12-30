@@ -494,18 +494,18 @@ export const TOOLS: ToolDef[] = [
               if (!response.ok) return { title: source.title, url, pageStatus: response.status, listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: requestedQty ?? 'לא ידוע', unit: str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', evidence: 'הדף לא נטען בהצלחה' };
               const html = await response.text();
               if (html.length > 1000000) throw new Error('page too large');
-              const page = htmlToText(html).text.replace(/\\s+/g, ' ').slice(0, 120000);
-              const priceMatch = page.match(/(?:₪|ש["״']?ח|ILS|USD|\\$|EUR|€)\\s?\\d[\\d,.]*(?:\\s?(?:₪|ש["״']?ח|ILS|USD|\\$|EUR|€))?/i)
-                ?? page.match(/\\d[\\d,.]*\\s?(?:₪|ש["״']?ח|ILS|USD|\\$|EUR|€)/i);
+              const page = htmlToText(html).text.replace(/\s+/g, ' ').slice(0, 120000);
+              const priceMatch = page.match(/(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*(?:\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€))?/i)
+                ?? page.match(/\d[\d,.]*\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)/i);
               const price = priceMatch?.[0] ?? null;
-              const unitMatch = page.match(/(?:מחיר\\s*(?:ליחידה|ליח׳|ליח\\.)|price\\s*per\\s*(?:unit|piece|item))[^.]{0,50}/i);
-              const qtyMatch = page.match(/(?:כמות|אריזה|מארז|יחידות\\s*באריזה|pack\\s*of|quantity)\\s*[:：]?\\s*(\\d+(?:[.,]\\d+)?)\\s*(יחידות|יח׳|pcs|pieces|ק["״]?ג|kg|גרם|g|ליטר|l)?/i);
-              const availabilityMatch = page.match(/(במלאי|אזל\\s*המלאי|זמין\\s*לרכישה|out of stock|in stock|available)/i);
+              const unitMatch = page.match(/(?:מחיר\s*(?:ליחידה|ליח׳|ליח\.)|price\s*per\s*(?:unit|piece|item))[^.]{0,50}/i);
+              const qtyMatch = page.match(/(?:כמות|אריזה|מארז|יחידות\s*באריזה|pack\s*of|quantity)\s*[:：]?\s*(\d+(?:[.,]\d+)?)\s*(יחידות|יח׳|pcs|pieces|ק["״]?ג|kg|גרם|g|ליטר|l)?/i);
+              const availabilityMatch = page.match(/(במלאי|אזל\s*המלאי|זמין\s*לרכישה|out of stock|in stock|available)/i);
               const evidenceAt = price ? Math.max(0, page.indexOf(price)) : -1;
               const evidence = evidenceAt >= 0 ? page.slice(Math.max(0, evidenceAt - 100), Math.min(page.length, evidenceAt + 180)) : 'לא נמצא מחיר קריא בטקסט הדף';
               return {
                 title: source.title, url, pageStatus: response.status,
-                listedPrice: price ?? 'לא ידוע', currency: price && /₪|ש["״']?ח|ILS/i.test(price) ? 'ILS' : price && /\\$|USD/i.test(price) ? 'USD' : price && /€|EUR/i.test(price) ? 'EUR' : 'לא ידוע',
+                listedPrice: price ?? 'לא ידוע', currency: price && /₪|ש["״']?ח|ILS/i.test(price) ? 'ILS' : price && /\$|USD/i.test(price) ? 'USD' : price && /€|EUR/i.test(price) ? 'EUR' : 'לא ידוע',
                 unitPrice: unitMatch && price ? price : 'לא ידוע', quantity: qtyMatch?.[1] ?? requestedQty ?? 'לא ידוע',
                 unit: qtyMatch?.[2] ?? str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע',
                 availability: availabilityMatch?.[1] ?? 'לא ידוע', finalTotal: 'לא ידוע', evidence,
