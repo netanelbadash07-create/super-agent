@@ -199,7 +199,6 @@ function modelReplies(testCase: FreeformCase) {
   const files = testCase.files.map((file) => `=== FILE: ${file.path} ===\n${file.content}\n=== END FILE ===`).join('\n');
   return [
     textReply(JSON.stringify(testCase.spec)),
-    ...(testCase.request.includes('קלפי') ? [textReply(JSON.stringify(testCase.spec))] : []),
     textReply(JSON.stringify(testCase.design)),
     textReply(files),
     textReply(JSON.stringify({ summary: 'בדיקת מוצר מקומית עברה', issues: [] })),
