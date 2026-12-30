@@ -32,8 +32,20 @@ export const listCloudJobs = (cloud: CloudClient) => cloud.rpc<CloudJob[]>('sa_j
 export const cancelCloudJob = (cloud: CloudClient, id: number) => cloud.rpc<boolean>('sa_cancel_job', { p_job: id });
 export const cloudStatus = (cloud: CloudClient) => cloud.rpc<CloudStatus>('sa_status', {});
 export const latestMorningReport = (cloud: CloudClient) => cloud.rpc<MorningReport | null>('sa_morning_report', { p_day: null });
-export const cloudApprovals = (cloud: CloudClient) => cloud.rpc<{ id: number; job_id: number; action: string; detail: string; risk: string; status: string; created_at: string }[]>('sa_approvals', {});
+export interface CloudApproval { id: number; job_id: number | null; action: string; detail: string; risk: string; status: string; created_at: string }
+export const cloudApprovals = (cloud: CloudClient) => cloud.rpc<CloudApproval[]>('sa_approvals', {});
 export const decideCloudApproval = (cloud: CloudClient, id: number, approve: boolean) => cloud.rpc<boolean>('sa_decide', { p_id: id, p_approve: approve });
+
+/** Decide a cloud approval only with a named human approver; the agent can never decide its own request.
+ *  The server flips pending->approved/rejected atomically and returns false if already decided. */
+export async function decideCloudApprovalAs(cloud: CloudClient, id: number, approve: boolean, decidedBy: string,
+  log?: (text: string) => Promise<void>): Promise<boolean> {
+  const who = String(decidedBy ?? '').trim();
+  if (!who || /^(agent|ai|סוכן|הסוכן)$/i.test(who)) throw new Error('אישור ענן דורש שם של אדם מחליט. הסוכן לא מאשר את עצמו.');
+  const ok = await decideCloudApproval(cloud, id, approve);
+  if (ok && log) await log(`אישור ענן #${id} ${approve ? 'אושר' : 'נדחה'} על ידי ${who}`);
+  return ok;
+}
 
 /** Bring finished night work into the phone: each deliverable becomes a document, each proposed outside action a task. */
 export async function importResults(db: Db, jobs: CloudJob[]): Promise<number> {

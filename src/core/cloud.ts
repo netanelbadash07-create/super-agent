@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { CloudClient, CloudError, newAccountKey } from '../cloud/client';
 import { syncNow, restoreAll, type SyncResult } from '../cloud/sync';
-import { listCloudJobs, importResults, latestMorningReport, cloudStatus, type CloudJob, type MorningReport, type CloudStatus } from '../cloud/night';
+import { listCloudJobs, importResults, latestMorningReport, cloudStatus, cloudApprovals, decideCloudApprovalAs, type CloudJob, type MorningReport, type CloudStatus, type CloudApproval } from '../cloud/night';
 import { setCloudProvider } from '../cloud/provider';
 import { getSecret, setSecret } from './secrets';
 import { initServices, device } from './services';
@@ -164,4 +164,24 @@ export function startCloudLoop() {
   if (timer) return;
   autoConnectCloudOnce().catch(() => {}).finally(() => { syncCloud().catch(() => {}); });
   timer = setInterval(() => { syncCloud().catch(() => {}); }, 5 * 60 * 1000);
+}
+
+
+/** Pending night-work approvals waiting in the cloud. Empty when cloud is off or consent is missing. */
+export async function listCloudApprovals(): Promise<CloudApproval[]> {
+  const c = await getCloud();
+  if (!c) return [];
+  return (await cloudApprovals(c)).filter((a) => a.status === 'pending');
+}
+
+/** Approve/reject a cloud approval as a named person; identity is written to the local activity log. */
+export async function decideCloudApproval(id: number, approve: boolean, decidedBy: string): Promise<void> {
+  const who = requireApprover(decidedBy);
+  const c = await getCloud();
+  if (!c) throw new Error('הענן לא מחובר או שאין הסכמת סנכרון.');
+  const db = await initServices();
+  const ok = await decideCloudApprovalAs(c, id, approve, who.label,
+    (text) => repo.logActivity(db, 'approval', text));
+  if (!ok) throw new Error('האישור כבר הוכרע או לא נמצא בענן.');
+  emitChange();
 }

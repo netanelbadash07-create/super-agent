@@ -12,7 +12,8 @@ import { TOOLS } from '../../src/agent/tools';
 import { CAPABILITIES } from '../../src/core/capabilities';
 import { NightQueue } from '../../src/ui/NightCards';
 import { runAutomation, setAutomationEnabled } from '../../src/core/automations';
-import { getCloud } from '../../src/core/cloud';
+import { getCloud, listCloudApprovals, decideCloudApproval } from '../../src/core/cloud';
+import { rememberApprover, savedApprover } from '../../src/core/actions';
 import { enqueueNight } from '../../src/cloud/night';
 import { confirmAsk } from '../../src/ui/confirm';
 import { exportTransactions, EXPORT_MIME } from '../../src/core/exportDoc';
@@ -49,6 +50,37 @@ export default function Control() {
   );
 }
 
+/** Night-work actions proposed in the cloud, waiting for a named human decision. */
+function CloudApprovals() {
+  const [list, reload, err] = useData(() => listCloudApprovals(), [], 5000);
+  const [who, setWho] = useState('');
+  const [busy, setBusy] = useState<number | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  React.useEffect(() => { savedApprover().then(setWho).catch(() => {}); }, []);
+  if (!list) return <Card title="אישורי ענן"><LoadState error={err} onRetry={reload} /></Card>;
+  if (!list.length) return null;
+  const decide = async (id: number, approve: boolean) => {
+    setBusy(id); setMsg(null);
+    try { await decideCloudApproval(id, approve, await rememberApprover(who)); setMsg(approve ? 'אושר בענן.' : 'נדחה בענן.'); }
+    catch (e: any) { setMsg(String(e?.message ?? e)); }
+    finally { setBusy(null); reload(); }
+  };
+  return <Card title="אישורי ענן (עבודת לילה)">
+    <P dim>פעולות שהסוכן הציע בלילה ולא ביצע. ההחלטה נרשמת ביומן עם שם המחליט.</P>
+    <Field label="מי מחליט/ה?" value={who} onChangeText={setWho} autoCorrect={false} />
+    {list.map((a) => <View key={a.id} style={{ gap: 6, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8 }}>
+      <Row><Badge text={a.risk === 'high' ? 'סיכון גבוה' : a.risk === 'low' ? 'סיכון נמוך' : 'סיכון בינוני'} tone={a.risk === 'high' ? 'warn' : 'neutral'} /><P style={{ flex: 1 }}>{a.action}</P></Row>
+      {a.detail ? <P dim>{a.detail}</P> : null}
+      <P dim>{new Date(a.created_at).toLocaleString('he-IL')}{a.job_id ? ` · עבודת לילה #${a.job_id}` : ''}</P>
+      <Row>
+        <Button small title="לאשר" busy={busy === a.id} disabled={!who.trim() || busy != null} onPress={() => decide(a.id, true)} />
+        <Button small kind="ghost" title="לדחות" disabled={!who.trim() || busy != null} onPress={() => decide(a.id, false)} />
+      </Row>
+    </View>)}
+    {msg ? <P dim>{msg}</P> : null}
+  </Card>;
+}
+
 function Approvals() {
   const [list, reload_list, err_list] = useData((db) => repo.listApprovals(db), [], 2000);
   if (!list) return <LoadState error={err_list} onRetry={reload_list} />;
@@ -57,6 +89,7 @@ function Approvals() {
   return <>
     <P dim>רמה 1: פעולות פנימיות בטוחות רצות לבד. רמה 2: פעולות שמשפיעות על העולם שבחוץ מחכות לאישורך. רמה 3: פעולות בלתי הפיכות דורשות אישור מפורש בהקלדה.</P>
     {pending.length === 0 ? <Empty text="אין פעולות שממתינות לאישור." /> : pending.map((a) => <ApprovalCard key={a.id} a={a} />)}
+    <CloudApprovals />
     {done.length ? <Card title="יומן אישורים">{done.map((a) => (
       <View key={a.id} style={{ gap: 2, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 6 }}>
         <Row><Badge text={he(a.status)} tone={statusTone(a.status)} /><P style={{ flex: 1 }}>{a.summary}</P></Row>
