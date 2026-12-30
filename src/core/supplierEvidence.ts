@@ -15,26 +15,31 @@ function capture(text: string, patterns: RegExp[]): string {
   for (const pattern of patterns) { const match = text.match(pattern); if (match?.[1]) return match[1].trim(); }
   return UNKNOWN;
 }
+function captureMoney(text: string, patterns: RegExp[]): string {
+  const value = capture(text, patterns);
+  return value === UNKNOWN ? value : value.replace(/[.,]+$/, '');
+}
 /** Extract only explicit visible evidence. Never estimate tax, shipping or landed cost. */
 export function parseSupplierPageText(text: string): SupplierPageEvidence {
   const clean = text.replace(/\s+/g, ' ').slice(0, 120_000);
   const priceMatch = clean.match(/(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£)\s?\d[\d,.]*(?:\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£))?/i)
     ?? clean.match(/\d[\d,.]*\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£)/i);
-  const listedPrice = priceMatch?.[0] ?? UNKNOWN;
+  const listedPrice = (priceMatch?.[0] ?? UNKNOWN).replace(/[.,]+$/, '');
   const currency = listedPrice === UNKNOWN ? UNKNOWN : currencyOf(listedPrice);
   const unitIndex = clean.search(/(?:מחיר\s*(?:ליחידה|ליח׳|ליח\.?)|מחיר\s*לכל\s*יחידה|price\s*per\s*(?:unit|piece|item))/i);
   const unitContext = unitIndex >= 0 ? clean.slice(unitIndex, unitIndex + 120) : '';
-  const unitPrice = unitContext.match(/(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£)\s?\d[\d,.]*/i)?.[0]
-    ?? unitContext.match(/\d[\d,.]*\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£)/i)?.[0] ?? UNKNOWN;
+  const unitPriceMatch = unitContext.match(/(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£)\s?\d[\d,.]*/i)
+    ?? unitContext.match(/\d[\d,.]*\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£)/i);
+  const unitPrice = (unitPriceMatch?.[0] ?? UNKNOWN).replace(/[.,]+$/, '');
   const quantity = capture(clean, [/(?:כמות\s*באריזה|יחידות\s*באריזה|מכיל|מארז\s*של|pack\s*of|pieces\s*per\s*pack)\s*[:：]?\s*(\d+(?:[.,]\d+)?)/i]);
   const unit = capture(clean, [/(?:יחידות\s*באריזה|מכיל|pack\s*of|pieces\s*per\s*pack)\s*[:：]?\s*\d+(?:[.,]\d+)?\s*(יחידות|יח׳|pcs|pieces|ק["״]?ג|kg|גרם|g|ליטר|l)/i]);
-  const shipping = /משלוח\s*(?:חינם|ללא\s*עלות)|free\s*shipping/i.test(clean) ? '0 (משלוח חינם)' : capture(clean, [
+  const shipping = /משלוח\s*(?:חינם|ללא\s*עלות)|free\s*shipping/i.test(clean) ? '0 (משלוח חינם)' : captureMoney(clean, [
     /(?:דמי\s*משלוח|עלות\s*משלוח|משלוח)\s*[:：]?\s*((?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*)/i,
     /(?:shipping\s*(?:cost|fee))\s*[:：]?\s*((?:USD|\$|EUR|€)\s?\d[\d,.]*)/i,
   ]);
   const tax = /לא\s*כולל\s*מע["״']?מ|מע["״']?מ\s*יתווסף|vat\s*excluded/i.test(clean) ? 'לא כלול במחיר (לפי הדף)' : /כולל\s*מע["״']?מ|מע["״']?מ\s*כלול|vat\s*included/i.test(clean) ? 'כלול במחיר (לפי הדף)' : UNKNOWN;
-  const fees = capture(clean, [/(?:עמל(?:ה|ות)?|דמי\s*טיפול)\s*[:：]?\s*((?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*)/i]);
-  const finalTotal = capture(clean, [/(?:סה["״']?כ\s*(?:סופי(?:\s*לתשלום)?|לתשלום)|total\s*(?:including|incl\.?)\s*(?:shipping|tax)|final\s*total)\s*[:：]?\s*((?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*)/i]);
+  const fees = captureMoney(clean, [/(?:עמל(?:ה|ות)?|דמי\s*טיפול)\s*[:：]?\s*((?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*)/i]);
+  const finalTotal = captureMoney(clean, [/(?:סה["״']?כ\s*(?:סופי(?:\s*לתשלום)?|לתשלום)|total\s*(?:including|incl\.?)\s*(?:shipping|tax)|final\s*total)\s*[:：]?\s*((?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*)/i]);
   const moq = capture(clean, [/(?:MOQ|minimum\s*order\s*quantity|כמות\s*מינימלית\s*להזמנה|מינימום\s*הזמנה)\s*[:：]?\s*(\d[\d,.]*\s*(?:pcs|pieces|units|יחידות|יח׳|ק["״]?ג|kg|cartons|קרטונים)?)/i]);
   const leadTime = capture(clean, [/(?:זמן\s*אספקה|אספקה\s*תוך|זמן\s*ייצור|lead\s*time|delivery\s*time)\s*[:：]?\s*(\d+\s*(?:ימי(?:ם)?|שבוע(?:ות)?|חודשי(?:ם)?|days?|weeks?|months?))/i]);
   const availability = capture(clean, [/(במלאי|אזל\s*המלאי|זמין\s*לרכישה|out of stock|in stock|available)/i]);
