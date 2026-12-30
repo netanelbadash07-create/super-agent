@@ -1,5 +1,6 @@
 /** Every error shown to the user is Hebrew. Raw provider/OS messages stay in logs only. */
 const RULES: [RegExp, string][] = [
+  [/רימון/, 'שירות התמונות חסום כנראה בסינון. אפשר לבקש מרימון לפתוח את הכתובת.'],
   [/network request failed|failed to fetch|load failed|unreachable|econn|enotfound|socket/i, 'אין חיבור לרשת כרגע. בדקו את החיבור ונסו שוב.'],
   [/timeout|timed out|abort/i, 'הבקשה לקחה יותר מדי זמן. נסו שוב.'],
   [/api key|apikey|unauthorized|401|403|permission denied|forbidden/i, 'המפתח או ההרשאה נדחו. בדקו את המפתח בהגדרות.'],
