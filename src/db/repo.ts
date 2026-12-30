@@ -1,4 +1,4 @@
-import type { Client, Txn, Automation, Connection } from './types';
+import type { Client, Txn, Automation, Connection, ConnectorUsageRow, ConnectorUsageSummary } from './types';
 import type {
   Db, Project, Task, TaskStatus, TaskLog, Conversation, Message, Memory, Approval, ApprovalStatus,
   AgentRun, AgentStep, RunStatus, Job, JobStatus, BuilderProject, BuilderFile, DocumentRow, ActivityRow,
@@ -444,6 +444,22 @@ export async function aiUsageByProvider(db: Db) {
   }
   return out;
 }
+/** Providers with a fresh successful live call/test and no newer auth/payment/no_key failure. */
+export const FRESH_PROOF_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export async function freshProvenProviders(db: Db, maxAgeMs = FRESH_PROOF_MAX_AGE_MS): Promise<Record<string, { at: string; latencyMs: number; model: string }>> {
+  const cutoff = new Date(Date.now() - maxAgeMs).toISOString();
+  const rows = await db.all<{ provider: string; model: string; ok: number; latency_ms: number; error_kind: string | null; created_at: string }>(
+    'SELECT provider, model, ok, latency_ms, error_kind, created_at FROM ai_calls WHERE created_at >= ? ORDER BY id DESC', [cutoff]);
+  const blocked = new Set<string>();
+  const out: Record<string, { at: string; latencyMs: number; model: string }> = {};
+  for (const r of rows) {
+    if (out[r.provider] || blocked.has(r.provider)) continue;
+    if (r.ok === 1) out[r.provider] = { at: r.created_at, latencyMs: r.latency_ms, model: r.model.replace(/^[a-z0-9_]+:/i, '') };
+    else if (r.error_kind === 'auth' || r.error_kind === 'payment' || r.error_kind === 'no_key') blocked.add(r.provider);
+  }
+  return out;
+}
+
 export async function aiStatsToday(db: Db) {
   const since = new Date(); since.setHours(0, 0, 0, 0);
   const r = await db.get<{ total: number; ok: number; avg: number | null }>(
@@ -499,4 +515,28 @@ export const getConnection = (db: Db, service: string) => db.get<Connection>('SE
 export async function setConnection(db: Db, service: string, status: Connection['status'], account = '', error: string | null = null) {
   await db.run(`INSERT INTO connections (service, status, account, last_check, last_error) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(service) DO UPDATE SET status = excluded.status, account = excluded.account, last_check = excluded.last_check, last_error = excluded.last_error`, [service, status, account, now(), error]);
+}
+
+// ---------- connector usage log & honest status ----------
+export async function recordConnectorUsage(db: Db, entry: { connector: string; kind?: string; action: string; ok?: boolean; latencyMs?: number; refId?: string; detail?: string }): Promise<void> {
+  await db.run(
+    'INSERT INTO connector_usage (connector, kind, action, ok, latency_ms, ref_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [entry.connector, entry.kind ?? 'connector', entry.action.slice(0, 120), entry.ok === false ? 0 : 1, Math.round(entry.latencyMs ?? 0), (entry.refId ?? '').slice(0, 120), (entry.detail ?? '').slice(0, 300), now()]
+  );
+}
+export const listConnectorUsage = (db: Db, connector?: string, limit = 20) =>
+  connector
+    ? db.all<ConnectorUsageRow>('SELECT * FROM connector_usage WHERE connector = ? ORDER BY id DESC LIMIT ?', [connector, limit])
+    : db.all<ConnectorUsageRow>('SELECT * FROM connector_usage ORDER BY id DESC LIMIT ?', [limit]);
+export async function connectorUsageSummary(db: Db, connector: string): Promise<ConnectorUsageSummary> {
+  const agg = await db.get<{ count: number; ok_count: number }>('SELECT COUNT(*) AS count, COALESCE(SUM(ok), 0) AS ok_count FROM connector_usage WHERE connector = ?', [connector]);
+  const last = await db.get<ConnectorUsageRow>('SELECT * FROM connector_usage WHERE connector = ? ORDER BY id DESC LIMIT 1', [connector]);
+  return { count: agg?.count ?? 0, okCount: agg?.ok_count ?? 0, lastAt: last?.created_at ?? null, lastAction: last?.action ?? null, lastRefId: last?.ref_id ?? null, lastLatencyMs: last ? last.latency_ms : null };
+}
+/** Never fake "מחובר" for an unused connector: if verified but never used, report "מוכן, טרם שימש". */
+export function connectorDisplayStatus(status: Connection['status'] | string, usageCount: number): { label: string; tone: 'good' | 'warn' | 'bad' | 'info' | 'neutral' } {
+  if (status === 'error') return { label: 'שגיאה', tone: 'bad' };
+  if (status !== 'connected') return { label: 'לא מחובר', tone: 'neutral' };
+  if (usageCount <= 0) return { label: 'מוכן, טרם שימש', tone: 'info' };
+  return { label: `פעיל · שימש ${usageCount} פעמים`, tone: 'good' };
 }

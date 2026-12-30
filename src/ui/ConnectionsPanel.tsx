@@ -14,41 +14,52 @@ import { router } from 'expo-router';
 
 /** Status, test and disconnect for every connection. */
 export function ConnectionsPanel() {
-  const [d, reload_d, err_d] = useData(async (db) => ({ s: await loadSettings(), conns: await repo.listConnections(db), cloud: await cloudSetup() }));
+  const [d, reload_d, err_d] = useData(async (db) => {
+    const s = await loadSettings();
+    const conns = await repo.listConnections(db);
+    const cloud = await cloudSetup();
+    const proven = await repo.freshProvenProviders(db);
+    const usage = Object.fromEntries(await Promise.all(SERVICES.map(async (sv) => [sv.id, { summary: await repo.connectorUsageSummary(db, sv.id), recent: await repo.listConnectorUsage(db, sv.id, 5) }])));
+    return { s, conns, cloud, proven, usage };
+  });
   if (!d) return <LoadState error={err_d} onRetry={reload_d} />;
+  const aiActive = hasAi(d.s);
+  const primaryProven = !!d.proven[d.s.primary];
   return <>
-    <Card title="מנוע ה־AI" right={<Badge text={hasAi(d.s) ? `מחובר: ${providerInfo(d.s.primary)?.name ?? ''}` : 'לא מחובר'} tone={hasAi(d.s) ? 'good' : 'bad'} />}>
-      <P dim>Gemini, Groq, OpenRouter, Mistral, Ollama, OpenAI או Anthropic. מחברים ובודקים במנהל המודלים בהגדרות. המפתחות שמורים מוצפנים בטלפון.</P>
+    <Card title="מנוע ה־AI" right={<Badge text={!aiActive ? 'לא מחובר' : primaryProven ? `פעיל: ${providerInfo(d.s.primary)?.name ?? ''}` : 'מוכן, טרם שימש'} tone={!aiActive ? 'bad' : primaryProven ? 'good' : 'info'} />}>
+      <P dim>Gemini, Groq, OpenRouter, Cohere, Mistral, Ollama, OpenAI או Anthropic. מעבר אוטומטי רק לספק חינמי עם הוכחה חיה טרייה. המפתחות שמורים מוצפנים בטלפון.</P>
+      {primaryProven ? <P dim>הוכחה חיה אחרונה ({providerInfo(d.s.primary)?.name}): {new Date(d.proven[d.s.primary].at).toLocaleString('he-IL')} · {(d.proven[d.s.primary].latencyMs / 1000).toFixed(1)} שניות</P> : null}
       <Button small kind="quiet" title="למנהל המודלים" onPress={() => router.push('/settings')} />
     </Card>
     <Card title="ענן Supabase" right={<Badge text={d.cloud.enabled && d.cloud.connected ? 'מחובר' : 'כבוי'} tone={d.cloud.enabled ? 'good' : 'neutral'} />}>
       <P dim>גיבוי, סנכרון, עבודת לילה ודוח בוקר. מנהלים בהגדרות.</P>
       <Button small kind="quiet" title="להגדרות הענן" onPress={() => router.push('/settings')} />
     </Card>
-    {SERVICES.map((s) => <ServiceCard key={s.id} id={s.id} conn={d.conns.find((c) => c.service === s.id)} />)}
+    {SERVICES.map((s) => <ServiceCard key={s.id} id={s.id} conn={d.conns.find((c) => c.service === s.id)} usage={d.usage[s.id]} />)}
     <Card title="Gmail, יומן Google ו־Drive" right={<Badge text="לא זמין עדיין" tone="warn" />}>
       <P dim>חיבור ישיר לחשבון Google דורש רישום אפליקציה אצל Google (OAuth) עם בדיקת אבטחה שלהם. בינתיים הסוכן מכין מייל באפליקציית המייל, פותח את היומן עם אירוע מוכן ומשתף קבצים ל־Drive, ואת מאשרת ושולחת.</P>
     </Card>
   </>;
 }
 
-function ServiceCard({ id, conn }: { id: ServiceId; conn?: { status: string; account: string; last_check: string | null; last_error: string | null } }) {
+function ServiceCard({ id, conn, usage }: { id: ServiceId; conn?: { status: string; account: string; last_check: string | null; last_error: string | null }; usage?: { summary: { count: number; lastAt: string | null; lastAction: string | null }; recent: { id: number; action: string; ok: number; latency_ms: number; ref_id: string; detail: string; created_at: string }[] } }) {
   const s = SERVICES.find((x) => x.id === id)!;
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const status = conn?.status ?? 'disconnected';
+  const badge = repo.connectorDisplayStatus(status, usage?.summary.count ?? 0);
   const check = async (save: boolean) => {
     setBusy(true); setMsg(null);
     try {
       if (save) { await tokenStore.set(id, token.trim()); setToken(''); }
       const acc = await testConnection(await initServices(), tokenStore, id);
-      setMsg({ ok: true, text: `מחובר בתור ${acc}.` });
+      setMsg({ ok: true, text: (usage?.summary.count ?? 0) > 0 ? `מאומת בתור ${acc}.` : `מוכן, טרם שימש (מאומת בתור ${acc}).` });
     } catch (e: any) { setMsg({ ok: false, text: e.message }); }
     finally { setBusy(false); emitChange(); }
   };
   return (
-    <Card title={s.name} right={<Badge text={status === 'connected' ? `מחובר · ${conn?.account}` : status === 'error' ? 'שגיאה' : 'לא מחובר'} tone={status === 'connected' ? 'good' : status === 'error' ? 'bad' : 'neutral'} />}>
+    <Card title={s.name} right={<Badge text={status === 'connected' && conn?.account ? `${badge.label} · ${conn.account}` : badge.label} tone={badge.tone} />}>
       <P dim>{s.how}</P>
       <Button small kind="ghost" title={`ליצירת token ב־${s.name}`} onPress={() => Linking.openURL(s.url)} />
       <Field label="Token" value={token} onChangeText={setToken} placeholder={s.placeholder} secureTextEntry autoCapitalize="none" autoCorrect={false} />
@@ -58,6 +69,12 @@ function ServiceCard({ id, conn }: { id: ServiceId; conn?: { status: string; acc
         {status !== 'disconnected' ? <Button small kind="ghost" title="ניתוק" onPress={async () => { await disconnect(await initServices(), tokenStore, id); setMsg({ ok: true, text: 'נותק, וה־token נמחק מהטלפון.' }); emitChange(); }} /> : null}
       </Row>
       {conn?.last_check ? <P dim>בדיקה אחרונה: {new Date(conn.last_check).toLocaleString('he-IL')}{conn.last_error ? ` · ${conn.last_error}` : ''}</P> : null}
+      {usage?.recent?.length ? (
+        <View style={{ borderTopWidth: 1, borderColor: C.border, paddingTop: 6, gap: 2 }}>
+          <P dim>יומן שימוש אחרון:</P>
+          {usage.recent.map((u) => <P key={u.id} dim>• {u.action} {u.ok ? '✓' : '✗'} · {(u.latency_ms / 1000).toFixed(1)} שניות{u.ref_id ? ` · ${u.ref_id}` : ''}{u.detail ? ` · ${u.detail}` : ''}</P>)}
+        </View>
+      ) : status === 'connected' ? <P dim>יומן שימוש: טרם בוצעו פעולות דרך המחבר הזה.</P> : null}
       {msg ? <P style={{ color: msg.ok ? C.success : C.danger }}>{msg.text}</P> : null}
       <View />
     </Card>

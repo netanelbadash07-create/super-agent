@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Linking, Platform } from 'react-native';
 import { Card, P, Button, Field, Badge, Row, Chip } from './kit';
 import { C } from './theme';
-import { loadSettings, saveProvider } from '../core/services';
+import { loadSettings, saveProvider, recordProviderTest } from '../core/services';
 import { findKeys, maskKey, type FoundKey } from '../core/keyDetect';
 import { PROVIDERS, providerInfo, testProvider, cloudflareRelayOn } from '../ai/providers';
 import { IMAGE_SOURCES } from '../core/images';
@@ -78,6 +78,7 @@ export function AllKeysCard() {
         if (onWeb && p.noBrowser && !(r.provider === 'cloudflare' && cloudflareRelayOn())) { setOne(list, i, { tone: 'warn', text: `המפתח נשמר${r.provider === 'cloudflare' ? ' עם מזהה החשבון' : ''}. ${p.name} לא מרשה לאף אתר לפנות אליו ישירות, והרשת שלך לא מגיעה אליו, ולכן באתר הוא לא ייבדק ולא ישמש. באפליקציה לאנדרואיד הוא עובד גם לצ'אט וגם לתמונות. לתמונות באתר צריך מפתח NVIDIA.` }); continue; }
         const after = (await loadSettings()).providers.find((c) => c.id === r.provider)!;
         const res = await testProvider({ ...after, key: r.key });
+        await recordProviderTest(r.provider, res).catch(() => {});
         const st = explainTest(res, onWeb);
         setOne(list, i, enable ? st : { ...st, text: `${st.text} (שירות בתשלום: נשמר כבוי, ופועל רק אם תפעילי אותו במנהל המודלים)` });
       }

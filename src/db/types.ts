@@ -56,6 +56,8 @@ export interface BuilderProject {
 export interface BuilderFile { id: number; project_id: number; version: number; path: string; content: string }
 export interface DocumentRow { id: number; title: string; format: string; content: string; created_at: string; project_id: number | null; version: number }
 export interface Connection { service: string; status: 'connected' | 'error' | 'disconnected'; account: string; last_check: string | null; last_error: string | null }
+export interface ConnectorUsageRow { id: number; connector: string; kind: string; action: string; ok: number; latency_ms: number; ref_id: string; detail: string; created_at: string }
+export interface ConnectorUsageSummary { count: number; okCount: number; lastAt: string | null; lastAction: string | null; lastRefId: string | null; lastLatencyMs: number | null }
 export interface ActivityRow { id: number; kind: string; text: string; created_at: string }
 export interface Client { id: number; name: string; phone: string; email: string; notes: string; created_at: string }
 export interface Txn { id: number; kind: 'income' | 'expense'; amount: number; category: string; client_id: number | null; note: string; date: string; created_at: string }

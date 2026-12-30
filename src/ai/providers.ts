@@ -28,6 +28,7 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: 'sambanova', name: 'SambaNova', kind: 'openai', baseUrl: 'https://api.sambanova.ai/v1', cost: 'free_limited', costNote: 'מסלול חינמי עם מגבלת בקשות', needsKey: true, keyUrl: 'https://cloud.sambanova.ai/apis', keyHint: 'מפתח מ־SambaNova', defaultModel: 'Meta-Llama-3.3-70B-Instruct' },
   { id: 'nvidia', name: 'NVIDIA NIM', kind: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', cost: 'free_limited', costNote: 'קרדיטים חינמיים לניסיון; כשנגמרים מקבלים שגיאה ולא חיוב', needsKey: true, keyUrl: 'https://build.nvidia.com/', keyHint: 'nvapi-…', keyPattern: /^nvapi-[0-9A-Za-z_-]{20,}$/, defaultModel: 'meta/llama-3.3-70b-instruct' },
   { id: 'huggingface', name: 'Hugging Face', kind: 'openai', baseUrl: 'https://router.huggingface.co/v1', cost: 'free_limited', costNote: 'קרדיט חינמי קטן בכל חודש; כשנגמר מקבלים שגיאה ולא חיוב, כל עוד לא הוספת אמצעי תשלום', needsKey: true, keyUrl: 'https://huggingface.co/settings/tokens', keyHint: 'hf_…', keyPattern: /^hf_[0-9A-Za-z]{20,}$/, defaultModel: 'meta-llama/Llama-3.1-8B-Instruct' },
+  { id: 'cohere', name: 'Cohere', kind: 'openai', baseUrl: 'https://api.cohere.ai/compatibility/v1', cost: 'free_limited', costNote: 'מפתח ניסיון חינמי (Trial) עם מגבלת בקשות וללא חיוב; כשנגמר מקבלים שגיאה ולא חיוב', needsKey: true, keyUrl: 'https://dashboard.cohere.com/api-keys', keyHint: 'מפתח Trial מ־Cohere', defaultModel: 'command-a-03-2025', fallbackModels: ['command-r-plus-08-2024', 'command-r-08-2024'], jsonMode: true },
   { id: 'cloudflare', name: 'Cloudflare Workers AI', kind: 'openai', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1', cost: 'free_limited', costNote: 'מכסה חינמית יומית. בכתובת צריך להחליף את ACCOUNT_ID במזהה החשבון שלך', needsKey: true, keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', keyHint: 'API token מ־Cloudflare', defaultModel: '@cf/openai/gpt-oss-120b', fallbackModels: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct'], noBrowser: true },
   { id: 'kilo', name: 'Kilo Gateway (בלי מפתח)', kind: 'openai', baseUrl: 'https://ai-gateway.kilo.ai/api/v1', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון, רק במודלים החינמיים, עד 200 בקשות בשעה. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'kilo-auto/free' },
   { id: 'pollinations', name: 'Pollinations (בלי מפתח)', kind: 'openai', baseUrl: 'https://text.pollinations.ai/openai', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון: בקשה אחת בכל 45 שניות ועד 100 ביום, ובקשות קצרות בלבד. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'openai-fast', maxPromptChars: 15000, minIntervalMs: 45000 },
@@ -325,6 +326,15 @@ export function orderProviders(list: ProviderConfig[], primaryId: string): Provi
   return [primary, ...backups].flatMap((c) => [c, ...(c.extraKeys ?? []).filter((k) => k && k !== c.key).map((k) => ({ ...c, key: k, extraKeys: [] }))]);
 }
 
+/** Failover chain filtered to allow automatic failover ONLY to backup providers with fresh live proof.
+ *  The primary stays first so its own first call can prove it; backups without fresh proof are skipped. */
+export function orderProvidersWithProof(list: ProviderConfig[], primaryId: string, freshProvenIds: Set<string>): ProviderConfig[] {
+  const full = orderProviders(list, primaryId);
+  if (!full.length) return [];
+  const firstId = full[0].id;
+  return full.filter((c) => c.id === firstId || freshProvenIds.has(c.id));
+}
+
 export class ChainEngine implements AiEngine {
   constructor(private chain: ProviderConfig[], private o: EngineOpts = {}) {}
   get models() { return this.chain.flatMap((c) => c.models); }
@@ -365,7 +375,7 @@ export async function explainChainFailure(failures: { c: ProviderConfig; err: Ai
     ...lines,
     allNetwork
       ? 'מה אפשר לעשות: לבקש מספק הסינון לפתוח את הכתובות האלה, או לחבר במנהל המודלים ספק נוסף שהרשת שלך כן מאפשרת. האפליקציה תעבור אליו לבד.'
-      : 'מה אפשר לעשות: לבדוק את הספק במנהל המודלים (כפתור "בדיקה"), או לחבר ספק נוסף. האפליקציה תעבור אליו לבד.',
+      : 'מה אפשר לעשות: להריץ "בדיקה" לספקי הגיבוי במנהל המודלים כדי ליצור הוכחה חיה טרייה. האפליקציה עוברת אוטומטית רק לספק חינמי עם הוכחה חיה עדכנית.',
   ].join('\n');
 }
 

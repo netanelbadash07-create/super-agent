@@ -3,7 +3,7 @@ import type { Db } from '../db/types';
 import { getDb } from '../db/expoDb';
 import * as repo from '../db/repo';
 import { AiError, DEFAULT_MODELS, sanitizeKey, type AiEngine } from '../ai/gemini';
-import { ChainEngine, freeAndLocalProviders, orderProviders, providerInfo, PROVIDERS, setBrowserApp, setCloudflareRelay, probeHost, type ProviderConfig } from '../ai/providers';
+import { ChainEngine, freeAndLocalProviders, orderProviders, orderProvidersWithProof, providerInfo, PROVIDERS, setBrowserApp, setCloudflareRelay, probeHost, type ProviderConfig, type TestResult } from '../ai/providers';
 setBrowserApp(Platform.OS === 'web');
 // On the website, Cloudflare goes through the relay only when this network reaches Cloudflare by itself, so the relay never gets around a block.
 if (Platform.OS === 'web' && typeof fetch === 'function') {
@@ -45,6 +45,7 @@ const keyName = (id: string) => (id === 'gemini' ? 'gemini_key' : `ai_key_${id}`
 let db: Db | null = null;
 let runner: JobRunner | null = null;
 let settingsCache: AppSettings | null = null;
+let provenCache: Record<string, { at: string; latencyMs: number; model: string }> = {};
 
 let initPromise: Promise<Db> | null = null;
 export const MAX_DAILY_MODEL_GENERATIONS = 40;
@@ -119,6 +120,7 @@ export async function loadSettings(): Promise<AppSettings> {
     providers.push({ id: x.id, enabled: !!x.enabled, models: x.id === 'gemini' && models.length ? models : (x.models ?? []), baseUrl: x.baseUrl, key, paidBackup: !!x.paidBackup, extraKeys });
   }
   const raw_roles = await repo.getSetting(d, 'ai_role_providers', '{}');
+  provenCache = await repo.freshProvenProviders(d).catch(() => ({}));
   settingsCache = {
     apiKey: gemKey,
     models: models.length ? models : DEFAULT_MODELS,
@@ -183,35 +185,55 @@ export async function moveProvider(id: string, dir: -1 | 1) {
   emitChange();
 }
 
-/** The failover chain in order: primary first, then every provider she turned on (paid ones only if she allowed it). */
+export function freshProvenSet(): Set<string> {
+  return new Set(Object.keys(provenCache));
+}
+
+/** Persist a live provider test result so failover trusts only freshly proven providers. */
+export async function recordProviderTest(providerId: string, res: TestResult): Promise<void> {
+  const d = await initServices();
+  const model = res.model ? `${providerId}:${res.model}` : `${providerId}:${providerInfo(providerId)?.defaultModel ?? ''}`;
+  await repo.recordAiCall(d, model, res.ok, res.latencyMs ?? 0, res.ok ? null : 'unknown', providerId);
+  if (res.ok) provenCache[providerId] = { at: repo.now(), latencyMs: res.latencyMs ?? 0, model: res.model ?? '' };
+  else delete provenCache[providerId];
+  emitChange();
+}
+
+const recordCall = (m: { model: string; ok: boolean; latencyMs: number; errorKind: string | null; provider?: string }) => {
+  const pid = m.provider ?? 'gemini';
+  if (m.ok) provenCache[pid] = { at: repo.now(), latencyMs: m.latencyMs, model: m.model.replace(/^[a-z0-9_]+:/i, '') };
+  else if (m.errorKind === 'auth' || m.errorKind === 'payment' || m.errorKind === 'no_key') delete provenCache[pid];
+  if (db) repo.recordAiCall(db, m.model, m.ok, m.latencyMs, m.errorKind, pid).catch(() => {});
+};
+
+/** The failover chain in order: primary first, then only backups with fresh live proof (paid ones only if she allowed it). */
 export function aiChain(purpose: 'chat' | 'studio' = 'chat') {
   const s = settingsCache;
   const primary = purpose === 'studio' && s?.studioProvider ? s.studioProvider : s?.primary ?? 'gemini';
-  return orderProviders(s?.providers ?? [], primary);
+  return orderProvidersWithProof(s?.providers ?? [], primary, freshProvenSet());
 }
 
-/** The chat engine: the primary provider, then free or local backups only. */
+/** The chat engine: primary first, then only free/local backups with fresh live proof. */
 export function engine(signal?: AbortSignal, purpose: 'chat' | 'studio' = 'chat'): AiEngine {
   const s = settingsCache;
   const list = (s?.providers ?? []).map((c) => (c.id === 'gemini' && purpose === 'studio' && s?.studioModels?.length ? { ...c, models: s.studioModels } : c));
   const primary = purpose === 'studio' && s?.studioProvider ? s.studioProvider : s?.primary ?? 'gemini';
-  return withDailyGenerationCap(new ChainEngine(orderProviders(list, primary), {
+  return withDailyGenerationCap(new ChainEngine(orderProvidersWithProof(list, primary, freshProvenSet()), {
     timeoutMs: (s?.timeoutSec ?? 60) * 1000,
     signal,
-    onCall: (m) => { if (db) repo.recordAiCall(db, m.model, m.ok, m.latencyMs, m.errorKind, m.provider).catch(() => {}); },
+    onCall: recordCall,
   }));
 }
 
-/** The engine for one specialist role: her chosen provider for that role first, then the usual backups,
- *  so a role with its own model never gets stuck when that model fails. */
+/** The engine for one specialist role: her chosen provider for that role first, then only freshly proven backups. */
 export function roleEngine(roleId: string, signal?: AbortSignal, purpose: 'chat' | 'studio' = 'chat'): AiEngine {
   const s = settingsCache;
   const chosen = s?.roleProviders?.[roleId];
   if (!chosen) return engine(signal, purpose);
-  return withDailyGenerationCap(new ChainEngine(orderProviders(s?.providers ?? [], chosen), {
+  return withDailyGenerationCap(new ChainEngine(orderProvidersWithProof(s?.providers ?? [], chosen, freshProvenSet()), {
     timeoutMs: (s?.timeoutSec ?? 60) * 1000,
     signal,
-    onCall: (m) => { if (db) repo.recordAiCall(db, m.model, m.ok, m.latencyMs, m.errorKind, m.provider).catch(() => {}); },
+    onCall: recordCall,
   }));
 }
 
@@ -238,14 +260,16 @@ export function freeStudioProviderInfo() {
   return selected && info ? { ...info, models: selected.models.filter(Boolean).length ? selected.models.filter(Boolean) : [info.defaultModel] } : null;
 }
 
-/** Studio builds and Preview AI use one selected free/local provider, even when paid fallback is enabled. */
+/** Studio builds and Preview AI prefer the selected free/local provider and fail over ONLY to other free/local providers with fresh live proof. */
 export function freeStudioEngine(signal?: AbortSignal): AiEngine {
   const s = settingsCache;
+  const eligible = freeAndLocalProviders(s?.providers ?? []).map((c) => c.id === 'gemini' && s?.studioModels?.length ? { ...c, models: s.studioModels } : c);
   const selected = selectedFreeStudioProvider();
-  return withDailyGenerationCap(new ChainEngine(selected ? [selected] : [], {
+  const chain = selected ? orderProvidersWithProof(eligible, selected.id, freshProvenSet()) : [];
+  return withDailyGenerationCap(new ChainEngine(chain, {
     timeoutMs: Math.min((s?.timeoutSec ?? 60) * 1000, 30000),
     signal,
-    onCall: (m) => { if (db) repo.recordAiCall(db, m.model, m.ok, m.latencyMs, m.errorKind, m.provider).catch(() => {}); },
+    onCall: recordCall,
   }));
 }
 
