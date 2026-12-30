@@ -30,7 +30,7 @@ export default function Suppliers() {
   const [alerts, reloadAlerts, alertsError] = useData((db) => listSupplierPriceAlerts(db, 30), [], 10000);
   const dataError = historyError || favoritesError || alertsError || lastScanError || scanStatusError;
   const latestSearchId = history?.[0]?.search_id;
-  const latestResults = latestSearchId ? history.filter((item) => item.search_id === latestSearchId) : [];
+  const latestResults = latestSearchId ? (history ?? []).filter((item) => item.search_id === latestSearchId) : [];
 
   const refresh = () => { reloadHistory(); reloadFavorites(); reloadAlerts(); reloadLastScan(); reloadScanStatus(); };
   const scanNow = async () => {
