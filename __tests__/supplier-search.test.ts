@@ -31,7 +31,7 @@ describe('supplier_search', () => {
       text: 'מקור ללא מחיר.', sources: [{ title: 'דף קטלוג', uri: 'https://supplier.example/catalog' }],
     }) };
     const ctx = {
-      db: {} as any, engine: () => engine as any, device: {} as any, runId: 1,
+      db: { get: jest.fn().mockResolvedValue(null), run: jest.fn().mockResolvedValue({ lastId: 1, changes: 1 }) } as any, engine: () => engine as any, device: {} as any, runId: 1,
       fetchImpl: jest.fn().mockResolvedValue(new Response('<html><body>פנו לקבלת הצעת מחיר</body></html>', { status: 200 })),
     } as ToolContext;
     const result = await TOOL_MAP.supplier_search.execute({ product: 'מוצר ללא מחיר' }, ctx);
