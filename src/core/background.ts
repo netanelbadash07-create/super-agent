@@ -19,6 +19,7 @@ if (Platform.OS === 'android') {
       kickJobs();
       await backgroundTick({
         db,
+        scanFavoriteSuppliers: () => scanFavoriteSupplierPrices(db),
         runDueAutomations,
         syncCloud,
         control: device.control,
