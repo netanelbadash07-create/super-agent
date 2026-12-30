@@ -58,7 +58,7 @@ export default function Settings() {
           <Chip text="אוטומטי לפי כללים" active={mode === 'auto'} onPress={() => setPhoneMode('auto')} />
         </Row>
         {mode === 'auto' ? <>
-          <P dim>בחרי אילו פעולות הסוכן רשאי לבצע בלי לשאול. שליחה, שיתוף, מייל ומחיקה תמיד מחכים לאישור.</P>
+          <P dim>בחרו אילו פעולות הסוכן רשאי לבצע בלי לשאול. שליחה, שיתוף, מייל ומחיקה תמיד מחכים לאישור.</P>
           {phoneTools.map((t) => <Row key={t.name}><Chip text={auto.includes(t.name) ? '✓ מותר' : 'באישור'} active={auto.includes(t.name)} onPress={() => toggleAuto(t.name)} /><P style={{ flex: 1 }}>{t.label}</P></Row>)}
         </> : <P dim>{mode === 'view' ? 'הסוכן לא יבצע שום פעולה בטלפון.' : 'כל פעולה בטלפון תחכה לאישור שלך.'}</P>}
       </Card>
@@ -78,7 +78,7 @@ export default function Settings() {
       </Card>
 
       <Card title="פרטיות ונתונים">
-        <P dim>הנתונים נשמרים בטלפון, ואם חיברת את הענן, גם בפרויקט Supabase הפרטי שלך. רק הטקסט שאת שולחת לסוכן, והקבצים שאת מצרפת, נשלחים לספק ה־AI שבחרת במנהל המודלים כדי לקבל תשובה.</P>
+        <P dim>הנתונים נשמרים בטלפון, ואם חיברת את הענן, גם בפרויקט Supabase הפרטי שלך. רק הטקסט שנשלח לסוכן והקבצים שמצרפים נשלחים לספק ה־AI שבחרת במנהל המודלים כדי לקבל תשובה.</P>
         <Button small kind="danger" title="מחיקת כל השיחות וההיסטוריה" onPress={async () => {
           if (!(await confirmAsk('מחיקת היסטוריה', 'כל השיחות, הריצות, האישורים ורישומי הפעילות יימחקו מהמכשיר. אי אפשר לשחזר אותם בלי גיבוי.', 'מחיקה לצמיתות'))) return;
           setSaved(null);
