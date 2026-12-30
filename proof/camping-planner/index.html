@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>מטה שלושה — תכנון טיול משפחתי</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">אלטרנטיבה לתוכן הראשי</a>
+
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 40 40" role="img" aria-label="סמל מטה שלושה: שלושה נקודות מאוחרות בקו של טיול">
+          <circle cx="10" cy="22" r="4"></circle>
+          <circle cx="20" cy="14" r="4"></circle>
+          <circle cx="30" cy="22" r="4"></circle>
+          <path d="M14 22h12"></path>
+        </svg>
+        <span class="brand-name">מטה שלושה</span>
+        <span class="brand-sub">תכנון משפחתי בשטח</span>
+      </div>
+      <div class="topbar-actions">
+        <span class="offline-note">עובד במקום · נתונים קבועים/דוגמה, לא AI חי</span>
+        <button class="btn btn-ghost" id="btn-home" type="button">הטיול שלי</button>
+      </div>
+    </header>
+
+    <nav class="stepbar" aria-label="שלבי התכנון">
+      <div class="stepbar-inner">
+        <ol class="steps" id="steps">
+          <li><button type="button" class="step is-active" data-step="1" aria-current="step"><span class="step-num">1</span><span class="step-label">הגדרה</span></button></li>
+          <li><button type="button" class="step" data-step="2"><span class="step-num">2</span><span class="step-label">רעיונות</span></button></li>
+          <li><button type="button" class="step" data-step="3"><span class="step-num">3</span><span class="step-label">ציוד/אוכל</span></button></li>
+          <li><button type="button" class="step" data-step="4"><span class="step-num">4</span><span class="step-label">תורנויות</span></button></li>
+          <li><button type="button" class="step" data-step="5"><span class="step-num">5</span><span class="step-label">סיכום</span></button></li>
+        </ol>
+        <p class="step-note" id="step-note">שלב 1 מתוך 5 · הגדר את הטיול במשפט אחד</p>
+      </div>
+      <div class="step-caption" data-product-signature="שורת-שלבים-חיה-עם-אזור-הערה-חצייה-ומעבר-ברור-בין-הגדרה-רעיונות-צ">
+        <span class="caption-dot" aria-hidden="true"></span>
+        <span>הערה חצייה: כל שלב שומר את מה שנשאר לו, ולא מוחק את הבחירה הקודמת.</span>
+      </div>
+    </nav>
+
+    <main id="main" tabindex="-1">
+      <section class="screen is-active" data-product-screen="הגדרת-הטיול" id="screen-setup" aria-labelledby="setup-title">
+        <div class="screen-head">
+          <div class="screen-head-main">
+            <p class="eyebrow">שלב 1 · מה הטיול?</p>
+            <h1 id="setup-title">מה הטיול?</h1>
+            <p class="screen-lede">קבעו יעד, תאריכים ומספר אנשים. שאר השלבים בונים על הבחירה הזו.</p>
+          </div>
+          <div class="live-sentence" data-product-signature="שורת-הבעיה-החיה-משפט-אחד-שמסכם-את-הטיול-למשל-2-ימים-4-אנשים-צריך">
+            <span class="live-label">הבעיה במשפט אחד</span>
+            <p id="live-sentence" class="live-text">עדיין לא מלא — בסוף נראה: “2 ימים, 4 אנשים, צריך אוכל שטח ותור”.</p>
+            <p class="live-fit" id="live-fit">מתאים ל: צרכים · חוסן · תקציב</p>
+          </div>
+        </div>
+
+        <div class="setup-grid">
+          <div class="work">
+            <form id="setup-form" novalidate>
+              <div class="field-row">
+                <div class="field">
+                  <label for="destination">יעד / מקום</label>
+                  <input id="destination" name="destination" type="text" placeholder="למשל: נחל, צמד, אולם בגן" autocomplete="off">
+                  <p class="error" id="err-destination" hidden>חסר נתון: צריך יעד או מקום.</p>
+                </div>
+                <div class="field">
+                  <label for="people">מספר אנשים</label>
+                  <div class="stepper">
+                    <button type="button" id="people-minus" aria-label="הורד אנשים">−</button>
+                    <input id="people" name="people" type="number" min="1" max="30" value="4" inputmode="numeric">
+                    <button type="button" id="people-plus" aria-label="הוסף אנשים">+</button>
+                  </div>
+                  <p class="error" id="err-people" hidden>חסר נתון: מספר אנשים בין 1 ל־30.</p>
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="start-date">תאריך התחלה</label>
+                  <input id="start-date" name="start-date" type="date">
+                  <p class="error" id="err-start" hidden>חסר נתון: בחר תאריך התחלה.</p>
+                </div>
+                <div class="field">
+                  <label for="end-date">תאריך סוף</label>
+                  <input id="end-date" name="end-date" type="date">
+                  <p class="error" id="err-end" hidden>חסר נתון: בחר תאריך סוף.</p>
+                </div>
+              </div>
+
+              <fieldset class="field">
+                <legend>צרכים</legend>
+                <div class="choice-grid" id="needs">
+                  <label class="choice"><input type="checkbox" name="need" value="אוכל" checked><span>אוכל שטח</span></label>
+                  <label class="choice"><input type="checkbox" name="need" value="נגישות"><span>נגישות</span></label>
+                  <label class="choice"><input type="checkbox" name="need" value="רגל"><span>רגל / מסלול</span></label>
+                  <label class="choice"><input type="checkbox" name="need" value="אקצייט"><span>אקצייט</span></label>
+                </div>
+                <p class="error" id="err-needs" hidden>חסר נתון: בחר לפחות צורך אחד.</p>
+              </fieldset>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="budget">תקציב משוער (₪)</label>
+                  <input id="budget" name="budget" type="number" min="0" step="50" value="1200" inputmode="numeric">
+                  <p class="error" id="err-budget" hidden>חסר נתון: תקציב מספרי לא שלילי.</p>
+                </div>
+                <div class="field">
+                  <label for="tolerance">רמת חוסן</label>
+                  <select id="tolerance" name="tolerance">
+                    <option value="נוח">נוח</option>
+                    <option value="בינוני" selected>בינוני</option>
+                    <option value="אתגר">אתגר</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button class="btn btn-primary" id="btn-setup-next" type="submit">המשך לרעיונות</button>
+                <button class="btn btn-ghost" id="btn-setup-demo" type="button">מלא דוגמה</button>
+              </div>
+              <p class="form-status" id="setup-status" role="status" aria-live="polite"></p>
+            </form>
+          </div>
+
+          <aside class="side" aria-label="מה כבר ידוע ומה נשאר">
+            <div class="side-block">
+              <h2>מה כבר ידוע</h2>
+              <ul class="mini-list" id="known-list"></ul>
+            </div>
+            <div class="side-block">
+              <h2>מה נשאר</h2>
+              <ul class="mini-list" id="remaining-list"></ul>
+            </div>
+            <div class="side-block">
+              <h2>מתאים ל</h2>
+              <p class="side-text" id="fit-text">בחר שדות כדי לראות מי מתאים.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="screen" data-product-screen="רעיונות-ואפשרויות" id="screen-ideas" aria-labelledby="ideas-title">
+        <div class="screen-head">
+          <div class="screen-head-main">
+            <p class="eyebrow">שלב 2 · אפשרויות</p>
+            <h1 id="ideas-title">איזו אפשרות מתאימה למשפחה?</h1>
+            <p class="screen-lede">האפשרויות הן דוגמאות קבועות מהטיול, לא חיבור AI חי. בחרו אפשרות או התאם ציוד/אוכל.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" id="btn-ideas-back" type="button">חזרה להגדרה</button>
+            <button class="btn btn-primary" id="btn-ideas-generate" type="button">הפקת אפשרויות</button>
+          </div>
+        </div>
+
+        <div class="filterbar" aria-label="סינון וקריטריונים">
+          <label class="inline-field">סינון צורך
+            <select id="filter-need">
+              <option value="הכל">הכל</option>
+              <option value="אוכל">אוכל</option>
+              <option value="נגישות">נגישות</option>
+              <option value="רגל">רגל</option>
+            </select>
+          </label>
+          <label class="inline-field">סינון חוסן
+            <select id="filter-tolerance">
+              <option value="הכל">הכל</option>
+              <option value="נוח">נוח</option>
+              <option value="בינוני">בינוני</option>
+              <option value="אתגר">אתגר</option>
+            </select>
+          </label>
+          <p class="filter-note" id="filter-note">קריטריונים: זמן, גישה, אוכל, תורנויות</p>
+        </div>
+
+        <div class="ai-mode-banner" id="ai-mode-banner" data-product-signature="התאם-אוטומטי-לציוד-ואוכל-לפי-בחירות-הטיול">
+          <div>
+            <strong>מצב דוגמה/נתונים קבועים</strong>
+            <span>אין AI חי בגרסה הזו. האפשרויות וההצעות מוצגות כדוגמאות בלבד.</span>
+          </div>
+          <button class="btn btn-small" id="btn-gear-auto" type="button">התאם אוטומטי לציוד/אוכל</button>
+        </div>
+
+        <div class="ideas-layout">
+          <div class="ideas-main">
+            <div class="loading" id="ideas-loading" hidden>
+              <span class="spinner" aria-hidden="true"></span>
+              <span>מטריד · בונה אפשרויות מבוססות על הטיול</span>
+            </div>
+            <div class="ideas-grid" id="ideas-grid"></div>
+            <div class="empty" id="ideas-empty" hidden>
+              <h2>אין אפשרויות בהתאם לסינון</h2>
+              <p>שחרר סינון או חזר להגדרה ושנה יעד/תאריכים.</p>
+              <button class="btn btn-primary" id="btn-ideas-reset" type="button">נקה סינון</button>
+            </div>
+          </div>
+
+          <aside class="side" aria-label="מה נשאר לא ידוע">
+            <div class="side-block">
+              <h2>מה נשאר לא ידוע</h2>
+              <ul class="mini-list" id="unknown-list"></ul>
+            </div>
+            <div class="side-block">
+              <h2>הערה חצייה</h2>
+              <p class="side-text" id="ideas-note">הערה חצייה: לפני בחירה, ודא שאוכל/ציוד מתאים למספר האנשים.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="screen" data-product-screen="ציוד-ואוכל-שטח" id="screen-gear" aria-labelledby="gear-title">
+        <div class="screen-head">
+          <div class="screen-head-main">
+            <p class="eyebrow">שלב 3 · ציוד ואוכל שטח</p>
+            <h1 id="gear-title">מה נשאר לבחירה?</h1>
+            <p class="screen-lede">צ'קליסט צרכים לפי תפקיד, לא קטלוג מוצרים. סמן לא נדרש, נדרש, מתוכנן או ביד.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" id="btn-gear-back" type="button">חזרה לרעיונות</button>
+            <button class="btn btn-primary" id="btn-gear-save" type="button">שמור רשימה</button>
+          </div>
+        </div>
+
+        <div class="gear-status">
+          <p id="gear-count">נשאר לבחירה: 0</p>
+          <button class="btn btn-small" id="btn-gear-check" type="button">בדיקת חסרים</button>
+        </div>
+
+        <div class="gear-grid">
+          <div class="gear-col">
+            <h2>ציוד</h2>
+            <div class="list" id="gear-list"></div>
+          </div>
+          <div class="gear-col">
+            <h2>אוכל, מים ואריזה</h2>
+            <div class="list" id="food-list"></div>
+          </div>
+        </div>
+
+        <div class="ai-suggest" id="ai-suggest-panel" data-product-signature="צרך-לפי-תפקיד-למשל-קפה-לכולם-אריזה-לשטח">
+          <div class="panel-head">
+            <div>
+              <h2>הצעות AI</h2>
+              <p class="side-text" id="ai-mode">מצב דוגמה/נתונים קבועים — לא AI חי.</p>
+            </div>
+            <span class="status-pill">דוגמה</span>
+          </div>
+          <div id="ai-suggest-list"></div>
+          <p class="side-text" id="ai-status" role="status" aria-live="polite">הצעות מבוססות על הטיול. אפשר להוסיף או לדחות.</p>
+        </div>
+
+        <div class="advisor-panel" id="advisor-panel" aria-labelledby="advisor-title">
+          <div class="advisor-head">
+            <div>
+              <h2 id="advisor-title">יועץ שטח</h2>
+              <p class="side-text">שאלה חופשית או הצעה מהירה. הפעולה רק בלחיצת משתמש דרך window.SuperAgentAI.ask, ורק כשה־bridge זמין בתצוגה המקדימה.</p>
+            </div>
+            <span class="status-pill" id="advisor-state">המתנה ללחיצה</span>
+          </div>
+          <div class="advisor-quick">
+            <button class="btn btn-small" type="button" data-quick="מה חסר לציוד שלנו?">מה חסר לציוד שלנו?</button>
+            <button class="btn btn-small" type="button" data-quick="תכנן ארוחת ערב למדורה">תכנן ארוחת ערב למדורה</button>
+          </div>
+          <label class="advisor-label" for="advisor-input">שאלה ליועץ שטח</label>
+          <div class="advisor-row">
+            <input id="advisor-input" type="text" placeholder="למשל: צריך קפה לכולם ואריזה לשטח" autocomplete="off">
+            <button class="btn btn-primary" id="advisor-send" type="button">שאל</button>
+          </div>
+          <div class="advisor-output" id="advisor-output" role="status" aria-live="polite">
+            <p class="side-text">היועץ לא יגיב עד שתלחץ שאלה.</p>
+          </div>
+          <div class="advisor-history" id="advisor-history" aria-label="היסטוריית ההמלצות"></div>
+        </div>
+
+        <div class="missing-panel" id="missing-panel" hidden data-product-signature="בדיקת-חסרים-עם-הצעות-הוספה-בלי-לשנות-את-הבחירה">
+          <h2>בדיקת חסרים</h2>
+          <div id="missing-summary"></div>
+          <ul id="missing-list"></ul>
+          <p class="side-text">הצעות הוספה לא משנות את הבחירה באופן נאלץ.</p>
+        </div>
+
+        <div class="form-status" id="gear-status" role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="screen" data-product-screen="תורנויות-ומסלול-זמן" id="screen-tours" aria-labelledby="tours-title">
+        <div class="screen-head">
+          <div class="screen-head-main">
+            <p class="eyebrow">שלב 4 · תורנויות ומסלול זמן</p>
+            <h1 id="tours-title">מתאימים תור למסלול?</h1>
+            <p class="screen-lede">ציר זמן אופקי עם אירועי הטיול. סטטוס תור: לא ידוע/להשאיר/בוטל — בלי זמינות חיה.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" id="btn-tours-back" type="button">חזרה לציוד/אוכל</button>
+            <button class="btn btn-primary" id="btn-tours-save" type="button">תאם תור ושמור</button>
+          </div>
+        </div>
+
+        <div class="tours-layout">
+          <div class="tour-list-col">
+            <h2>תורנויות</h2>
+            <div class="list" id="tour-list"></div>
+            <div class="tour-add">
+              <label for="tour-place">מקום חדש</label>
+              <input id="tour-place" type="text" placeholder="למשל: שוק שטח">
+              <div class="tour-add-row">
+                <label for="tour-time">שעה</label>
+                <input id="tour-time" type="time" value="12:00">
+                <label for="tour-duration">משך</label>
+                <input id="tour-duration" type="text" value="60 דק'">
+              </div>
+              <button class="btn btn-small" id="btn-tour-add" type="button">הוסף תור</button>
+            </div>
+          </div>
+
+          <div class="timeline-col">
+            <h2>מסלול הטיול</h2>
+            <div class="timeline" id="timeline" data-product-signature="ציר-זמן-אופקי-של-הטיול-עם-אירועים-ותורנויות-עם-סטטוס-לא-ידוע-להש"></div>
+          </div>
+
+          <div class="tour-detail" id="tour-detail" aria-live="polite">
+            <h2>פרטי תור</h2>
+            <p class="side-text">בחר תור כדי לראות מי חייב להגיע ומי לא.</p>
+          </div>
+        </div>
+
+        <div class="form-status" id="tours-status" role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="screen" data-product-screen="סיכום-ושתיפה" id="screen-summary" aria-labelledby="summary-title">
+        <div class="screen-head">
+          <div class="screen-head-main">
+            <p class="eyebrow">שלב 5 · סיכום ושתיפה</p>
+            <h1 id="summary-title">התכנין הסופי</h1>
+            <p class="screen-lede">שלמות → חסרים → פעולות. שמור ושתף את התכנין למשפחה.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" id="btn-summary-back" type="button">חזרה לעריכה</button>
+            <button class="btn btn-primary" id="btn-summary-share" type="button">שתף/שמור</button>
+          </div>
+        </div>
+
+        <div class="summary-layout">
+          <div class="summary-main">
+            <h2>תצוגה צירופית</h2>
+            <div id="summary-plan" class="plan-view"></div>
+            <h2>טקסט לשליחה</h2>
+            <div class="text-box" id="share-text" data-product-signature="טקסט-לשליחה-למשפחה"></div>
+            <div class="summary-actions">
+              <button class="btn btn-primary" id="btn-summary-copy" type="button">העתק טקסט</button>
+              <button class="btn btn-ghost" id="btn-summary-update" type="button">עדכון</button>
+              <button class="btn btn-ghost" id="btn-summary-edit" type="button">חזרה לעריכה</button>
+            </div>
+            <div class="confirm-box" id="share-confirm" hidden>
+              <h3 id="share-confirm-title">אישור שיתופה</h3>
+              <p id="share-confirm-text">התכנין נשמר ומוכן לשתיפה.</p>
+              <div class="confirm-actions">
+                <button class="btn btn-small" id="share-confirm-copy" type="button">העתק טקסט</button>
+                <button class="btn btn-small btn-ghost" id="share-confirm-close" type="button">סגור</button>
+              </div>
+            </div>
+            <p class="form-status" id="summary-status" role="status" aria-live="polite"></p>
+          </div>
+
+          <aside class="side" aria-label="מסך הכשלניות">
+            <div class="side-block">
+              <h2>מסך הכשלניות</h2>
+              <ul class="missing-list" id="summary-missing" data-product-signature="מסך-הכשלניות-רשימת-חסרים-עם-קשר-לשלב-המקורי"></ul>
+            </div>
+            <div class="side-block">
+              <h2>שלמות</h2>
+              <p class="side-text" id="summary-complete"></p>
+            </div>
+          </aside>
+        </div>
+
+        <div class="warn" id="unsaved-warn" hidden>אתה לא שומר את התכנין. שמור לפני יציאה.</div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>מטה שלושה · דוגמה מקומית</span>
+      <span id="storage-note">נשמר במקום בדפדפן</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

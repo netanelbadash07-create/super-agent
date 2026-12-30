@@ -127,11 +127,19 @@ export const VISUAL_FINISH_CONTRACT = `רף גימור חזותי מחייב —
 - גימור: יישור מדויק, ריווח עקבי, קצוות ורדיוסים מכוונים, מעברי מצב עדינים, תמיכה ב-prefers-reduced-motion וניגודיות נגישה. כל פרט חזותי צריך לתמוך בהבנה או בפעולה.
 - מבחן הסיום: אם מחליפים את שם המוצר והצבעים ועדיין אפשר להשתמש באותו ממשק עבור מוצר מסוג אחר — העיצוב גנרי ויש לתכנן אותו מחדש. אם המסך נראה כמו wireframe, CRUD בסיסי או גריד כרטיסים אקראי — הוא לא מוכן.`;
 
+function repairHebrewJson(s: string): string {
+  return s.replace(/([א-ת])"([א-ת])/g, '$1״$2').replace(/,(\s*[}\]])/g, '$1');
+}
+
 function extractJson(text: string): any {
   const t = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   try { return JSON.parse(t); } catch {
     const m = t.match(/\{[\s\S]*\}/);
-    if (m) return JSON.parse(m[0]);
+    if (m) {
+      try { return JSON.parse(m[0]); } catch {
+        return JSON.parse(repairHebrewJson(m[0]));
+      }
+    }
     throw new Error('תשובת המודל לא הייתה JSON תקין');
   }
 }
@@ -592,7 +600,7 @@ export async function designUi(deps: BuilderDeps, spec: Spec): Promise<{ design:
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await roleEng(deps, 'designer').generate({
-        system: designer.system, json: true, temperature: 0.55, maxOutputTokens: 6500,
+        system: designer.system, json: true, temperature: 0.55, maxOutputTokens: 12000,
         contents: [{ role: 'user', parts: [{ text: `אתה מעצב מוצר בכיר. צור שפה חזותית מקורית למוצר הזה, לא ערכת UI גנרית:
 רף איכות חזותית מחייב לפי דוגמאות הייחוס של המשתמש (הן רף גימור בלבד, לא אפיון מוצר ולא תבניות להעתקה): השתמש בתמונות רק כדי להבין את רמת המקצועיות. אסור להסיק מהן את סוג האפליקציה, קהל היעד, המסכים, התוכן או הפיצ'רים של הבקשה הנוכחית. כל אלה נקבעים רק לפי תיאור המשתמש והאפיון שנבנה ממנו. אל תעתיק שמות, נתונים, מסכים או קומפוזיציות ייחודיות מהתמונות. במוצר ניהול פרויקטים, ממשק עשיר ומלוטש עם היררכיית נתונים ברורה, מדדי התקדמות, גרפים, עומסי צוות, אבני דרך, פעילות ועדכוני AI כאשר הם רלוונטיים; במוצר פיננסי, חוויית מובייל פרימיום עם טיפוגרפיה מדויקת, צבעוניות עמוקה ומאופקת, נתוני תיק בולטים, גרף ביצועים, פירוט החזקות וניווט ייעודי. אל תעתיק את המוצרים שבתמונות ואל תכפה את הרכיבים האלה על תחומים אחרים. למד מהן את רמת הגימור: צפיפות מידע מאוזנת, גרפים אמיתיים ולא קישוט, ריווח עקבי, אייקונים עקביים, מצבי אינטראקציה, היררכיה מקצועית, פרטים קטנים ועיצוב רספונסיבי. לכל רעיון אחר המצא שפה חזותית באותה רמת איכות שמתאימה למהות המוצר.
 ${JSON.stringify({ name: spec.name, summary: spec.summary, product_type: spec.product_type, product_playbook: spec.product_playbook, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, interaction_model: spec.interaction_model, visual_direction: spec.visual_direction, avoid_patterns: spec.avoid_patterns, screens: spec.screens, first_design: spec.design })}
@@ -748,16 +756,20 @@ export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, fi
       : 'ריצה: לא זמינה';
     const auditSummary = `מדידת CSS ועיצוב: ${designAudit.cssBytes} בתים, ${designAudit.rulesetCount} כללי CSS, ${designAudit.cssVarCount} משתני --*, ${designAudit.mediaQueryCount} @media, ${designAudit.interactiveStateCount} מצבי אינטראקציה, ${designAudit.svgCount} SVG.` +
       (designAudit.findings.length ? ` חוסרים מדודים: ${designAudit.findings.join(' | ')}` : ' כל בדיקות ה־CSS הבסיסיות קיימות.');
-    const res = await roleEng(deps, 'qa').generate({
-      system: qa.system, json: true, temperature: 0.1, maxOutputTokens: 4000,
-      contents: [{ role: 'user', parts: [{ text: `בדוק את הקוד מול קריטריוני ההצלחה וגם בצע ביקורת מוצר ועיצוב קפדנית (רף מעבר ${QUALITY_SCORE_BAR}/10 בכל מדד). בדוק שהאפליקציה באמת ייחודית לסוג המוצר, שהמסכים אינם וריאציות של אותה תבנית, ושיש בה זרימות ופעולות אמיתיות. בדוק אחד-אחד שכל layout, signature_element ו־screens[].unique_elements שהוגדרו באפיון קיבלו מימוש חזותי והתנהגותי בקוד. זהה פער בין העיצוב שהובטח לבין מה שבאמת נבנה. דווח על בעיות קונקרטיות ולא על העדפות אישיות.\n${VISUAL_FINISH_CONTRACT}\n\nרף בדיקה מקצועי: דוגמאות הייחוס הן מדד לגימור חזותי בלבד ואינן מקור לאפיון, למסכים או לפיצ'רים. בדוק שהמוצר נבנה לפי בקשת המשתמש בלבד, ושלא הועתקו ממנו תוכן או מבנה מוצרי. בדוק שהמוצר נראה כמו מוצר מסחרי שעבר עבודת מעצב ומתכנת מנוסים, ולא כמו דמו גנרי. בדוק היררכיית מידע, טיפוגרפיה, עקביות ריווח, איכות אייקונים, גרפים/טבלאות רלוונטיים, מצבי hover/focus/empty/error/success, משוב לפעולות, תוכן אמין ומיקרו-אינטראקציות. בדוק בנפרד שהממשק שלם ברוחב 360px ללא גלילה אופקית, ושיש התאמה למסכים רחבים. במערכת ניהול פרויקטים בדוק שמדדים, גרפים, עומסי צוות, אבני דרך ופעילות מוצגים רק אם הם משרתים את האפיון ובאופן עשיר וקריא; במוצר פיננסי בדוק תיק, ביצועים, החזקות וניווט מובייל ברמה פרימיום. אלה רפי גימור בלבד, לא תבניות. אם האפליקציה נראית כמו CRUD בסיסי, גריד כרטיסים גנרי או מסך טופס פשוט במקום מוצר שלם, החזר בעיות major עם הוראות תיקון מדויקות.\n${runtimeSummary}\n${auditSummary}
+    const qaPrompt = `בדוק את הקוד מול קריטריוני ההצלחה וגם בצע ביקורת מוצר ועיצוב קפדנית (רף מעבר ${QUALITY_SCORE_BAR}/10 בכל מדד). בדוק שהאפליקציה באמת ייחודית לסוג המוצר, שהמסכים אינם וריאציות של אותה תבנית, ושיש בה זרימות ופעולות אמיתיות. בדוק אחד-אחד שכל layout, signature_element ו־screens[].unique_elements שהוגדרו באפיון קיבלו מימוש חזותי והתנהגותי בקוד. זהה פער בין העיצוב שהובטח לבין מה שבאמת נבנה. דווח על בעיות קונקרטיות ולא על העדפות אישיות.\n${VISUAL_FINISH_CONTRACT}\n\nרף בדיקה מקצועי: דוגמאות הייחוס הן מדד לגימור חזותי בלבד ואינן מקור לאפיון, למסכים או לפיצ'רים. בדוק שהמוצר נבנה לפי בקשת המשתמש בלבד, ושלא הועתקו ממנו תוכן או מבנה מוצרי. בדוק שהמוצר נראה כמו מוצר מסחרי שעבר עבודת מעצב ומתכנת מנוסים, ולא כמו דמו גנרי. בדוק היררכיית מידע, טיפוגרפיה, עקביות ריווח, איכות אייקונים, גרפים/טבלאות רלוונטיים, מצבי hover/focus/empty/error/success, משוב לפעולות, תוכן אמין ומיקרו-אינטראקציות. בדוק בנפרד שהממשק שלם ברוחב 360px ללא גלילה אופקית, ושיש התאמה למסכים רחבים. במערכת ניהול פרויקטים בדוק שמדדים, גרפים, עומסי צוות, אבני דרך ופעילות מוצגים רק אם הם משרתים את האפיון ובאופן עשיר וקריא; במוצר פיננסי בדוק תיק, ביצועים, החזקות וניווט מובייל ברמה פרימיום. אלה רפי גימור בלבד, לא תבניות. אם האפליקציה נראית כמו CRUD בסיסי, גריד כרטיסים גנרי או מסך טופס פשוט במקום מוצר שלם, החזר בעיות major עם הוראות תיקון מדויקות.\n${runtimeSummary}\n${auditSummary}
 אפיון מוצר: ${JSON.stringify({ product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, visual_direction: spec.visual_direction, screens: spec.screens, design: spec.design, external_requirements: spec.external_requirements ?? [] })}\nקריטריוני הצלחה: ${JSON.stringify(spec.success_criteria)}
 קבצים:
 ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
 דרג בכנות מ־1 עד 10 כל אחד מ־5 המדדים (רף מעבר ${QUALITY_SCORE_BAR}): originality (מקוריות), design (עיצוב וגימור), completeness (שלמות זרימות), interaction (אינטראקציה ומשוב), mobile (מובייל 360px).
-החזר JSON תקין בלבד (בתוך מחרוזות בעברית השתמש בגרשיים ״ או בגרש בודד ולא במירכאות כפולות " לא מוברחות): {"summary":"...","scores":{"originality":8,"design":8,"completeness":8,"interaction":8,"mobile":8},"design_fixes":["הוראת תיקון CSS/קומפוזיציה מדויקת אם עיצוב או מובייל מתחת ל־8"],"issues":[{"severity":"critical|major|minor","file":"...","message":"..."}]}. אם המסכים נראים גנריים או כל מדד מתחת ל־${QUALITY_SCORE_BAR}, זהה בדיוק מה חסר ואיזה שינוי קונקרטי ב־styles.css/index.html/app.js יעלה את הציון ל־${QUALITY_SCORE_BAR}+.` }] }],
-    });
-    const j = extractJson(res.text);
+החזר JSON תקין בלבד (בתוך מחרוזות בעברית השתמש בגרשיים ״ או בגרש בודד ולא במירכאות כפולות " לא מוברחות): {"summary":"...","scores":{"originality":8,"design":8,"completeness":8,"interaction":8,"mobile":8},"design_fixes":["הוראת תיקון CSS/קומפוזיציה מדויקת אם עיצוב או מובייל מתחת ל־8"],"issues":[{"severity":"critical|major|minor","file":"...","message":"..."}]}. אם המסכים נראים גנריים או כל מדד מתחת ל־${QUALITY_SCORE_BAR}, זהה בדיוק מה חסר ואיזה שינוי קונקרטי ב־styles.css/index.html/app.js יעלה את הציון ל־${QUALITY_SCORE_BAR}+.`;
+    let j: any;
+    for (let qaTry = 0; qaTry < 2; qaTry++) {
+      const res = await roleEng(deps, 'qa').generate({
+        system: qa.system, json: true, temperature: 0.1, maxOutputTokens: 6000,
+        contents: [{ role: 'user', parts: [{ text: qaTry === 0 ? qaPrompt : `${qaPrompt}\n\nחשוב מאוד: הניסיון הקודם החזיר JSON פגום. החזר אובייקט JSON תקין בלבד ללא מירכאות כפולות לא מוברחות בתוך מחרוזות.` }] }],
+      });
+      try { j = extractJson(res.text); break; } catch (parseErr) { if (qaTry === 1) throw parseErr; }
+    }
     // A syntactically valid JSON response is not a completed QA review unless its
     // required summary and findings list are both present and correctly typed.
     if (typeof j?.summary !== 'string' || !j.summary.trim()) {

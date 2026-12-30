@@ -208,4 +208,58 @@ describe('live AI video & word-based image editing', () => {
     expect(saved!.format).toBe('image');
     expect(saved!.content.startsWith('data:image/jpeg;base64,')).toBe(true);
   });
+
+  test('isValidImageBytes validates real PNG/JPEG/WebP signatures and rejects HTML/tiny payloads', () => {
+    const { isValidImageBytes } = require('../src/core/images');
+    const validPng = new Uint8Array(2000);
+    validPng.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    const validJpg = new Uint8Array(2000);
+    validJpg.set([0xff, 0xd8, 0xff, 0xe0], 0);
+    const validWebp = new Uint8Array(2000);
+    validWebp.set([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50], 0);
+    expect(isValidImageBytes(validPng)).toBe(true);
+    expect(isValidImageBytes(validJpg)).toBe(true);
+    expect(isValidImageBytes(validWebp)).toBe(true);
+    expect(isValidImageBytes(new TextEncoder().encode('<html>blocked</html>'))).toBe(false);
+    expect(isValidImageBytes(new Uint8Array(200))).toBe(false);
+  });
+
+  test('editImage performs real keyless image-to-image upload and fails over automatically from FLUX.1-Kontext to Qwen-Image-Edit', async () => {
+    const validPng = new Uint8Array(2400);
+    validPng.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    const validWebp = new Uint8Array(2600);
+    validWebp.set([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50], 0);
+    const beforeDataUrl = `data:image/png;base64,${bytesToBase64(validPng)}`;
+    const calls: string[] = [];
+    const fetchImpl: any = async (url: string) => {
+      calls.push(url);
+      if (url.includes('flux-1-kontext-dev')) {
+        return { ok: false, status: 503, headers: { get: () => 'text/plain' }, text: async () => 'busy', json: async () => ({}) };
+      }
+      if (url.includes('qwen-image-edit') && url.endsWith('/gradio_api/upload')) {
+        return { ok: true, status: 200, json: async () => ['/tmp/gradio/in.png'] };
+      }
+      if (url.includes('qwen-image-edit') && url.endsWith('/gradio_api/call/infer')) {
+        return { ok: true, status: 200, json: async () => ({ event_id: 'ev-qwen-1' }) };
+      }
+      if (url.includes('qwen-image-edit') && url.includes('/gradio_api/call/infer/ev-qwen-1')) {
+        return { ok: true, status: 200, text: async () => 'event: complete\ndata: [{"url":"https://qwen-qwen-image-edit.hf.space/gradio_api/file=/tmp/out.webp"}]\n' };
+      }
+      if (url.endsWith('/tmp/out.webp')) {
+        return { ok: true, status: 200, headers: { get: () => 'image/webp' }, arrayBuffer: async () => validWebp.buffer };
+      }
+      return { ok: false, status: 404, headers: { get: () => 'text/plain' }, arrayBuffer: async () => new ArrayBuffer(0) };
+    };
+    const r = await editImage('Turn daytime into warm night with a desk lamp', {
+      sourceImageDataUrl: beforeDataUrl,
+      seed: 42,
+      fetchImpl,
+      providers: [],
+    });
+    expect(r.source).toBe('Qwen-Image-Edit Free');
+    expect(r.mime).toBe('image/webp');
+    expect(r.bytes).toBe(validWebp.length);
+    expect(calls.some((u) => u.includes('flux-1-kontext-dev'))).toBe(true);
+    expect(calls.some((u) => u.includes('qwen-image-edit') && u.endsWith('/gradio_api/upload'))).toBe(true);
+  });
 });

@@ -548,7 +548,7 @@ export const TOOLS: ToolDef[] = [
       if (!orig || !isImageDoc(orig.format)) return fail('לא נמצאה תמונה עם המזהה הזה במרכז הקבצים');
       const [w, h] = a.shape === 'wide' ? [1280, 720] : a.shape === 'tall' ? [768, 1280] : [1024, 1024];
       try {
-        const img = await editImage(str(a.instruction), { baseDescription: orig.title, width: w, height: h, fetchImpl: ctx.fetchImpl });
+        const img = await editImage(str(a.instruction), { baseDescription: orig.title, sourceImageDataUrl: orig.content, width: w, height: h, fetchImpl: ctx.fetchImpl });
         const title = str(a.title, `${orig.title} (ערוכה)`);
         const d = await repo.createDocument(ctx.db, title, 'image', img.dataUrl);
         await repo.logActivity(ctx.db, 'docs', `נערכה תמונה: ${title}`);
