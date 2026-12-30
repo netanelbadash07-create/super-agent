@@ -1,6 +1,7 @@
 import type { Db, Task } from '../db/types';
 import * as repo from '../db/repo';
 import { saveSupplierSearch } from '../db/supplierHistory';
+import { parseSupplierPageText } from '../core/supplierEvidence';
 import { emitChange } from '../core/bus';
 import type { AiEngine, FunctionDeclaration } from '../ai/gemini';
 import { AiError } from '../ai/gemini';
@@ -565,28 +566,15 @@ export const TOOLS: ToolDef[] = [
             const timer = setTimeout(() => controller.abort(), 12000);
             try {
               const response = await (ctx.fetchImpl ?? fetch)(url, { signal: controller.signal, redirect: 'error', headers: { 'User-Agent': 'SuperAgent/1.0' } });
-              if (!response.ok) return { title: source.title, url, pageStatus: response.status, listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: requestedQty == null ? 'לא ידוע' : String(requestedQty), unit: str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', evidence: 'הדף לא נטען בהצלחה' };
+              if (!response.ok) return { title: source.title, url, pageStatus: response.status, listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: requestedQty == null ? 'לא ידוע' : String(requestedQty), unit: str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', moq: 'לא ידוע', leadTime: 'לא ידוע', evidence: 'הדף לא נטען בהצלחה' };
               const html = await response.text();
               if (html.length > 1000000) throw new Error('page too large');
-              const page = htmlToText(html).text.replace(/\s+/g, ' ').slice(0, 120000);
-              const priceMatch = page.match(/(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*(?:\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€))?/i)
-                ?? page.match(/\d[\d,.]*\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)/i);
-              const price = priceMatch?.[0] ?? null;
-              const unitMatch = page.match(/(?:מחיר\s*(?:ליחידה|ליח׳|ליח\.)|price\s*per\s*(?:unit|piece|item))[^.]{0,50}/i);
-              const qtyMatch = page.match(/(?:כמות|אריזה|מארז|יחידות\s*באריזה|pack\s*of|quantity)\s*[:：]?\s*(\d+(?:[.,]\d+)?)\s*(יחידות|יח׳|pcs|pieces|ק["״]?ג|kg|גרם|g|ליטר|l)?/i);
-              const availabilityMatch = page.match(/(במלאי|אזל\s*המלאי|זמין\s*לרכישה|out of stock|in stock|available)/i);
-              const evidenceAt = price ? Math.max(0, page.indexOf(price)) : -1;
-              const evidence = evidenceAt >= 0 ? page.slice(Math.max(0, evidenceAt - 100), Math.min(page.length, evidenceAt + 180)) : 'לא נמצא מחיר קריא בטקסט הדף';
-              return {
-                title: source.title, url, pageStatus: response.status,
-                listedPrice: price ?? 'לא ידוע', currency: price && /₪|ש["״']?ח|ILS/i.test(price) ? 'ILS' : price && /\$|USD/i.test(price) ? 'USD' : price && /€|EUR/i.test(price) ? 'EUR' : 'לא ידוע',
-                unitPrice: unitMatch && price ? price : 'לא ידוע', quantity: qtyMatch?.[1] ?? (requestedQty == null ? 'לא ידוע' : String(requestedQty)),
-                unit: qtyMatch?.[2] ?? str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע',
-                availability: availabilityMatch?.[1] ?? 'לא ידוע', finalTotal: 'לא ידוע', evidence,
-              };
+              const page = htmlToText(html).text;
+              const evidence = parseSupplierPageText(page, requestedQty, str(a.unit, 'לא ידוע'));
+              return { title: source.title, url, pageStatus: response.status, ...evidence };
             } finally { clearTimeout(timer); }
           } catch {
-            return { title: source.title, url, pageStatus: 'לא נגיש', listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: requestedQty == null ? 'לא ידוע' : String(requestedQty), unit: str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', evidence: 'לא ניתן לאמת את הדף' };
+            return { title: source.title, url, pageStatus: 'לא נגיש', listedPrice: 'לא ידוע', currency: 'לא ידוע', unitPrice: 'לא ידוע', quantity: requestedQty == null ? 'לא ידוע' : String(requestedQty), unit: str(a.unit, 'לא ידוע'), shipping: 'לא ידוע', tax: 'לא ידוע', fees: 'לא ידוע', availability: 'לא ידוע', finalTotal: 'לא ידוע', moq: 'לא ידוע', leadTime: 'לא ידוע', evidence: 'לא ניתן לאמת את הדף' };
           }
         }));
         const verified = results.filter((r) => r.pageStatus === 200 && r.listedPrice !== 'לא ידוע');
