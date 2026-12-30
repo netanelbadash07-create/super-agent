@@ -40,4 +40,20 @@ describe('supplier_search', () => {
     expect((result.data as any).results[0].listedPrice).toBe('לא ידוע');
     expect((result.data as any).results[0].finalTotal).toBe('לא ידוע');
   });
+
+  it('searches Chinese factories separately and only reports source-visible MOQ and lead time', async () => {
+    const engine = { models: ['test'], generate: jest.fn().mockResolvedValue({
+      model: 'test', parts: [], functionCalls: [], latencyMs: 1, content: { role: 'model', parts: [] },
+      text: 'נמצא מפעל בסין.', sources: [{ title: 'Factory source', uri: 'https://factory.example/product' }],
+    }) };
+    const fetchImpl = jest.fn().mockResolvedValue(new Response('<html><body>Price: $4.20 MOQ: 500 pcs Lead time: 21 days</body></html>', { status: 200 }));
+    const ctx = {
+      db: { get: jest.fn().mockResolvedValue(null), run: jest.fn().mockResolvedValue({ lastId: 1, changes: 1 }) } as any,
+      engine: () => engine as any, device: {} as any, runId: 2, fetchImpl,
+    } as ToolContext;
+    const result = await TOOL_MAP.supplier_search.execute({ product: 'custom paper cups', include_china: true }, ctx);
+    expect(engine.generate.mock.calls[0][0].contents[0].parts[0].text).toContain('מפעלים בסין');
+    expect(result.ok).toBe(true);
+    expect((result.data as any).results[0]).toMatchObject({ moq: '500 pcs', leadTime: '21 days', finalTotal: 'לא ידוע' });
+  });
 });
