@@ -157,7 +157,7 @@ export async function clarifyingQuestions(engine: AiEngine, description: string)
   const res = await engine.generate({
     system: roleById('planner')!.system,
     json: true, temperature: 0.3, maxOutputTokens: 1500,
-    contents: [{ role: 'user', parts: [{ text: `המשתמשת רוצה לבנות אפליקציה: "${description}"
+    contents: [{ role: 'user', parts: [{ text: `בקשת הבנייה של המשתמש היא: "${description}"
 אילו שאלות קצרות (עד 4) הכי ישנו את מה שנבנה? שאל רק מה שבאמת חסר ואי אפשר להניח בסבירות. אם הבקשה ברורה, החזר רשימה ריקה.
 החזר JSON בלבד: {"questions": ["..."]}` }] }],
   });
