@@ -15,9 +15,12 @@ export interface TickDeps {
   control?: PhoneController;
   notifyNow?(title: string, body: string): Promise<void>;
   now?: () => Date;
+  scanFavoriteSuppliers?: () => Promise<FavoriteScanResult>;
 }
 
-const atMs = (now?: () => Date) => (now ? now() : new Date()).getTime();\n\nexport interface UsageSnapshot { at: string; apps: AppUsage[]; total: number }
+const atMs = (now?: () => Date) => (now ? now() : new Date()).getTime();
+
+export interface UsageSnapshot { at: string; apps: AppUsage[]; total: number }
 
 /** One background round. Returns what it did, in Hebrew, for the log. */
 export async function backgroundTick(d: TickDeps): Promise<string[]> {
