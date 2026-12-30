@@ -22,7 +22,7 @@ export interface Spec {
   data: { entity: string; fields: string[] }[];
   flows: string[];
   product_type?: string; product_playbook?: string; core_value?: string; primary_workflow?: string; navigation?: string; interaction_model?: string; visual_direction?: string; avoid_patterns?: string[];
-  design: { primary: string; background: string; style: string; text?: string; accent?: string; font?: string; radius?: number; components?: string[]; screens?: { name: string; layout: string }[]; visual_direction?: string; layout_principles?: string[]; signature_elements?: string[]; navigation?: string; interaction_model?: string; avoid_patterns?: string[] };
+  design: { primary: string; background: string; style: string; text?: string; accent?: string; surface?: string; muted_text?: string; border?: string; font?: string; radius?: number; typography?: string; spacing?: string; elevation?: string; components?: string[]; screens?: { name: string; layout: string }[]; visual_direction?: string; layout_principles?: string[]; signature_elements?: string[]; navigation?: string; interaction_model?: string; avoid_patterns?: string[] };
   external_requirements?: string[];
   success_criteria: string[]; assumptions: string[];
 }
@@ -36,7 +36,57 @@ export interface Checkpoint {
   fixRounds?: number;
   report?: QaReport;
 }
-export interface QaReport { passed: boolean; productionReady: boolean; integrationGaps: string[]; issues: StaticIssue[]; runtime: RuntimeReport | null; review: string }
+export const QUALITY_SCORE_BAR = 8;
+
+export interface QualityScores {
+  originality: number;
+  design: number;
+  completeness: number;
+  interaction: number;
+  mobile: number;
+}
+
+export interface DesignCraftAudit {
+  cssBytes: number;
+  rulesetCount: number;
+  cssVarCount: number;
+  mediaQueryCount: number;
+  interactiveStateCount: number;
+  hasReducedMotion: boolean;
+  svgCount: number;
+  usesPlannedPrimary: boolean;
+  usesPlannedBackground: boolean;
+  findings: string[];
+}
+
+export interface FixRoundSummary {
+  round: number;
+  scores?: QualityScores;
+  summary: string;
+  issueCount: number;
+}
+
+export interface FixContext {
+  round?: number;
+  maxRounds?: number;
+  review?: string;
+  scores?: QualityScores;
+  designFixes?: string[];
+  designAudit?: DesignCraftAudit;
+  previousRounds?: FixRoundSummary[];
+}
+
+export interface QaReport {
+  passed: boolean;
+  productionReady: boolean;
+  integrationGaps: string[];
+  issues: StaticIssue[];
+  runtime: RuntimeReport | null;
+  review: string;
+  scores?: QualityScores;
+  designFixes?: string[];
+  designAudit?: DesignCraftAudit;
+}
 
 const FILE_FORMAT = `החזר את כל הקבצים בפורמט הזה בדיוק, בלי שום טקסט אחר:
 === FILE: index.html ===
@@ -57,7 +107,7 @@ const TECH_RULES = `כללים טכניים מחייבים:
 - עיצוב חייב להיות ייחודי לסוג המוצר ולמשתמשים שלו. אל תשתמש בפריסת Dashboard/כרטיסים/רשימות גנרית אלא אם זה באמת מתאים למוצר.
 - כל כפתור עובד. כל טופס בודק קלט ומציג הודעת שגיאה ברורה. אין alert למשוב רגיל; השתמש בהודעות בתוך העמוד.
 - אם האפיון דורש AI בתוך המוצר, הפעולה תופעל רק בלחיצת משתמש דרך window.SuperAgentAI.ask(text) בתצוגה המקדימה של SUPER AGENT; לעולם אין להשתמש ב-fetch, להטמיע מפתח או לשלוח בקשה אוטומטית בטעינת המסך. אם ה-bridge אינו זמין (למשל בקובץ ZIP), הצג מצב ברור שה-AI זמין רק ב-Preview. שמור שיחה רק ב-localStorage אם היא חלק מהותי מהמוצר.
-- בלי eval, בלי new Function, בלי innerHTML עם קלט משתמש שלא עבר escape.
+- בלי eval, בלי new Function, ואסור להשתמש ב־innerHTML, outerHTML או insertAdjacentHTML כלל — בנה DOM אך ורק עם document.createElement, textContent, replaceChildren ו־document.createElementNS (בדיקת האבטחה פוסלת כל innerHTML).
 - רף ממשק מקצועי: הגדר design tokens כ־CSS variables לצבעים, ריווח, טיפוגרפיה, צללים ורדיוסים; בנה היררכיית כותרות וטקסט עקבית, קומפוזיציה מדויקת, מצבי hover/focus-visible/disabled/loading/empty/error/success לפי הצורך. אין להשאיר מראה ברירת מחדל של דפדפן.
 - מובייל קודם: בדוק רוחב 360px ללא גלילה אופקית, התאם גם לטאבלט/דסקטופ עם breakpoints, שמור על אזורי לחיצה נוחים, ואל תכווץ מסך דסקטופ לטלפון.
 - גרפים ומדדים חייבים להציג נתונים עקביים עם הרשומות במוצר; השתמש ב־SVG או CSS כשצריך המחשה, עם תוויות וערכים קריאים. אין גרפים דקורטיביים חסרי משמעות או נתונים שמוצגים כנתוני אמת כשאלה נתוני דוגמה.
@@ -78,7 +128,7 @@ export const VISUAL_FINISH_CONTRACT = `רף גימור חזותי מחייב —
 - מבחן הסיום: אם מחליפים את שם המוצר והצבעים ועדיין אפשר להשתמש באותו ממשק עבור מוצר מסוג אחר — העיצוב גנרי ויש לתכנן אותו מחדש. אם המסך נראה כמו wireframe, CRUD בסיסי או גריד כרטיסים אקראי — הוא לא מוכן.`;
 
 function extractJson(text: string): any {
-  const t = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  const t = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   try { return JSON.parse(t); } catch {
     const m = t.match(/\{[\s\S]*\}/);
     if (m) return JSON.parse(m[0]);
@@ -364,9 +414,141 @@ export function implementationContractIssues(spec: Spec, files: GenFile[]): Stat
   ].map((value) => String(value).trim()).filter(Boolean)));
   for (const signature of signatures) {
     const token = implementationContractToken(signature);
-    if (token && !hasVisibleContractMarker(html, 'data-product-signature', token)) issues.push({ severity: 'major', file: 'index.html', message: 'מימוש חסר: רכיב החתימה "' + signature + '" לא קיים כרכיב גלוי בממשק עם data-product-signature="' + token + '"' });
+    if (token && !hasVisibleContractMarker(html, 'data-product-signature', token)) issues.push({ severity: 'major', file: 'index.html', message: 'מימוש חסר: רכיב החתימה "' + signature + '" לא קיים כרכיב גלוי בממשק עם data-product-signature="' + token + '" (ודא שאין עליו hidden או aria-hidden="true")' });
   }
   return issues;
+}
+
+const SCORE_LABELS: Record<keyof QualityScores, { he: string; targetFile: string }> = {
+  originality: { he: 'מקוריות', targetFile: 'index.html' },
+  design: { he: 'עיצוב', targetFile: 'styles.css' },
+  completeness: { he: 'שלמות', targetFile: 'app.js' },
+  interaction: { he: 'אינטראקציה', targetFile: 'app.js' },
+  mobile: { he: 'מובייל', targetFile: 'styles.css' },
+};
+
+/** Parse and validate the 5-axis 1-10 quality scorecard when returned by the QA critic. */
+export function parseQualityScores(raw: any): QualityScores | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('דוח ה־QA מכיל אובייקט ציונים לא תקין');
+  const keys: (keyof QualityScores)[] = ['originality', 'design', 'completeness', 'interaction', 'mobile'];
+  const out = {} as QualityScores;
+  for (const k of keys) {
+    const n = Number(raw[k]);
+    if (!Number.isFinite(n) || n < 1 || n > 10) {
+      throw new Error(`דוח ה־QA מכיל ציון לא תקין עבור ${SCORE_LABELS[k].he} (נדרש מספר בין 1 ל־10)`);
+    }
+    out[k] = Math.round(n * 10) / 10;
+  }
+  return out;
+}
+
+/** Enforce the >= 8 bar across all 5 quality dimensions without weakening the rubric. */
+export function qualityScoreIssues(scores: QualityScores | undefined, designFixes: string[] = []): StaticIssue[] {
+  if (!scores) return [];
+  const issues: StaticIssue[] = [];
+  const keys: (keyof QualityScores)[] = ['originality', 'design', 'completeness', 'interaction', 'mobile'];
+  for (const k of keys) {
+    const val = scores[k];
+    if (val < QUALITY_SCORE_BAR) {
+      const meta = SCORE_LABELS[k];
+      const hint = k === 'design' && designFixes.length ? ` — נדרש: ${designFixes.slice(0, 3).join('; ')}` : '';
+      issues.push({
+        severity: 'major',
+        file: meta.targetFile,
+        message: `QA ציון ${meta.he}: ${val}/10 (מתחת לרף ${QUALITY_SCORE_BAR}/10)${hint}`,
+      });
+    }
+  }
+  return issues;
+}
+
+/** Deterministic audit of visual craft, design-system tokens, responsive breakpoints and states. */
+export function auditDesignCraft(spec: Spec, files: GenFile[]): DesignCraftAudit {
+  const html = files.find((f) => f.path === 'index.html')?.content ?? '';
+  const css = files.filter((f) => /\.css$/i.test(f.path)).map((f) => f.content).join('\n');
+  const inlineStyles = Array.from(html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi), (m) => m[1]).join('\n');
+  const fullCss = `${css}\n${inlineStyles}`.trim();
+  const cssBytes = Buffer.byteLength(fullCss, 'utf8');
+  const rulesetCount = (fullCss.match(/\{[^{}]+\}/g) ?? []).length;
+  const cssVarCount = (fullCss.match(/--[a-z0-9-]+\s*:/gi) ?? []).length;
+  const mediaQueryCount = (fullCss.match(/@media\b/gi) ?? []).length;
+  const interactiveStateCount = (fullCss.match(/:(?:hover|focus-visible|focus|active|disabled)\b/gi) ?? []).length;
+  const hasReducedMotion = /prefers-reduced-motion/i.test(fullCss);
+  const svgCount = (html.match(/<svg\b/gi) ?? []).length;
+  const norm = (v?: string) => String(v ?? '').trim().toLowerCase();
+  const lowerCss = fullCss.toLowerCase();
+  const primary = norm(spec.design?.primary);
+  const background = norm(spec.design?.background);
+  const usesPlannedPrimary = !primary || lowerCss.includes(primary);
+  const usesPlannedBackground = !background || lowerCss.includes(background);
+
+  const findings: string[] = [];
+  if (cssVarCount < 6) findings.push(`חסרים design tokens ב־CSS (נמצאו ${cssVarCount} משתני --*; נדרשים לפחות 6 לצבעים, משטחים, טיפוגרפיה, ריווח ורדיוסים)`);
+  if (mediaQueryCount < 1) findings.push('חסר @media breakpoint מפורש להתאמה בין מובייל 360px למסכים רחבים');
+  if (interactiveStateCount < 3) findings.push(`חסרים מצבי אינטראקציה ב־CSS (:hover / :focus-visible / :disabled — נמצאו רק ${interactiveStateCount})`);
+  if (!hasReducedMotion) findings.push('חסרה תמיכה ב־@media (prefers-reduced-motion: reduce)');
+  if (!usesPlannedPrimary) findings.push(`צבע המותג המתוכנן (${spec.design?.primary}) לא מוטמע ב־styles.css`);
+  if (!usesPlannedBackground) findings.push(`צבע הרקע המתוכנן (${spec.design?.background}) לא מוטמע ב־styles.css`);
+  if (rulesetCount < 18) findings.push(`קובץ ה־CSS דליל מדי (${rulesetCount} כללי עיצוב בלבד) — נדרשת מערכת עיצוב שלמה למשטחים, טיפוגרפיה, פריסות ומצבים`);
+  if (svgCount < 1) findings.push('חסרים אייקונים או אלמנטים גרפיים ב־SVG לזהות המוצר');
+
+  return {
+    cssBytes, rulesetCount, cssVarCount, mediaQueryCount, interactiveStateCount,
+    hasReducedMotion, svgCount, usesPlannedPrimary, usesPlannedBackground, findings,
+  };
+}
+
+/** Derive an executable, product-specific CSS token & DOM contract blueprint directly from spec (zero shared templates). */
+export function buildDesignBlueprint(spec: Spec): string {
+  const d = spec.design ?? { primary: '#2563eb', background: '#ffffff', style: '' };
+  const isLight = HEX.test(d.background ?? '') ? luminance(d.background) > 0.4 : true;
+  const text = HEX.test(d.text ?? '') ? d.text! : isLight ? '#111827' : '#f9fafb';
+  const surface = HEX.test(d.surface ?? '') ? d.surface! : isLight ? '#ffffff' : '#18202c';
+  const muted = HEX.test(d.muted_text ?? '') ? d.muted_text! : isLight ? '#4b5563' : '#9ca3af';
+  const border = HEX.test(d.border ?? '') ? d.border! : isLight ? '#e5e7eb' : '#2d3748';
+  const accent = HEX.test(d.accent ?? '') ? d.accent! : d.primary;
+  const radius = Number.isFinite(Number(d.radius)) ? Number(d.radius) : 12;
+
+  const screenTokens = (spec.screens ?? []).map((s) => {
+    const token = implementationContractToken(s.name);
+    const designed = d.screens?.find((x) => x.name.trim().toLowerCase() === s.name.trim().toLowerCase())?.layout;
+    return `- מסך "${s.name}" -> data-product-screen="${token}" | פריסה: ${designed || s.layout || s.purpose} | פעולה ראשית: ${s.primary_action || '—'}`;
+  });
+  const sigSet = Array.from(new Set([
+    ...(d.signature_elements ?? []),
+    ...(spec.screens ?? []).flatMap((s) => s.unique_elements ?? []),
+  ].map((v) => String(v).trim()).filter(Boolean)));
+  const sigTokens = sigSet.map((sig) => `- "${sig}" -> data-product-signature="${implementationContractToken(sig)}"`);
+
+  return [
+    'תכנית מימוש קונקרטית שנגזרת ישירות מאפיון המוצר (ללא תבנית משותפת):',
+    '1. הגדר ב־styles.css בלוק :root עם Design Tokens אמיתיים התואמים לצבעי האפיון:',
+    `   --bg: ${d.background}; --surface: ${surface}; --text: ${text}; --muted: ${muted}; --primary: ${d.primary}; --accent: ${accent}; --border: ${border}; --radius: ${radius}px;`,
+    '   הוסף גם סולם ריווח (--space-1..--space-6), סולם טיפוגרפיה (--text-xs..--text-2xl), וצללים עדינים (--shadow-sm, --shadow-md) התואמים לאופי המוצר.',
+    d.typography ? `   טיפוגרפיה מתוכננת: ${d.typography}` : '',
+    d.elevation ? `   עומק ומשטחים מתוכננים: ${d.elevation}` : '',
+    '2. מסכים מחייבים ומזהי חוזה מדויקים (העתק את המזהים בדיוק על אלמנטים גלויים ב־index.html):',
+    ...screenTokens,
+    '3. רכיבי חתימה וייחודיות מחייבים (כל אחד על אלמנט גלוי ב־index.html — לעולם אל תשים aria-hidden="true" או hidden על אלמנט שנושא data-product-screen או data-product-signature):',
+    ...sigTokens,
+    '4. רף עיצוב ומובייל מחייב ב־styles.css:',
+    '   - מובייל 360px ללא גלילה אופקית (overflow-x: clip/hidden בטוח, min-width: 0 בילדים של grid/flex, אזורי לחיצה >= 44px).',
+    '   - @media (min-width: 768px) שמעצב מחדש את הפריסה לדסקטופ/טאבלט בצורה טבעית למוצר (לא רק מתיחה).',
+    '   - מצבי :hover, :focus-visible (טבעת פוקוס ברורה), :active, :disabled ו־@media (prefers-reduced-motion: reduce).',
+    '   - אייקוני SVG עקביים ומדויקים ב־index.html, טיפוגרפיה מובחנת עם היררכיה ברורה, והפרדת משטחים נקייה בלי עומס כרטיסים גנרי.',
+  ].filter(Boolean).join('\n');
+}
+
+function needsDesignElevation(issues: StaticIssue[], ctx?: FixContext): boolean {
+  if (ctx?.scores && (ctx.scores.design < QUALITY_SCORE_BAR || ctx.scores.originality < QUALITY_SCORE_BAR || ctx.scores.mobile < QUALITY_SCORE_BAR)) {
+    return true;
+  }
+  if ((ctx?.designFixes?.length ?? 0) > 0) return true;
+  if ((ctx?.designAudit?.findings.length ?? 0) >= 3) return true;
+  return issues.some((i) => i.severity !== 'minor' && (
+    /\.css$/i.test(i.file) || /עיצוב|מקוריות|מובייל|גנרי|קומפוזיציה|פריסה|טיפוגרפיה|גלילה אופקית|360px|design token/i.test(i.message)
+  ));
 }
 
 /** The designer's own step: colors, type, spacing and each screen's layout, checked for readable contrast.
@@ -416,7 +598,7 @@ export async function designUi(deps: BuilderDeps, spec: Spec): Promise<{ design:
 ${JSON.stringify({ name: spec.name, summary: spec.summary, product_type: spec.product_type, product_playbook: spec.product_playbook, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, interaction_model: spec.interaction_model, visual_direction: spec.visual_direction, avoid_patterns: spec.avoid_patterns, screens: spec.screens, first_design: spec.design })}
 תכנן מערכת עיצוב שלמה ומפורטת: קומפוזיציה, היררכיית מידע, טיפוגרפיה, צבע, ריווח, צורות, משטחים, אייקונים/איורים ורכיבים. הגדר חתימה חזותית שאפשר לזהות גם בלי לראות את שם האפליקציה. כל מסך חייב לקבל קומפוזיציה שונה לפי המשימה שלו. לכל מסך הגדר אזור מרכזי, אזורים משניים, פעולה ראשית, התנהגות אינטראקטיבית ופרט חזותי ייחודי. אל תסתפק בהחלפת צבעים של אותה תבנית. אל תבחר Dashboard עם כרטיסים אם זה לא המודל הטבעי של המוצר. הימנע מכותרת עליונה + גריד של כרטיסים + טאבים תחתונים כברירת מחדל.
 ${problems.length ? `הניסיון הקודם לא עבר בדיקת איכות. תקן במפורש: ${problems.join('; ')}. אל תחזיר תשובה חלקית.` : ''}
-החזר JSON בלבד: {"primary":"#hex","background":"#hex","text":"#hex","accent":"#hex","font":"...","radius":12,"style":"תיאור חזותי קונקרטי","visual_direction":"תיאור מלא של שפת העיצוב","layout_principles":["לפחות 3 עקרונות קונקרטיים"],"signature_elements":["לפחות 3 אלמנטים חזותיים מזוהים של המוצר"],"navigation":"מבנה הניווט הנבחר","interaction_model":"דפוס האינטראקציה","avoid_patterns":["..."],"components":["לפחות 4 רכיבים ייחודיים"],"screens":[{"name":"שם מדויק מהרשימה","layout":"קומפוזיציה מפורטת של המסך, לא רק רשימת רכיבים"}]}
+החזר JSON בלבד: {"primary":"#hex","background":"#hex","surface":"#hex","text":"#hex","muted_text":"#hex","border":"#hex","accent":"#hex","font":"...","radius":12,"typography":"סולם גדלים ומשקלים לכותרת/משנה/גוף/נתונים","spacing":"שיטת ריווח וקצב אוויר","elevation":"עומק, גבולות וצללים","style":"תיאור חזותי קונקרטי","visual_direction":"תיאור מלא של שפת העיצוב","layout_principles":["לפחות 3 עקרונות קונקרטיים"],"signature_elements":["לפחות 3 אלמנטים חזותיים מזוהים של המוצר"],"navigation":"מבנה הניווט הנבחר","interaction_model":"דפוס האינטראקציה","avoid_patterns":["..."],"components":["לפחות 4 רכיבים ייחודיים"],"screens":[{"name":"שם מדויק מהרשימה","layout":"קומפוזיציה מפורטת של המסך, לא רק רשימת רכיבים"}]}
 ${spec.screens.map((s) => `חובה להגדיר מסך "${s.name}" (מטרה: ${s.purpose})`).join('\n')}` }] }],
       });
       const d = extractJson(res.text);
@@ -425,10 +607,18 @@ ${spec.screens.map((s) => `חובה להגדיר מסך "${s.name}" (מטרה: $
       if (problems.length) continue;
       const textColor = HEX.test(d.text ?? '') ? d.text : luminance(d.background) > 0.4 ? '#111827' : '#f9fafb';
       const fixedText = contrast(textColor, d.background) >= 4.5 ? textColor : luminance(d.background) > 0.4 ? '#111827' : '#f9fafb';
+      const isLightBg = luminance(d.background) > 0.4;
+      const surfaceColor = HEX.test(d.surface ?? '') ? d.surface : isLightBg ? '#ffffff' : '#18202c';
+      const mutedColor = HEX.test(d.muted_text ?? '') ? d.muted_text : isLightBg ? '#4b5563' : '#9ca3af';
+      const borderColor = HEX.test(d.border ?? '') ? d.border : isLightBg ? '#e2e8f0' : '#2d3748';
       const design: Spec['design'] = {
-        primary: d.primary, background: d.background, text: fixedText, accent: HEX.test(d.accent ?? '') ? d.accent : d.primary,
+        primary: d.primary, background: d.background, surface: surfaceColor, text: fixedText, muted_text: mutedColor, border: borderColor,
+        accent: HEX.test(d.accent ?? '') ? d.accent : d.primary,
         font: String(d.font ?? 'system-ui').slice(0, 60),
         radius: Math.max(0, Math.min(28, Number(d.radius) || 12)),
+        typography: d.typography ? String(d.typography).slice(0, 300) : undefined,
+        spacing: d.spacing ? String(d.spacing).slice(0, 200) : undefined,
+        elevation: d.elevation ? String(d.elevation).slice(0, 200) : undefined,
         style: String(d.style ?? '').slice(0, 500),
         visual_direction: String(d.visual_direction).slice(0, 1200),
         layout_principles: d.layout_principles.map(String).slice(0, 10),
@@ -450,10 +640,11 @@ ${spec.screens.map((s) => `חובה להגדיר מסך "${s.name}" (מטרה: $
 }
 
 export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFile[]> {
-  const dev = roleById('developer')!, arch = roleById('architect')!;
+  const dev = roleById('developer')!, arch = roleById('architect')!, designer = roleById('designer')!;
+  const blueprint = buildDesignBlueprint(spec);
   const res = await roleEng(deps, 'developer').generate({
-    system: `${arch.system}\n${dev.system}`, temperature: 0.35, maxOutputTokens: 60000,
-    contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nגבול יכולות מחייב: המנוע הנוכחי בונה אפליקציית ווב מקומית ללא שרת, ללא מסד נתונים מרוחק וללא ספקי צד שלישי. אם external_requirements אינו ריק, אל תעמיד פנים שחיבור כזה קיים ואל תשמור סודות או תשלומים מקומית. בנה הדגמת זרימה מקומית בטוחה בלבד, הצג בבירור מה דורש חיבור חיצוני, ואל תציג את המוצר כמוכן לייצור.\n\nחוזה מימוש העיצוב — חובה:\n${VISUAL_FINISH_CONTRACT}\n\n1. קרא את כל אובייקט האפיון והעיצוב שמופיע למעלה. אל תתייחס אליו כהשראה כללית: תרגם בפועל את visual_direction, layout_principles, signature_elements, components, navigation, interaction_model ואת screens[].layout ל־HTML, CSS ו־JavaScript.\n2. לכל מסך באפיון בנה קומפוזיציה ייחודית לפי layout שלו. אל תסתפק בשינוי כותרת או צבע.\n3. כל signature_element חייב להופיע כרכיב ממשי ומזוהה בממשק, עם התנהגות או תוכן מתאים. אל תכתוב אותו רק כהערה או טקסט.\n3א. כל unique_element שמוגדר בתוך screens[] חייב להופיע כרכיב ממשי, גלוי ומזוהה במסך המתאים; אל תחליף אותו בטקסט הסברי בלבד.\n4. צור זהות מוצרית שלמה: היררכיית טיפוגרפיה, מערכת ריווח, צבעי תפקיד, צורות, משטחים, אייקונים/איורים מקוריים ב־SVG ופרטי מיקרו־אינטראקציה. אל תשתמש בהם כקישוט ללא תפקיד.\n5. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור. משתמש חדש צריך להבין מה לעשות תוך שניות.\n6. אל תשתמש בפריסת Dashboard, כרטיסים, רשימות או טאבים כברירת מחדל. השתמש בהם רק אם הם הממשק הטבעי של סוג המוצר.\n7. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/שגיאה/הצלחה היכן שרלוונטי ואינטראקציות עובדות. אין כפתורי דמה.\n8. לפני סיום, בדוק בעצמך שכל מסך, רכיב חתימה וזרימה מרכזית מהאפיון אכן ממומשים בקוד.\n9. חובה לסמן כל מסך ב־HTML באמצעות data-product-screen="<מזהה>" וכל רכיב חתימה באמצעות data-product-signature="<מזהה>". המזהה הוא הטקסט באותיות קטנות עם רווחים וסימני פיסוק שהוחלפו במקף; הסימון חייב להיות על הרכיב הממשי, לא בהערה או באלמנט מוסתר.
+    system: `${designer.system}\n${arch.system}\n${dev.system}`, temperature: 0.4, maxOutputTokens: 60000,
+    contents: [{ role: 'user', parts: [{ text: `בנה מוצר שלם, בעל זהות ייחודית, לפי האפיון:\n${JSON.stringify(spec, null, 1)}\n\nגבול יכולות מחייב: המנוע הנוכחי בונה אפליקציית ווב מקומית ללא שרת, ללא מסד נתונים מרוחק וללא ספקי צד שלישי. אם external_requirements אינו ריק, אל תעמיד פנים שחיבור כזה קיים ואל תשמור סודות או תשלומים מקומית. בנה הדגמת זרימה מקומית בטוחה בלבד, הצג בבירור מה דורש חיבור חיצוני, ואל תציג את המוצר כמוכן לייצור.\n\n${blueprint}\n\nחוזה מימוש העיצוב — חובה:\n${VISUAL_FINISH_CONTRACT}\n\n1. קרא את כל אובייקט האפיון והעיצוב שמופיע למעלה. אל תתייחס אליו כהשראה כללית: תרגם בפועל את visual_direction, layout_principles, signature_elements, components, navigation, interaction_model ואת screens[].layout ל־HTML, CSS ו־JavaScript.\n2. לכל מסך באפיון בנה קומפוזיציה ייחודית לפי layout שלו. אל תסתפק בשינוי כותרת או צבע.\n3. כל signature_element חייב להופיע כרכיב ממשי ומזוהה בממשק, עם התנהגות או תוכן מתאים. אל תכתוב אותו רק כהערה או טקסט.\n3א. כל unique_element שמוגדר בתוך screens[] חייב להופיע כרכיב ממשי, גלוי ומזוהה במסך המתאים; אל תחליף אותו בטקסט הסברי בלבד.\n4. צור זהות מוצרית שלמה: היררכיית טיפוגרפיה, מערכת ריווח, צבעי תפקיד, צורות, משטחים, אייקונים/איורים מקוריים ב־SVG ופרטי מיקרו־אינטראקציה. אל תשתמש בהם כקישוט ללא תפקיד.\n5. מסך הבית חייב להציג את הפעולה המרכזית של המוצר באופן מיידי, לא רק כותרת וכרטיסי קיצור. משתמש חדש צריך להבין מה לעשות תוך שניות.\n6. אל תשתמש בפריסת Dashboard, כרטיסים, רשימות או טאבים כברירת מחדל. השתמש בהם רק אם הם הממשק הטבעי של סוג המוצר.\n7. כל מסך חייב לכלול תוכן אמיתי, מצבי ריק/שגיאה/הצלחה היכן שרלוונטי ואינטראקציות עובדות. אין כפתורי דמה.\n8. לפני סיום, בדוק בעצמך שכל מסך, רכיב חתימה וזרימה מרכזית מהאפיון אכן ממומשים בקוד.\n9. חובה לסמן כל מסך ב־HTML באמצעות data-product-screen="<מזהה>" וכל רכיב חתימה באמצעות data-product-signature="<מזהה>". המזהה הוא הטקסט באותיות קטנות עם רווחים וסימני פיסוק שהוחלפו במקף; הסימון חייב להיות על הרכיב הממשי, לא בהערה או באלמנט מוסתר.
 10. אל תשתמש בעיצוב שהיה יכול להתאים באותה מידה לאפליקציה מסוג אחר.\n11. רמת הגימור חייבת להרגיש כמו מוצר SaaS/מובייל מסחרי של צוות מקצועי: פרטים צפופים אך קריאים, היררכיה ברורה, מערכת צבעים וטיפוגרפיה עקבית, אייקונים איכותיים, גרפים/טבלאות לפי הצורך, אנימציות עדינות ומשוב מיידי. אל תסיים בשלד CRUD או מסך טופס בסיסי אם המוצר דורש סביבת עבודה עשירה.\n12. ודא שהפריסה נראית שלמה ומדויקת ברוחב 360px ובמסכים רחבים; בנה התאמות אמיתיות ולא רק הקטנת רכיבים.\n\n${TECH_RULES}\n\n${FILE_FORMAT}` }] }],
   });
   const files = parseFileBlocks(res.text);
@@ -461,16 +652,57 @@ export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFi
   return files;
 }
 
-export async function fixCode(deps: BuilderDeps, spec: Spec, files: GenFile[], issues: StaticIssue[], request?: string): Promise<GenFile[]> {
-  const dev = roleById('developer')!;
+export async function fixCode(deps: BuilderDeps, spec: Spec, files: GenFile[], issues: StaticIssue[], request?: string, ctx?: FixContext): Promise<GenFile[]> {
+  const dev = roleById('developer')!, designer = roleById('designer')!, arch = roleById('architect')!;
+  const elevateDesign = !request && needsDesignElevation(issues, ctx);
+  const blueprint = buildDesignBlueprint(spec);
+  const audit = ctx?.designAudit ?? auditDesignCraft(spec, files);
   const problems = issues.map((i) => `- [${i.severity}] ${i.file}: ${i.message}`).join('\n');
   const current = files.map((f) => `=== FILE: ${f.path} ===\n${f.content}\n=== END FILE ===`).join('\n');
+
+  const critiqueSections: string[] = [];
+  if (ctx?.review) critiqueSections.push(`סיכום ביקורת ה־QA האחרונה:\n${ctx.review}`);
+  if (ctx?.scores) {
+    const s = ctx.scores;
+    const weak = (['originality', 'design', 'completeness', 'interaction', 'mobile'] as (keyof QualityScores)[])
+      .filter((k) => s[k] < QUALITY_SCORE_BAR)
+      .map((k) => `${SCORE_LABELS[k].he} (${s[k]}/10)`);
+    critiqueSections.push(
+      `ציוני הביקורת מול רף ${QUALITY_SCORE_BAR}/10: מקוריות ${s.originality}, עיצוב ${s.design}, שלמות ${s.completeness}, אינטראקציה ${s.interaction}, מובייל ${s.mobile}.` +
+      (weak.length ? `\nהמדדים שחייבים לקפוץ ל־${QUALITY_SCORE_BAR}+ בסבב הזה: ${weak.join(', ')}.` : ''),
+    );
+  }
+  if (ctx?.designFixes?.length) {
+    critiqueSections.push(`הוראות תיקון עיצוב ספציפיות מהביקורת:\n${ctx.designFixes.map((x) => `- ${x}`).join('\n')}`);
+  }
+  if (audit.findings.length) {
+    critiqueSections.push(`ממצאי ביקורת CSS ועיצוב מדודים (חובה לתקן את כולם):\n${audit.findings.map((x) => `- ${x}`).join('\n')}`);
+  }
+  if (ctx?.previousRounds?.length) {
+    critiqueSections.push(
+      `היסטוריית סבבים קודמים (אסור לחזור על תיקון שטחי שכבר נכשל):\n` +
+      ctx.previousRounds.map((r) => {
+        const sc = r.scores ? ` [ציונים: מקוריות ${r.scores.originality}, עיצוב ${r.scores.design}, שלמות ${r.scores.completeness}, אינטראקציה ${r.scores.interaction}, מובייל ${r.scores.mobile}]` : '';
+        return `- סבב ${r.round}: ${r.issueCount} בעיות${sc} — ${r.summary}`;
+      }).join('\n'),
+    );
+  }
+
   const task = request
     ? `בקשת שינוי מהמשתמשת: ${request}\nבצע את השינוי במלואו.${problems ? `\nוגם תקן את הבעיות:\n${problems}` : ''}`
-    : `תקן את הבעיות שנמצאו בבדיקות:\n${problems}`;
+    : elevateDesign
+      ? `שדרוג עיצוב ומבנה עמוק (סבב ${ctx?.round ?? 1} מתוך ${ctx?.maxRounds ?? MAX_FIX_ROUNDS}) — אסור להסתפק בתיקון קוסמטי קטן!\nבעיות לתיקון:\n${problems}\n\nבצע שכתוב מלא ומעמיק של styles.css (וכן שדרוג מבנה ו־SVG ב־index.html והאינטראקציות ב־app.js היכן שנדרש) כדי להעלות כל מדד ל־${QUALITY_SCORE_BAR}+/10: היררכיית טיפוגרפיה חדה, שכבות משטח וגבולות נקיים, אייקוני SVG מקוריים, קומפוזיציה ייחודית לכל מסך, אפס גלילה אופקית ב־360px, ושמירת כל הלוגיקה העובדת ו־localStorage.`
+      : `תקן את הבעיות שנמצאו בבדיקות:\n${problems}`;
+
+  const outputRule = elevateDesign
+    ? 'החזר את כל הקבצים ששינית (בפרט styles.css מלא ומשודרג, ו־index.html / app.js אם נדרש), כל קובץ במלואו בלי קיצורים.'
+    : 'החזר רק את הקבצים ששינית, כל קובץ במלואו.';
+
   const res = await roleEng(deps, 'developer').generate({
-    system: dev.system, temperature: 0.2, maxOutputTokens: 60000,
-    contents: [{ role: 'user', parts: [{ text: `אפיון:\n${JSON.stringify(spec)}\n\nהקבצים הנוכחיים:\n${current}\n\n${task}\n\n${VISUAL_FINISH_CONTRACT}\n\nשימור איכות העיצוב: שמור על visual_direction, layout_principles, signature_elements, components והקומפוזיציה של כל מסך כפי שהוגדרו באפיון. אם התיקון נוגע למסך או לרכיב חתימה, תקן אותו בלי להחזיר את הממשק לתבנית גנרית. אל תסיר אינטראקציות או פרטים חזותיים ייחודיים כדי לקצר קוד.\n\n${TECH_RULES}\n\nהחזר רק את הקבצים ששינית, כל קובץ במלואו.\n${FILE_FORMAT}` }] }],
+    system: elevateDesign ? `${designer.system}\n${arch.system}\n${dev.system}` : dev.system,
+    temperature: elevateDesign ? 0.45 : 0.2,
+    maxOutputTokens: 60000,
+    contents: [{ role: 'user', parts: [{ text: `אפיון:\n${JSON.stringify(spec)}\n\n${blueprint}\n\n${critiqueSections.length ? critiqueSections.join('\n\n') + '\n\n' : ''}הקבצים הנוכחיים:\n${current}\n\n${task}\n\n${VISUAL_FINISH_CONTRACT}\n\nשימור איכות העיצוב: שמור על visual_direction, layout_principles, signature_elements, components והקומפוזיציה של כל מסך כפי שהוגדרו באפיון. אם התיקון נוגע למסך או לרכיב חתימה, תקן אותו בלי להחזיר את הממשק לתבנית גנרית. אל תסיר אינטראקציות או פרטים חזותיים ייחודיים כדי לקצר קוד.\n\n${TECH_RULES}\n\n${outputRule}\n${FILE_FORMAT}` }] }],
   });
   const changed = parseFileBlocks(res.text);
   if (!changed.length) throw new Error('המודל לא החזיר קבצים מתוקנים');
@@ -505,16 +737,25 @@ export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, fi
       issues.push({ severity: 'major', file: '*', message: `בדיקת הריצה נכשלה ולא אומתה: ${reason}. אין לסמן את האפליקציה כתקינה בלי בדיקה התנהגותית מוצלחת.` });
     }
   }
+  const designAudit = auditDesignCraft(spec, files);
   let review = '';
+  let scores: QualityScores | undefined;
+  let designFixes: string[] | undefined;
   try {
     const qa = roleById('qa')!;
+    const runtimeSummary = runtime
+      ? `ריצה: ${runtime.buttons} כפתורים (${runtime.effectiveClicks ?? 0} משפיעים, ${runtime.inertButtons ?? 0} ללא השפעה), ${runtime.interactionStorageWrites ?? 0} כתיבות localStorage, גלילה אופקית: ${runtime.horizontalOverflow ? `כן (${runtime.overflowPx ?? 0}px)` : 'לא'}`
+      : 'ריצה: לא זמינה';
+    const auditSummary = `מדידת CSS ועיצוב: ${designAudit.cssBytes} בתים, ${designAudit.rulesetCount} כללי CSS, ${designAudit.cssVarCount} משתני --*, ${designAudit.mediaQueryCount} @media, ${designAudit.interactiveStateCount} מצבי אינטראקציה, ${designAudit.svgCount} SVG.` +
+      (designAudit.findings.length ? ` חוסרים מדודים: ${designAudit.findings.join(' | ')}` : ' כל בדיקות ה־CSS הבסיסיות קיימות.');
     const res = await roleEng(deps, 'qa').generate({
       system: qa.system, json: true, temperature: 0.1, maxOutputTokens: 4000,
-      contents: [{ role: 'user', parts: [{ text: `בדוק את הקוד מול קריטריוני ההצלחה וגם בצע ביקורת מוצר ועיצוב. בדוק שהאפליקציה באמת ייחודית לסוג המוצר, שהמסכים אינם וריאציות של אותה תבנית, ושיש בה זרימות ופעולות אמיתיות. בדוק אחד-אחד שכל layout, signature_element ו־screens[].unique_elements שהוגדרו באפיון קיבלו מימוש חזותי והתנהגותי בקוד. זהה פער בין העיצוב שהובטח לבין מה שבאמת נבנה. דווח על בעיות קונקרטיות ולא על העדפות אישיות.\n${VISUAL_FINISH_CONTRACT}\n\nרף בדיקה מקצועי: דוגמאות הייחוס הן מדד לגימור חזותי בלבד ואינן מקור לאפיון, למסכים או לפיצ'רים. בדוק שהמוצר נבנה לפי בקשת המשתמש בלבד, ושלא הועתקו ממנו תוכן או מבנה מוצרי. בדוק שהמוצר נראה כמו מוצר מסחרי שעבר עבודת מעצב ומתכנת מנוסים, ולא כמו דמו גנרי. בדוק היררכיית מידע, טיפוגרפיה, עקביות ריווח, איכות אייקונים, גרפים/טבלאות רלוונטיים, מצבי hover/focus/empty/error/success, משוב לפעולות, תוכן אמין ומיקרו-אינטראקציות. בדוק בנפרד שהממשק שלם ברוחב 360px ללא גלילה אופקית, ושיש התאמה למסכים רחבים. במערכת ניהול פרויקטים בדוק שמדדים, גרפים, עומסי צוות, אבני דרך ופעילות מוצגים רק אם הם משרתים את האפיון ובאופן עשיר וקריא; במוצר פיננסי בדוק תיק, ביצועים, החזקות וניווט מובייל ברמה פרימיום. אלה רפי גימור בלבד, לא תבניות. אם האפליקציה נראית כמו CRUD בסיסי, גריד כרטיסים גנרי או מסך טופס פשוט במקום מוצר שלם, החזר בעיות major עם הוראות תיקון מדויקות.
+      contents: [{ role: 'user', parts: [{ text: `בדוק את הקוד מול קריטריוני ההצלחה וגם בצע ביקורת מוצר ועיצוב קפדנית (רף מעבר ${QUALITY_SCORE_BAR}/10 בכל מדד). בדוק שהאפליקציה באמת ייחודית לסוג המוצר, שהמסכים אינם וריאציות של אותה תבנית, ושיש בה זרימות ופעולות אמיתיות. בדוק אחד-אחד שכל layout, signature_element ו־screens[].unique_elements שהוגדרו באפיון קיבלו מימוש חזותי והתנהגותי בקוד. זהה פער בין העיצוב שהובטח לבין מה שבאמת נבנה. דווח על בעיות קונקרטיות ולא על העדפות אישיות.\n${VISUAL_FINISH_CONTRACT}\n\nרף בדיקה מקצועי: דוגמאות הייחוס הן מדד לגימור חזותי בלבד ואינן מקור לאפיון, למסכים או לפיצ'רים. בדוק שהמוצר נבנה לפי בקשת המשתמש בלבד, ושלא הועתקו ממנו תוכן או מבנה מוצרי. בדוק שהמוצר נראה כמו מוצר מסחרי שעבר עבודת מעצב ומתכנת מנוסים, ולא כמו דמו גנרי. בדוק היררכיית מידע, טיפוגרפיה, עקביות ריווח, איכות אייקונים, גרפים/טבלאות רלוונטיים, מצבי hover/focus/empty/error/success, משוב לפעולות, תוכן אמין ומיקרו-אינטראקציות. בדוק בנפרד שהממשק שלם ברוחב 360px ללא גלילה אופקית, ושיש התאמה למסכים רחבים. במערכת ניהול פרויקטים בדוק שמדדים, גרפים, עומסי צוות, אבני דרך ופעילות מוצגים רק אם הם משרתים את האפיון ובאופן עשיר וקריא; במוצר פיננסי בדוק תיק, ביצועים, החזקות וניווט מובייל ברמה פרימיום. אלה רפי גימור בלבד, לא תבניות. אם האפליקציה נראית כמו CRUD בסיסי, גריד כרטיסים גנרי או מסך טופס פשוט במקום מוצר שלם, החזר בעיות major עם הוראות תיקון מדויקות.\n${runtimeSummary}\n${auditSummary}
 אפיון מוצר: ${JSON.stringify({ product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, visual_direction: spec.visual_direction, screens: spec.screens, design: spec.design, external_requirements: spec.external_requirements ?? [] })}\nקריטריוני הצלחה: ${JSON.stringify(spec.success_criteria)}
 קבצים:
 ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
-החזר JSON: {"summary":"...","issues":[{"severity":"critical|major|minor","file":"...","message":"..."}]}. אם המסכים נראים גנריים, זהה בדיוק מה חסר ואיזה שינוי יפתור זאת.` }] }],
+דרג בכנות מ־1 עד 10 כל אחד מ־5 המדדים (רף מעבר ${QUALITY_SCORE_BAR}): originality (מקוריות), design (עיצוב וגימור), completeness (שלמות זרימות), interaction (אינטראקציה ומשוב), mobile (מובייל 360px).
+החזר JSON תקין בלבד (בתוך מחרוזות בעברית השתמש בגרשיים ״ או בגרש בודד ולא במירכאות כפולות " לא מוברחות): {"summary":"...","scores":{"originality":8,"design":8,"completeness":8,"interaction":8,"mobile":8},"design_fixes":["הוראת תיקון CSS/קומפוזיציה מדויקת אם עיצוב או מובייל מתחת ל־8"],"issues":[{"severity":"critical|major|minor","file":"...","message":"..."}]}. אם המסכים נראים גנריים או כל מדד מתחת ל־${QUALITY_SCORE_BAR}, זהה בדיוק מה חסר ואיזה שינוי קונקרטי ב־styles.css/index.html/app.js יעלה את הציון ל־${QUALITY_SCORE_BAR}+.` }] }],
     });
     const j = extractJson(res.text);
     // A syntactically valid JSON response is not a completed QA review unless its
@@ -532,18 +773,23 @@ ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
     if (j.issues.some((item: any) => item.file !== undefined && item.file !== '*' && !knownFiles.has(item.file))) {
       throw new Error('דוח ה־QA מפנה לקובץ שאינו קיים בפרויקט');
     }
+    scores = parseQualityScores(j.scores);
+    designFixes = Array.isArray(j.design_fixes) ? j.design_fixes.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 8) : undefined;
     review = j.summary.trim();
     for (const i of j.issues.slice(0, 10)) {
       if (['critical', 'major', 'minor'].includes(i.severity)) issues.push({ severity: i.severity, file: String(i.file ?? '*'), message: `QA: ${String(i.message ?? '')}` });
     }
+    issues.push(...qualityScoreIssues(scores, designFixes));
   } catch (e: any) {
     review = `סקירת ה־QA לא הושלמה: ${e?.message ?? e}`;
   }
-  review = `${review}${review ? ' · ' : ''}בדיקת אבטחה: ${security.length ? `${security.length} ממצאים` : 'לא נמצאו בעיות'}`;
+  const scoreNote = scores ? ` · ציונים: מקוריות ${scores.originality}, עיצוב ${scores.design}, שלמות ${scores.completeness}, אינטראקציה ${scores.interaction}, מובייל ${scores.mobile}` : '';
+  review = `${review}${scoreNote}${review ? ' · ' : ''}בדיקת אבטחה: ${security.length ? `${security.length} ממצאים` : 'לא נמצאו בעיות'}`;
   const qaCompleted = !review.startsWith('סקירת ה־QA לא הושלמה');
-  const passed = qaCompleted && !issues.some((i) => i.severity === 'critical' || i.severity === 'major') && !!runtime?.done;
+  const scoresPass = !scores || Object.values(scores).every((v) => v >= QUALITY_SCORE_BAR);
+  const passed = qaCompleted && scoresPass && !issues.some((i) => i.severity === 'critical' || i.severity === 'major') && !!runtime?.done;
   const integrationGaps = (spec.external_requirements ?? []).map(String).filter(Boolean);
-  return { passed, productionReady: passed && integrationGaps.length === 0, integrationGaps, issues, runtime, review };
+  return { passed, productionReady: passed && integrationGaps.length === 0, integrationGaps, issues, runtime, review, scores, designFixes, designAudit };
 }
 
 const MAX_FIX_ROUNDS = 2;
@@ -558,13 +804,29 @@ async function stopIfCancelled(deps: BuilderDeps, projectId: number): Promise<vo
 async function testAndFix(deps: BuilderDeps, projectId: number, spec: Spec, files: GenFile[], cp: Checkpoint): Promise<{ files: GenFile[]; report: QaReport }> {
   let report = await runQa(deps, projectId, spec, files);
   await stopIfCancelled(deps, projectId);
-  await deps.log(`בדיקות: ${report.passed ? 'עברו' : 'נכשלו'} (${report.issues.filter((i) => i.severity !== 'minor').length} בעיות משמעותיות)`);
+  const scoreSummary = (r: QaReport) => r.scores
+    ? ` [מקוריות ${r.scores.originality}, עיצוב ${r.scores.design}, שלמות ${r.scores.completeness}, אינטראקציה ${r.scores.interaction}, מובייל ${r.scores.mobile}]`
+    : '';
+  await deps.log(`בדיקות: ${report.passed ? 'עברו' : 'נכשלו'} (${report.issues.filter((i) => i.severity !== 'minor').length} בעיות משמעותיות)${scoreSummary(report)}`);
   let rounds = cp.fixRounds ?? 0;
+  const previousRounds: FixRoundSummary[] = [];
   while (!report.passed && rounds < MAX_FIX_ROUNDS) {
     await stopIfCancelled(deps, projectId);
     rounds++;
-    await deps.log(`סבב תיקון ${rounds} מתוך ${MAX_FIX_ROUNDS}`);
-    files = await fixCode(deps, spec, files, report.issues.filter((i) => i.severity !== 'minor'));
+    const majorIssues = report.issues.filter((i) => i.severity !== 'minor');
+    const ctx: FixContext = {
+      round: rounds,
+      maxRounds: MAX_FIX_ROUNDS,
+      review: report.review,
+      scores: report.scores,
+      designFixes: report.designFixes,
+      designAudit: report.designAudit,
+      previousRounds: previousRounds.slice(),
+    };
+    const elevating = needsDesignElevation(majorIssues, ctx);
+    await deps.log(`סבב תיקון ${rounds} מתוך ${MAX_FIX_ROUNDS}${elevating ? ' (כולל שדרוג עיצוב ו־CSS)' : ''}`);
+    previousRounds.push({ round: rounds - 1, scores: report.scores, summary: report.review, issueCount: majorIssues.length });
+    files = await fixCode(deps, spec, files, majorIssues, undefined, ctx);
     await stopIfCancelled(deps, projectId);
     // Persist the repaired files before another potentially long QA run so an interruption cannot discard this fix.
     if (Number.isInteger(cp.version) && cp.version! > 0) {
@@ -572,7 +834,7 @@ async function testAndFix(deps: BuilderDeps, projectId: number, spec: Spec, file
     }
     await deps.saveCheckpoint({ ...cp, fixRounds: rounds });
     report = await runQa(deps, projectId, spec, files);
-    await deps.log(`בדיקות אחרי תיקון: ${report.passed ? 'עברו' : 'נכשלו'}`);
+    await deps.log(`בדיקות אחרי תיקון: ${report.passed ? 'עברו' : 'נכשלו'}${scoreSummary(report)}`);
   }
   return { files, report };
 }

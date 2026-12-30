@@ -153,7 +153,7 @@ export function isPreviewNavigationAllowed(requestUrl: string, baseUrl: string):
 /** Script injected first into the test run: records errors and runs a smoke test of the UI. */
 export const TEST_HARNESS = `<script>
 (function(){
-  var R={errors:[],consoleErrors:[],clicked:0,effectiveClicks:0,inertButtons:0,inputs:0,forms:0,storageWrites:0,interactionStorageWrites:0,formStorageWrites:0,storageReadBackFailures:0,storageKeys:0,title:'',textLength:0,buttons:0,done:false};
+  var R={errors:[],consoleErrors:[],clicked:0,effectiveClicks:0,inertButtons:0,inputs:0,forms:0,storageWrites:0,interactionStorageWrites:0,formStorageWrites:0,storageReadBackFailures:0,storageKeys:0,title:'',textLength:0,buttons:0,viewportWidth:0,overflowPx:0,horizontalOverflow:false,smallTapTargets:0,cssVarCount:0,mediaQueryCount:0,done:false};
   function post(){try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'qa',result:R}));}catch(e){} if(window.__qaDone)window.__qaDone(R);try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'qa',result:R},'*');}catch(e){}}
   function wait(ms){return new Promise(function(resolve){setTimeout(resolve,ms);});}
   function snapshot(){
@@ -216,6 +216,23 @@ export const TEST_HARNESS = `<script>
       await wait(90);
       R.interactionStorageWrites=Math.max(0,R.storageWrites-storageWritesAtStart);
       try{R.storageKeys=localStorage.length;}catch(e){}
+      try{
+        R.viewportWidth=window.innerWidth||0;
+        var docEl=document.documentElement;
+        var sw=docEl?docEl.scrollWidth:0;
+        R.overflowPx=(R.viewportWidth>0&&sw>R.viewportWidth+1)?Math.round(sw-R.viewportWidth):0;
+        R.horizontalOverflow=R.overflowPx>0;
+        var smallTargets=0;
+        Array.prototype.forEach.call(document.querySelectorAll('button,[role=button],a[href],input:not([type=hidden]),select,textarea'),function(el){
+          var rect=el.getBoundingClientRect?el.getBoundingClientRect():null;
+          if(rect&&rect.width>0&&rect.height>0&&(rect.height<36||rect.width<36))smallTargets++;
+        });
+        R.smallTapTargets=smallTargets;
+        var cssText='';
+        Array.prototype.forEach.call(document.querySelectorAll('style'),function(st){cssText+=' '+(st.textContent||'');});
+        R.cssVarCount=(cssText.match(/--[a-z0-9-]+\\s*:/gi)||[]).length;
+        R.mediaQueryCount=(cssText.match(/@media\\b/gi)||[]).length;
+      }catch(e){}
     }catch(e){R.errors.push('smoke: '+e.message);}
     R.done=true;post();
   }
@@ -228,6 +245,7 @@ export interface RuntimeReport {
   title: string; textLength: number; buttons: number; done: boolean;
   effectiveClicks?: number; inertButtons?: number; storageWrites?: number; interactionStorageWrites?: number; formStorageWrites?: number; storageKeys?: number; storageReadBackFailures?: number;
   unlabeledInputs?: number; unnamedButtons?: number; imagesWithoutAlt?: number; customButtonsWithoutTabindex?: number;
+  viewportWidth?: number; overflowPx?: number; horizontalOverflow?: boolean; smallTapTargets?: number; cssVarCount?: number; mediaQueryCount?: number;
 }
 
 export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
@@ -245,5 +263,6 @@ export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
   if (r.buttons > 0 && r.clicked > 0 && (r.effectiveClicks ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'לחיצה על הכפתורים שנבדקו לא שינתה את הממשק או את הנתונים; ייתכן שיש כפתורי דמה' });
   if (r.forms > 0 && (r.formStorageWrites ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'שליחת הטפסים שנבדקו לא שמרה נתונים ב־localStorage; כתיבה בזמן הקלדה בלבד אינה נחשבת לשמירת טופס' });
   if ((r.storageReadBackFailures ?? 0) > 0) issues.push({ severity: 'major', file: '*', message: 'נמצאו כתיבות לאחסון שלא ניתן היה לקרוא בחזרה; שמירת הנתונים אינה מאומתת' });
+  if (r.horizontalOverflow) issues.push({ severity: 'major', file: 'styles.css', message: `קיימת גלילה אופקית במובייל (${r.overflowPx ?? 0}px מעבר לרוחב המסך); יש להתאים את הפריסה לרוחב 360px ללא חיתוך` });
   return issues;
 }
