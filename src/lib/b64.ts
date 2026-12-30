@@ -12,6 +12,10 @@ export function bytesToBase64(b: Uint8Array): string {
 export const MAX_IMAGE_BYTES = 2_500_000;
 export const isImageDoc = (format: string) => format === 'image';
 export function imageMime(dataUrl: string): string { return dataUrl.match(/^data:([^;]+);base64,/)?.[1] ?? ''; }
+/** Live AI videos are kept as binary data:video/* URLs (never rendered as text). */
+export const MAX_VIDEO_BYTES = 15_000_000;
+export const isVideoDataUrl = (content: string) => /^data:video\/(?:mp4|webm|quicktime|ogg);base64,/i.test(String(content ?? ''));
+export function videoMime(dataUrl: string): string { return String(dataUrl ?? '').match(/^data:(video\/[^;]+);base64,/i)?.[1] ?? ''; }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 /** Base64 to bytes without atob, which some phones lack. */

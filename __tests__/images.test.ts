@@ -121,3 +121,91 @@ describe('short videos', () => {
     expect(r.failed[0]).toContain('חסום');
   });
 });
+
+describe('live AI video & word-based image editing', () => {
+  const { generateLiveVideo, nativeVideoPlayerHtml, isValidVideoBytes } = require('../src/core/video');
+  const { editImage } = require('../src/core/images');
+  const { TOOL_MAP } = require('../src/agent/tools');
+  const { isVideoDataUrl } = require('../src/lib/b64');
+
+  const fakeMp4 = (() => {
+    const b = new Uint8Array(8000);
+    b[4] = 0x66; b[5] = 0x74; b[6] = 0x79; b[7] = 0x70;
+    return b;
+  })();
+
+  test('isValidVideoBytes accepts real MP4/WebM headers and rejects HTML or tiny payloads', () => {
+    expect(isValidVideoBytes(fakeMp4)).toBe(true);
+    expect(isValidVideoBytes(new TextEncoder().encode('<html>blocked</html>'))).toBe(false);
+    expect(isValidVideoBytes(new Uint8Array(200))).toBe(false);
+  });
+
+  test('generateLiveVideo fails over automatically across free providers and returns playable binary MP4', async () => {
+    const calls: string[] = [];
+    const fetchImpl: any = async (url: string) => {
+      calls.push(url);
+      if (url.includes('gen.pollinations.ai')) return { ok: false, status: 429, headers: { get: () => 'application/json' }, arrayBuffer: async () => new ArrayBuffer(0) };
+      if (url.endsWith('/gradio_api/call/text_to_video')) return { ok: true, status: 200, json: async () => ({ event_id: 'ev123' }) };
+      if (url.includes('/gradio_api/call/text_to_video/ev123')) return { ok: true, status: 200, text: async () => 'event: complete\ndata: [{"video":{"url":"https://lightricks-ltx-video-distilled.hf.space/gradio_api/file=/tmp/out.mp4"}}]\n' };
+      if (url.endsWith('/tmp/out.mp4')) return { ok: true, status: 200, headers: { get: () => 'video/mp4' }, arrayBuffer: async () => fakeMp4.buffer };
+      return { ok: false, status: 404, headers: { get: () => 'text/plain' }, arrayBuffer: async () => new ArrayBuffer(0) };
+    };
+    const r = await generateLiveVideo('A red paper boat sailing across a puddle', {
+      fetchImpl,
+      providers: [{ id: 'pollinations_key', key: 'sk_test_key_123456' }],
+    });
+    expect(r.mime).toBe('video/mp4');
+    expect(r.source).toBe('LTX-Video Free');
+    expect(isVideoDataUrl(r.dataUrl)).toBe(true);
+    expect(r.bytes).toBe(fakeMp4.length);
+    expect(calls.some((u) => u.includes('gen.pollinations.ai'))).toBe(true);
+    expect(calls.some((u) => u.includes('gradio_api/call/text_to_video'))).toBe(true);
+  });
+
+  test('nativeVideoPlayerHtml renders big HTML5 video player and never dumps invalid blob text', () => {
+    const validUrl = `data:video/mp4;base64,${bytesToBase64(fakeMp4)}`;
+    const html = nativeVideoPlayerHtml(validUrl, 'סירת נייר');
+    expect(html).toContain('<video id="v" controls playsinline');
+    expect(html).toContain('data:video/mp4;base64,');
+    const badHtml = nativeVideoPlayerHtml('blob:https://evil.example/raw-text', 'פגום');
+    expect(badHtml).not.toContain('blob:https://evil.example');
+  });
+
+  test('create_video requires external-provider approval, saves live MP4, and read_document never leaks base64 blob', async () => {
+    expect(TOOL_MAP.create_video.risk).toBe('approval');
+    expect(TOOL_MAP.create_image.risk).toBe('approval');
+    expect(TOOL_MAP.edit_image.risk).toBe('approval');
+    const db = await testDb();
+    const fetchImpl: any = async (url: string) => {
+      if (url.endsWith('/gradio_api/call/text_to_video')) return { ok: true, status: 200, json: async () => ({ event_id: 'ev9' }) };
+      if (url.includes('/gradio_api/call/text_to_video/ev9')) return { ok: true, status: 200, text: async () => 'event: complete\ndata: [{"video":{"url":"https://lightricks-ltx-video-distilled.hf.space/gradio_api/file=/tmp/v9.mp4"}}]\n' };
+      return { ok: true, status: 200, headers: { get: () => 'video/mp4' }, arrayBuffer: async () => fakeMp4.buffer };
+    };
+    const ctx: any = { db, device: {}, engine: () => null, runId: null, fetchImpl };
+    const created = await TOOL_MAP.create_video.execute({ title: 'סירת נייר', description: 'red paper boat' }, ctx);
+    expect(created.ok && created.verified).toBe(true);
+    expect(created.data.mode).toBe('live_ai');
+    const read = await TOOL_MAP.read_document.execute({ id: created.data.id }, ctx);
+    expect(read.ok).toBe(true);
+    expect(JSON.stringify(read.data)).not.toContain('base64');
+  });
+
+  test('editImage and edit_image tool edit an existing picture from words at zero cost', async () => {
+    const db = await testDb();
+    const orig = await repo.createDocument(db, 'ספרייה בירושלים', 'image', `data:image/png;base64,${bytesToBase64(png)}`);
+    const seenUrls: string[] = [];
+    const fetchImpl: any = async (url: string) => {
+      seenUrls.push(url);
+      return { ok: true, status: 200, headers: { get: () => 'image/jpeg' }, arrayBuffer: async () => png.buffer };
+    };
+    const edited = await editImage('הפוך ללילה עם כוכבים', { baseDescription: 'ספרייה בירושלים', fetchImpl, providers: [] });
+    expect(edited.mime).toBe('image/jpeg');
+    expect(seenUrls[0]).toContain('image.pollinations.ai');
+    const ctx: any = { db, device: {}, engine: () => null, runId: null, fetchImpl };
+    const r = await TOOL_MAP.edit_image.execute({ id: orig.id, instruction: 'שמי לילה וגחליליות' }, ctx);
+    expect(r.ok && r.verified).toBe(true);
+    const saved = await repo.getDocument(db, r.data.id);
+    expect(saved!.format).toBe('image');
+    expect(saved!.content.startsWith('data:image/jpeg;base64,')).toBe(true);
+  });
+});
