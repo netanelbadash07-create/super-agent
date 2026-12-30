@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Linking, Pressable } from 'react-native';
+import { Linking, Pressable, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import { Screen, H1, H2, P, Card, Button, Badge, Row, Field } from '../../src/ui/kit';
 import { useData } from '../../src/ui/useData';
@@ -28,6 +28,8 @@ export default function Suppliers() {
   const [history, reloadHistory] = useData((db) => listSupplierHistory(db, 50), [], 10000);
   const [favorites, reloadFavorites] = useData((db) => listSupplierFavorites(db), [], 10000);
   const [alerts, reloadAlerts] = useData((db) => listSupplierPriceAlerts(db, 30), [], 10000);
+  const latestSearchId = history?.[0]?.search_id;
+  const latestResults = latestSearchId ? history.filter((item) => item.search_id === latestSearchId) : [];
 
   const refresh = () => { reloadHistory(); reloadFavorites(); reloadAlerts(); reloadLastScan(); reloadScanStatus(); };
   const scanNow = async () => {
@@ -87,6 +89,32 @@ export default function Suppliers() {
         <Row><Button small kind={china ? 'primary' : 'quiet'} title={china ? '✓ כולל מפעלים בסין' : 'הוסף חיפוש מפעלים בסין'} onPress={() => setChina(!china)} /></Row>
         {error ? <P style={{ color: '#D94B4B' }}>{error}</P> : null}
         <Button title="חפש והשווה ספקים" onPress={search} />
+      </Card>
+
+      <Card title="השוואת הספקים האחרונה">
+        {latestResults.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator>
+            <Row style={{ alignItems: 'stretch' }}>
+              {latestResults.map((item) => (
+                <Pressable key={item.id} onPress={() => Linking.openURL(item.url)} style={{ width: 260, padding: 12, marginEnd: 8, borderWidth: 1, borderColor: '#77777744', borderRadius: 12, gap: 5 }}>
+                  <P>{item.source_title || 'מקור ספק'}</P>
+                  <H2>{item.listed_price} {item.currency === 'לא ידוע' ? '' : item.currency}</H2>
+                  <P>מחיר ליחידה: {item.unit_price}</P>
+                  <P>כמות / יחידה: {item.quantity} {item.unit}</P>
+                  <P>משלוח: {item.shipping}</P>
+                  <P>מע״מ: {item.tax}</P>
+                  <P>עמלות: {item.fees}</P>
+                  <P>סה״כ סופי: {item.final_total}</P>
+                  <P>MOQ: {item.moq}</P>
+                  <P>זמן אספקה: {item.lead_time}</P>
+                  <P dim>{item.verified ? 'מחיר נמצא בדף המקור' : 'המחיר לא אומת'} · {dateLabel(item.checked_at)}</P>
+                  <P dim>פתיחת דף המקור</P>
+                </Pressable>
+              ))}
+            </Row>
+          </ScrollView>
+        ) : <P dim>לא קיימת עדיין השוואה. בצע חיפוש כדי להציג ספקים זה לצד זה.</P>}
+        <P dim>הסכום הסופי נשאר ״לא ידוע״ אלא אם דף המקור מציג אותו במפורש. אין חישוב לפי הנחות או נתונים חסרים.</P>
       </Card>
 
       <Card title="סריקה מתוזמנת וייצוא">
