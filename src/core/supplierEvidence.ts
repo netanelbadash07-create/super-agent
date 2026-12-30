@@ -32,7 +32,7 @@ export function parseSupplierPageText(text: string, requestedQuantity?: number |
     /(?:דמי\s*משלוח|עלות\s*משלוח|משלוח)\s*[:：]?\s*((?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*)/i,
     /(?:shipping\s*(?:cost|fee))\s*[:：]?\s*((?:USD|\$|EUR|€)\s?\d[\d,.]*)/i,
   ]);
-  const tax = /כולל\s*מע["״']?מ|מע["״']?מ\s*כלול|vat\s*included/i.test(clean) ? 'כלול במחיר (לפי הדף)'
+  const tax = /לא\s*כולל\s*מע["״']?מ|מע["״']?מ\s*יתווסף|vat\s*excluded/i.test(clean) ? 'לא כלול במחיר (לפי הדף)' : /כולל\s*מע["״']?מ|מע["״']?מ\s*כלול|vat\s*included/i.test(clean) ? 'כלול במחיר (לפי הדף)' : UNKNOWN;
     : /לא\s*כולל\s*מע["״']?מ|מע["״']?מ\s*יתווסף|vat\s*excluded/i.test(clean) ? 'לא כלול במחיר (לפי הדף)' : UNKNOWN;
   const fees = capture(clean, [/(?:עמלות?|דמי\s*טיפול)\s*[:：]?\s*((?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*)/i]);
   const finalTotal = capture(clean, [/(?:סה["״']?כ\s*(?:סופי(?:\s*לתשלום)?|לתשלום)|total\s*(?:including|incl\.?)\s*(?:shipping|tax)|final\s*total)\s*[:：]?\s*((?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*)/i]);
