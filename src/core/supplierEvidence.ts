@@ -16,7 +16,7 @@ function capture(text: string, patterns: RegExp[]): string {
   return UNKNOWN;
 }
 /** Extract only explicit visible evidence. Never estimate tax, shipping or landed cost. */
-export function parseSupplierPageText(text: string, requestedQuantity?: number | null, requestedUnit?: string): SupplierPageEvidence {
+export function parseSupplierPageText(text: string): SupplierPageEvidence {
   const clean = text.replace(/\s+/g, ' ').slice(0, 120_000);
   const priceMatch = clean.match(/(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£)\s?\d[\d,.]*(?:\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£))?/i)
     ?? clean.match(/\d[\d,.]*\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€|GBP|£)/i);
