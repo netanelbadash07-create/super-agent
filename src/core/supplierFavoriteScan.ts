@@ -19,25 +19,25 @@ function safeSupplierUrl(value: string): string | null {
     if (u.username || u.password) return null;
     const host = u.hostname.toLowerCase();
     if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return null;
-    if (/^(127\\.|10\\.|192\\.168\\.|169\\.254\\.|0\\.)/.test(host) || /^172\\.(1[6-9]|2[0-9]|3[01])\\./.test(host) || host === '::1') return null;
+    if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host) || host === '::1') return null;
     return u.toString();
   } catch { return null; }
 }
 
 function extractPrice(html: string): { price: string; currency: string } {
-  const text = html.replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')
-    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')
+  const text = html.replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;|&#160;/gi, ' ')
     .replace(/&quot;|&#34;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&amp;/gi, '&')
-    .replace(/\\s+/g, ' ').slice(0, 120_000);
-  const match = text.match(/(?:₪|ש["״']?ח|ILS|USD|\\$|EUR|€)\\s?\\d[\\d,.]*(?:\\s?(?:₪|ש["״']?ח|ILS|USD|\\$|EUR|€))?/i)
-    ?? text.match(/\\d[\\d,.]*\\s?(?:₪|ש["״']?ח|ILS|USD|\\$|EUR|€)/i);
+    .replace(/\s+/g, ' ').slice(0, 120_000);
+  const match = text.match(/(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)\s?\d[\d,.]*(?:\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€))?/i)
+    ?? text.match(/\d[\d,.]*\s?(?:₪|ש["״']?ח|ILS|USD|\$|EUR|€)/i);
   const price = match?.[0] ?? 'לא ידוע';
   const currency = price !== 'לא ידוע' && /₪|ש["״']?ח|ILS/i.test(price) ? 'ILS'
-    : price !== 'לא ידוע' && /\\$|USD/i.test(price) ? 'USD'
+    : price !== 'לא ידוע' && /\$|USD/i.test(price) ? 'USD'
       : price !== 'לא ידוע' && /€|EUR/i.test(price) ? 'EUR' : 'לא ידוע';
   return { price, currency };
 }
