@@ -39,12 +39,12 @@ export async function saveSupplierSearch(
     const price = String(result.listedPrice ?? 'לא ידוע');
     const currency = String(result.currency ?? 'לא ידוע');
     const r = await db.run(
-      'INSERT INTO supplier_history (search_id, product, source_title, url, listed_price, currency, quantity, unit, verified, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO supplier_history (search_id, product, source_title, url, listed_price, currency, quantity, unit, verified, checked_at, favorite) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [input.checkedAt, input.product, String(result.title ?? ''), url, price, currency,
-        String(result.quantity ?? input.requestedQuantity ?? 'לא ידוע'), String(result.unit ?? input.requestedUnit ?? 'לא ידוע'), verified ? 1 : 0, input.checkedAt],
+        String(result.quantity ?? input.requestedQuantity ?? 'לא ידוע'), String(result.unit ?? input.requestedUnit ?? 'לא ידוע'), verified ? 1 : 0, input.checkedAt, previous?.favorite ?? 0],
     );
     saved += 1;
-    if (verified && previous?.verified === 1 && previous.currency === currency && currency !== 'לא ידוע') {
+    if (verified && previous?.verified === 1 && previous.product === input.product && previous.currency === currency && currency !== 'לא ידוע') {
       const oldN = numericPrice(previous.listed_price);
       const newN = numericPrice(price);
       if (oldN != null && newN != null && oldN !== newN) {
