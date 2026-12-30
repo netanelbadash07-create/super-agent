@@ -9,8 +9,10 @@ export function useData<T>(loader: (db: Db) => Promise<T>, deps: unknown[] = [],
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
+  const requestSequence = useRef(0);
   const load = useCallback(() => {
-    initServices().then(loader).then((d) => { if (alive.current) { setData(d); setError(null); } }).catch((e) => { if (alive.current) setError(String(e?.message ?? e)); });
+    const requestId = ++requestSequence.current;
+    initServices().then(loader).then((d) => { if (alive.current && requestId === requestSequence.current) { setData(d); setError(null); } }).catch((e) => { if (alive.current && requestId === requestSequence.current) setError(String(e?.message ?? e)); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => {

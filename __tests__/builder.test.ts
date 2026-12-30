@@ -1,3 +1,4 @@
+import { freeformDescriptionIssue } from '../src/builder/pipeline';
 import { parseFileBlocks, staticCheck, securityCheck, utf8ByteLength, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
 import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, fixCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, auditDesignCraft, buildDesignBlueprint, parseQualityScores, qualityScoreIssues, QUALITY_SCORE_BAR, VISUAL_FINISH_CONTRACT, PRODUCT_DISCOVERY_CONTRACT, type Checkpoint } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
@@ -1112,5 +1113,22 @@ describe('builder quality gate and design-elevation rewrite loop', () => {
       viewportWidth: 360, overflowPx: 42, horizontalOverflow: true,
     });
     expect(issues.some((i) => i.severity === 'major' && i.file === 'styles.css' && i.message.includes('גלילה אופקית'))).toBe(true);
+  });
+});
+
+describe('freeform studio brief validation', () => {
+  it('accepts concise five-to-ten-word descriptions in Hebrew and English', () => {
+    expect(freeformDescriptionIssue('מערכת להזמנות תורים וניהול לקוחות למספרה')).toBeNull();
+    expect(freeformDescriptionIssue('Build a simple appointment booking app for salons')).toBeNull();
+    expect(freeformDescriptionIssue('אפליקציה לניהול משימות לצוות קטן')).toBeNull();
+  });
+
+  it('rejects descriptions shorter than five words or longer than ten words', () => {
+    expect(freeformDescriptionIssue('אפליקציה לניהול לקוחות')).toContain('5 מילים');
+    expect(freeformDescriptionIssue('בנה אפליקציה מלאה לניהול לקוחות ומשימות צוות ודוחות כספיים מתקדמים למתקדמים')).toContain('10 מילים');
+  });
+
+  it('treats repeated whitespace as a single word separator', () => {
+    expect(freeformDescriptionIssue('מערכת   להזמנות תורים   וניהול לקוחות למספרה')).toBeNull();
   });
 });

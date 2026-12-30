@@ -144,12 +144,20 @@ function extractJson(text: string): any {
   }
 }
 
+/** Validates the short free-form brief accepted by the app studio. */
+export function freeformDescriptionIssue(description: string): string | null {
+  const words = description.trim().split(/\s+/u).filter(Boolean);
+  if (words.length < 5) return 'צריך לתאר את הרעיון ב־5 מילים לפחות.';
+  if (words.length > 10) return 'כדי להתחיל, קצר את התיאור ל־10 מילים לכל היותר.';
+  return null;
+}
+
 /** Section 21, step 1: up to 4 short questions whose answers would change what gets built. Empty when the request is clear. */
 export async function clarifyingQuestions(engine: AiEngine, description: string): Promise<string[]> {
   const res = await engine.generate({
     system: roleById('planner')!.system,
     json: true, temperature: 0.3, maxOutputTokens: 1500,
-    contents: [{ role: 'user', parts: [{ text: `המשתמשת רוצה לבנות אפליקציה: "${description}"
+    contents: [{ role: 'user', parts: [{ text: `בקשת הבנייה של המשתמש היא: "${description}"
 אילו שאלות קצרות (עד 4) הכי ישנו את מה שנבנה? שאל רק מה שבאמת חסר ואי אפשר להניח בסבירות. אם הבקשה ברורה, החזר רשימה ריקה.
 החזר JSON בלבד: {"questions": ["..."]}` }] }],
   });
