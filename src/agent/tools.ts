@@ -588,7 +588,7 @@ export const TOOLS: ToolDef[] = [
         const verified = results.filter((r) => r.pageStatus === 200 && r.listedPrice !== 'לא ידוע');
         const history = await saveSupplierSearch(ctx.db, { product, checkedAt, requestedQuantity: requestedQty, requestedUnit: str(a.unit, 'לא ידוע'), results });
         emitChange();
-        return ok(`נמצאו ${sources.length} מקורות; ${verified.length} דפים הציגו מחיר קריא שאומת בטקסט הדף`, {
+        return ok(`נמצאו ${sources.length} מקורות; ${verified.length} דפים הציגו מחיר קריא; נשמרו ${history.saved} רשומות וזוהו ${history.alerts} שינויי מחיר מאומתים`, {
           product, requestedQuantity: requestedQty ?? 'לא ידוע', requestedUnit: str(a.unit, 'לא ידוע'), checkedAt,
           results, searchSummary: search.text,
           note: 'מחיר שמופיע בדף אינו בהכרח מחיר סופי. משלוח, מסים, עמלות וזמינות נשארים לא ידועים אלא אם אומתו במפורש. לא נוצר קשר עם ספק ולא בוצעה הזמנה או רכישה.',
