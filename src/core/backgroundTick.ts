@@ -5,6 +5,7 @@ import * as repo from '../db/repo';
 import type { Db } from '../db/types';
 import type { PhoneController, AppUsage } from '../agent/phoneControl';
 import { staticCheck, securityCheck } from '../builder/files';
+import { FAVORITE_SCAN_INTERVAL_MS, type FavoriteScanResult } from './supplierFavoriteScan';
 
 export interface TickDeps {
   db: Db;
@@ -16,7 +17,7 @@ export interface TickDeps {
   now?: () => Date;
 }
 
-export interface UsageSnapshot { at: string; apps: AppUsage[]; total: number }
+const atMs = (now?: () => Date) => (now ? now() : new Date()).getTime();\n\nexport interface UsageSnapshot { at: string; apps: AppUsage[]; total: number }
 
 /** One background round. Returns what it did, in Hebrew, for the log. */
 export async function backgroundTick(d: TickDeps): Promise<string[]> {
@@ -54,7 +55,19 @@ export async function backgroundTick(d: TickDeps): Promise<string[]> {
       done.push(r.apps ? `נבדקו ${r.apps} אפליקציות מהסטודיו${r.newTasks ? `, ${r.newTasks} משימות תיקון חדשות` : ', בלי בעיות חדשות'}` : 'אין עדיין אפליקציות בסטודיו לבדיקה');
     } catch (e: any) { done.push(`בדיקת אפליקציות נכשלה: ${String(e?.message ?? e).slice(0, 100)}`); }
   }
-  // 5. Periodic health check for public connectors (honest status: working / waiting / blocked with reason).
+  // 5. Recheck favorite supplier pages at most once every 24 hours. No AI/search API is called.
+  if (d.scanFavoriteSuppliers) {
+    try {
+      const last = await repo.getSetting(d.db, 'supplier_favorites_scan_last');
+      const lastMs = last ? new Date(last).getTime() : 0;
+      if (!Number.isFinite(lastMs) || atMs(d.now) - lastMs >= FAVORITE_SCAN_INTERVAL_MS) {
+        const scan = await d.scanFavoriteSuppliers();
+        done.push(`נסרקו ${scan.checked} ספקים מועדפים: ${scan.verified} מחירים אומתו, ${scan.alerts} שינויים זוהו, ${scan.failed} מקורות לא אומתו`);
+        if (scan.alerts > 0) await d.notifyNow?.('SUPER AGENT: שינוי במחיר ספק מועדף', `נמצאו ${scan.alerts} שינויי מחיר מאומתים. פתח את מסך הספקים לפרטים.`).catch(() => {});
+      }
+    } catch (e: any) { done.push(`סריקת ספקים מועדפים נכשלה: ${String(e?.message ?? e).slice(0, 120)}`); }
+  }
+  // 6. Periodic health check for public connectors (honest status: working / waiting / blocked with reason).
   if (d.checkConnectors) {
     try {
       const c = await d.checkConnectors();
