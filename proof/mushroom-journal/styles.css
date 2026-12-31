@@ -1,0 +1,2389 @@
+/* sa-layout-guard */
+:where(*,*::before,*::after){box-sizing:border-box}
+:where(body *){min-width:0}
+:where(select,input,textarea,img,svg,video,canvas,table){max-width:100%}
+/* Design Tokens - מיקולוג (MycoLog) */
+:root {
+  --bg: #141614;
+  --surface: #1B201B;
+  --surface-raised: #222922;
+  --text: #F4F4EE;
+  --muted: #8E9B8D;
+  --primary: #E29547;
+  --accent: #F5C244;
+  --border: #283229;
+  --border-active: #3c4b3e;
+  --radius: 10px;
+
+  /* גווני ספקטרום ביולוגי וקליני */
+  --bio-ivory: #F4F4EE;
+  --bio-amber: #E29547;
+  --bio-hazard-yellow: #F5C244;
+  --bio-mold-green: #38b000;
+  --bio-danger-red: #d90429;
+
+  /* סולם ריווח */
+  --space-1: 6px;
+  --space-2: 12px;
+  --space-3: 18px;
+  --space-4: 24px;
+  --space-5: 30px;
+  --space-6: 36px;
+
+  /* סולם טיפוגרפיה */
+  --text-xs: 11px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 26px;
+  --text-giant: 38px;
+
+  /* טיפוגרפיה ומשטחים Darkroom Edge-lit */
+  --font-ui: "Assistant", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", Consolas, monospace;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.6);
+  --edge-glow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: 16px;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+body.myco-app-body {
+  min-height: 100vh;
+  background-color: var(--bg);
+  background-image: 
+    radial-gradient(ellipse at 80% 10%, rgba(226, 149, 71, 0.05) 0%, transparent 60%),
+    radial-gradient(circle at 10% 90%, rgba(56, 176, 0, 0.03) 0%, transparent 50%);
+  overflow-x: clip;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* מעטפת מבנית של האפליקציה */
+.myco-layout-shell {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+}
+
+/* ציר ניווט מעבדתי אנכי (Lab Spindle) */
+.lab-spindle-nav {
+  width: 260px;
+  flex-shrink: 0;
+  background: #101310;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4) var(--space-3);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  z-index: 50;
+}
+
+.spindle-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--space-4);
+}
+
+.brand-glyph {
+  width: 38px;
+  height: 38px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.spindle-logo-svg {
+  width: 26px;
+  height: 26px;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.brand-title {
+  font-weight: 700;
+  font-size: var(--text-lg);
+  color: var(--bio-ivory);
+  letter-spacing: -0.5px;
+}
+
+.brand-sub {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--primary);
+  letter-spacing: 1.5px;
+}
+
+.spindle-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex-grow: 1;
+}
+
+.spindle-node {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  text-align: right;
+  transition: all 0.2s ease;
+  min-height: 52px;
+}
+
+.spindle-node:hover {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.spindle-node:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.spindle-node.is-active {
+  background: var(--surface-raised);
+  border-color: var(--primary);
+  color: var(--text);
+  box-shadow: inset -3px 0 0 var(--primary);
+}
+
+.node-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.spindle-node.is-active .node-indicator {
+  background: var(--primary);
+  box-shadow: 0 0 8px var(--primary);
+}
+
+.node-meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.node-num {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.spindle-node.is-active .node-num {
+  color: var(--primary);
+}
+
+.node-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.spindle-footer {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sterile-status-pod {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #38b000;
+  box-shadow: 0 0 6px #38b000;
+  animation: pulse-green 2s infinite ease-in-out;
+}
+
+@keyframes pulse-green {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.85); }
+}
+
+.external-mode-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--primary);
+  background: rgba(226, 149, 71, 0.1);
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px dashed rgba(226, 149, 71, 0.3);
+}
+
+/* מרחב עבודה ראשי */
+.myco-workspace-main {
+  flex-grow: 1;
+  padding: var(--space-4);
+  max-width: 1400px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* שליטה במעבר בין מסכים - ללא הסתרת אלמנטים מסומנים במאפיין hidden */
+.screen-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  animation: screenFade 0.25s ease-out;
+}
+
+.screen-panel:not(.is-active) {
+  display: none;
+}
+
+@keyframes screenFade {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* כותרות ורכיבי ראש מסך טקטיים */
+.rack-tactical-bar,
+.log-screen-header,
+.advisor-screen-header,
+.harvest-screen-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.badge-stage {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--primary);
+  background: rgba(226, 149, 71, 0.12);
+  padding: 3px 8px;
+  border-radius: 4px;
+  margin-bottom: 6px;
+  border: 1px solid rgba(226, 149, 71, 0.25);
+}
+
+.badge-hazard {
+  color: var(--bio-hazard-yellow);
+  background: rgba(245, 194, 68, 0.12);
+  border-color: rgba(245, 194, 68, 0.3);
+}
+
+.tactical-title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  color: var(--bio-ivory);
+  letter-spacing: -0.4px;
+}
+
+.tactical-desc {
+  font-size: var(--text-base);
+  color: var(--muted);
+  margin-top: 4px;
+  max-width: 760px;
+}
+
+.tactical-metrics-strip {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.metric-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+}
+
+.metric-pill.alert-pill {
+  border-color: rgba(245, 194, 68, 0.4);
+}
+
+.metric-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.metric-val {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  color: var(--bio-ivory);
+}
+
+/* סרגל סינון טקטי לפי מדיום גידול */
+.tactical-filter-rack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  background: var(--surface);
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+
+.filter-rack-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.filter-chips-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: var(--text-xs);
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.chip:hover {
+  border-color: var(--primary);
+}
+
+.chip.is-active {
+  background: var(--primary);
+  color: #101310;
+  font-weight: 700;
+  border-color: var(--primary);
+}
+
+.btn-primary-action {
+  background: var(--primary);
+  color: #101310;
+  font-weight: 700;
+  font-size: var(--text-sm);
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: transform 0.15s ease, background-color 0.15s;
+  min-height: 44px;
+}
+
+.btn-primary-action:hover {
+  background: #f0a356;
+}
+
+.btn-primary-action:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+/* רכיב חתימה: סרגל ספקטרום סטריליות */
+.bio-spectrum-wrapper {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.spectrum-legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+}
+
+.status-sterile { color: var(--bio-ivory); }
+.status-caution { color: var(--bio-amber); }
+.status-hazard { color: #52b788; }
+
+.bio-spectrum-track {
+  height: 6px;
+  background: linear-gradient(to left, var(--bio-ivory) 0%, var(--bio-amber) 60%, #52b788 100%);
+  border-radius: 3px;
+  position: relative;
+}
+
+.spectrum-fill-bar {
+  display: none;
+}
+
+.spectrum-cursor {
+  position: absolute;
+  top: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 6px rgba(255,255,255,0.8);
+  transform: translateX(50%);
+}
+
+/* קומפוזיציית מדפי מעבדה אנכית (Vertical Incubator Rack) */
+.incubator-rack-scaffold {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.rack-shelf-row {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.rack-shelf-row:hover {
+  border-color: var(--border-active);
+}
+
+.rack-shelf-row.quarantined {
+  border-color: rgba(245, 194, 68, 0.7);
+  background: #1f1f17;
+}
+
+.shelf-main-bar {
+  display: grid;
+  grid-template-columns: 8px 140px 1fr auto;
+  align-items: center;
+  padding: var(--space-3);
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+.shelf-bio-indicator {
+  width: 6px;
+  height: 100%;
+  min-height: 48px;
+  border-radius: 3px;
+  background: var(--primary);
+}
+
+.shelf-bio-indicator.danger {
+  background: var(--bio-hazard-yellow);
+}
+
+.shelf-cycle-counter {
+  display: flex;
+  flex-direction: column;
+}
+
+.cycle-days-num {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.cycle-stage-tag {
+  font-size: 11px;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.shelf-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shelf-top-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chamber-name-text {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.strain-badge {
+  font-size: 11px;
+  background: rgba(255,255,255,0.06);
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.shelf-params-row {
+  display: flex;
+  gap: 16px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.shelf-params-row strong {
+  color: var(--text);
+}
+
+.shelf-actions-edge {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mini-colonization-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg);
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.mini-mesh-graphic {
+  width: 32px;
+  height: 32px;
+}
+
+.mini-mesh-pct {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.btn-inspect-chamber {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.btn-inspect-chamber:hover {
+  background: var(--primary);
+  color: #101310;
+  font-weight: 600;
+}
+
+/* לוח תצפית מאקרו על המצע */
+.substrate-macro-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.panel-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.section-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--primary);
+  text-transform: uppercase;
+}
+
+.section-title {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.form-label-inline {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  margin-left: 6px;
+}
+
+.lab-select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  min-height: 44px;
+}
+
+.lab-select:focus {
+  outline: 2px solid var(--primary);
+}
+
+.macro-colonization-stage {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* רשת קולוניזציה ביולוגית (SVG) */
+.mycelium-mesh-container {
+  background: #0d100d;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  position: relative;
+  overflow: hidden;
+}
+
+.mesh-canvas {
+  width: 100%;
+  height: 200px;
+  display: block;
+}
+
+.mesh-overlay-legend {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  font-size: var(--text-xs);
+}
+
+.mesh-stat-lead {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.mesh-stat-sub {
+  color: var(--primary);
+  font-family: var(--font-mono);
+}
+
+/* ציר שלבי חיים: הדגרה -> פריחה -> גל ראשון -> גל שני */
+.lifecycle-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.timeline-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 10px 12px;
+  border-radius: 6px;
+}
+
+.timeline-step.is-complete {
+  border-color: #2e4a30;
+  background: rgba(46, 74, 48, 0.2);
+}
+
+.timeline-step.is-current {
+  border-color: var(--primary);
+  box-shadow: inset -2px 0 0 var(--primary);
+}
+
+.step-marker {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--surface);
+  color: var(--muted);
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.timeline-step.is-current .step-marker {
+  background: var(--primary);
+  color: #101310;
+  font-weight: 700;
+}
+
+.step-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.step-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--bio-ivory);
+}
+
+.step-meta {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.macro-quick-notes {
+  margin-top: var(--space-2);
+  background: rgba(226, 149, 71, 0.05);
+  border: 1px dashed rgba(226, 149, 71, 0.3);
+  padding: 10px 12px;
+  border-radius: 6px;
+}
+
+.meta-note-title {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+  margin-bottom: 2px;
+}
+
+.meta-note-text {
+  font-size: var(--text-xs);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+/* כפתורי פעולה מעוגנים בתחתית (Action Dock) */
+.screen-footer-dock {
+  position: sticky;
+  bottom: var(--space-3);
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+}
+
+.action-dock-btn {
+  width: 100%;
+  max-width: 600px;
+  padding: 16px 24px;
+  border-radius: var(--radius);
+  font-size: var(--text-base);
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+  transition: transform 0.15s ease, filter 0.15s ease;
+  min-height: 56px;
+}
+
+.action-dock-btn:hover {
+  transform: translateY(-2px);
+}
+
+.action-dock-btn:focus-visible {
+  outline: 3px solid var(--accent);
+}
+
+.dock-btn-primary {
+  background: var(--primary);
+  color: #101310;
+}
+
+.dock-btn-ivory {
+  background: var(--bio-ivory);
+  color: #101310;
+}
+
+.dock-btn-danger {
+  background: var(--bio-danger-red);
+  color: #ffffff;
+}
+
+/* מסך 2: יומן תצפית - Ghost Viewport ופקדים */
+.optical-viewport-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.viewport-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.viewport-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.viewport-day-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--primary);
+  background: rgba(226, 149, 71, 0.1);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+/* רכיב חתימה: מחוון שקף השוואה יומיומי */
+.ghost-slider-chassis {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ghost-slider-viewport {
+  height: 220px;
+  background: #0f120f;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+}
+
+.viewport-layer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+}
+
+.layer-yesterday {
+  background: #151a15;
+  opacity: 0.5;
+}
+
+.synthetic-substrate {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  background-image: radial-gradient(#202820 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.substrate-label-stamp {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.5);
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+.today-plate .substrate-label-stamp {
+  right: auto;
+  left: 12px;
+  color: var(--primary);
+}
+
+.hyphae-cluster {
+  position: absolute;
+  background: radial-gradient(circle, rgba(244, 244, 238, 0.8) 0%, rgba(244, 244, 238, 0.1) 70%, transparent 100%);
+  border-radius: 50%;
+  filter: blur(2px);
+}
+
+.c1 { width: 90px; height: 90px; top: 30px; right: 80px; }
+.c1.expanded { width: 130px; height: 130px; top: 15px; right: 65px; filter: blur(1px); }
+
+.c2 { width: 70px; height: 70px; bottom: 30px; left: 120px; }
+.c2.expanded { width: 110px; height: 110px; bottom: 20px; left: 100px; }
+
+.c3 { width: 80px; height: 80px; top: 60px; left: 240px; }
+
+.pinhead-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--primary);
+  border-radius: 50%;
+  box-shadow: 0 0 4px var(--accent);
+}
+
+.p1 { top: 40px; right: 100px; }
+.p2 { top: 55px; right: 130px; }
+
+.slider-divider-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--primary);
+  box-shadow: 0 0 8px rgba(226, 149, 71, 0.8);
+  pointer-events: none;
+}
+
+.divider-handle {
+  position: absolute;
+  top: 50%;
+  right: -16px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #101310;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-50%);
+  font-size: 14px;
+}
+
+.slider-range-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.range-ctrl-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.myco-range-input {
+  flex-grow: 1;
+  accent-color: var(--primary);
+  height: 6px;
+  background: var(--bg);
+  border-radius: 3px;
+  outline: none;
+}
+
+.range-live-val {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--primary);
+  min-width: 40px;
+}
+
+/* אינטראקציית אקלים - חוגה מונוליטית ומתגי כפפות */
+.climate-interaction-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.clima-dial-card,
+.touch-toggles-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.card-lead-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--primary);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+
+.dual-gauges-container {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.gauge-module {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.gauge-display-ring {
+  position: relative;
+  width: 110px;
+  height: 110px;
+}
+
+.gauge-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.gauge-track {
+  fill: none;
+  stroke: #252e25;
+  stroke-width: 10;
+}
+
+.gauge-progress {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 10;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.3s ease;
+}
+
+.gauge-progress.rh-gauge {
+  stroke: #52b788;
+}
+
+.gauge-number-center {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.gauge-val {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  color: var(--bio-ivory);
+  line-height: 1;
+}
+
+.gauge-unit {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.gauge-controls {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gauge-ctrl-title {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.stepper-cluster {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.btn-step {
+  width: 36px;
+  height: 36px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-step:hover {
+  background: var(--border-active);
+}
+
+.golden-band-tip {
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+/* רכיב חתימה: מונה חילופי אוויר צח (FAE Cycles) יומי */
+.fae-counter-strip {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.fae-label-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.fae-title {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.fae-desc {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.fae-action-block {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-fae-cycle {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.btn-fae-cycle:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.fae-plus-icon {
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+.fae-counter-bubble {
+  background: rgba(226, 149, 71, 0.15);
+  border: 1px solid rgba(226, 149, 71, 0.4);
+  padding: 4px 10px;
+  border-radius: 6px;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.fae-count-num {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.fae-unit {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* מתגי מגע גדולים לעבודה עם כפפות לטקס */
+.glove-toggles-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.glove-toggle-btn {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  min-height: 56px;
+  text-align: right;
+  transition: all 0.15s ease;
+}
+
+.glove-toggle-btn:hover {
+  border-color: var(--border-active);
+}
+
+.glove-toggle-btn.is-on {
+  background: rgba(82, 183, 136, 0.1);
+  border-color: #52b788;
+}
+
+.toggle-icon-wrap {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.toggle-icon-wrap svg {
+  width: 20px;
+  height: 20px;
+}
+
+.toggle-text {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+}
+
+.toggle-main {
+  font-size: var(--text-sm);
+  color: var(--bio-ivory);
+}
+
+.toggle-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.toggle-status-chip {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  background: var(--surface-raised);
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.glove-toggle-btn.is-on .toggle-status-chip {
+  background: #52b788;
+  color: #101310;
+  font-weight: 700;
+}
+
+.log-notes-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.field-label-small {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.myco-text-input {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  min-height: 44px;
+  width: 100%;
+}
+
+.myco-text-input:focus {
+  outline: 2px solid var(--primary);
+  border-color: var(--primary);
+}
+
+/* מסך 3: מעבדת אבחון ונוהל הסגר */
+.quarantine-status-banner {
+  background: #252014;
+  border: 1px solid rgba(245, 194, 68, 0.6);
+  border-radius: var(--radius);
+  overflow: hidden;
+  position: relative;
+}
+
+.quarantine-pattern-strip {
+  height: 6px;
+  background: repeating-linear-gradient(
+    45deg,
+    #F5C244,
+    #F5C244 12px,
+    #141614 12px,
+    #141614 24px
+  );
+}
+
+.quarantine-content {
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.hazard-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.quarantine-text-block {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+}
+
+.quarantine-title {
+  font-size: var(--text-sm);
+  color: var(--accent);
+}
+
+.quarantine-msg {
+  font-size: var(--text-xs);
+  color: var(--text);
+}
+
+.btn-quarantine-toggle {
+  background: rgba(245, 194, 68, 0.15);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 38px;
+}
+
+.btn-quarantine-toggle:hover {
+  background: var(--accent);
+  color: #101310;
+}
+
+.advisor-split-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.macro-optic-chassis {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.optic-reticle-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.reticle-label {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.reticle-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.optic-btn {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.optic-btn:hover {
+  color: var(--text);
+}
+
+.optic-btn.is-alert {
+  border-color: rgba(245, 194, 68, 0.5);
+  color: var(--accent);
+}
+
+.reticle-viewport-box {
+  height: 280px;
+  background: #0a0d0a;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  position: relative;
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+.reticle-crosshairs .cross-corner {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-color: var(--primary);
+  border-style: solid;
+  pointer-events: none;
+}
+
+.cross-corner.tl { top: 12px; right: 12px; border-width: 2px 2px 0 0; }
+.cross-corner.tr { top: 12px; left: 12px; border-width: 2px 0 0 2px; }
+.cross-corner.bl { bottom: 12px; right: 12px; border-width: 0 2px 2px 0; }
+.cross-corner.br { bottom: 12px; left: 12px; border-width: 0 0 2px 2px; }
+
+.scanner-sweep-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(to right, transparent, var(--accent), transparent);
+  animation: reticleSweep 3s infinite linear;
+}
+
+@keyframes reticleSweep {
+  0% { top: 0%; opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { top: 100%; opacity: 0; }
+}
+
+.sample-plate {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.healthy-mycelium-patch {
+  position: absolute;
+  background: radial-gradient(circle, #e8ebe4 0%, rgba(232, 235, 228, 0.2) 70%, transparent 100%);
+  border-radius: 50%;
+  filter: blur(2px);
+}
+
+.patch-a { width: 140px; height: 140px; top: 20px; left: 40px; }
+.patch-b { width: 100px; height: 100px; bottom: 30px; right: 60px; }
+
+.contam-cluster {
+  position: absolute;
+  top: 90px;
+  right: 130px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #38b000 0%, #1b4332 80%);
+  border: 1px solid #52b788;
+}
+
+.contam-ping-ring {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  bottom: -6px;
+  left: -6px;
+  border-radius: 50%;
+  border: 2px solid var(--bio-hazard-yellow);
+  animation: ping 1.5s infinite;
+}
+
+@keyframes ping {
+  0% { transform: scale(1); opacity: 0.8; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+
+.contam-tag-float {
+  position: absolute;
+  top: 48px;
+  right: -40px;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  background: rgba(0,0,0,0.8);
+  color: var(--accent);
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--accent);
+}
+
+.reticle-hud-overlay {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  left: 8px;
+  display: flex;
+  justify-content: space-between;
+  background: rgba(16, 19, 16, 0.75);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.hud-key { color: var(--muted); }
+.hud-val { color: var(--bio-ivory); }
+
+.reticle-bottom-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.btn-analyze-macro {
+  background: var(--surface-raised);
+  border: 1px solid var(--primary);
+  color: var(--primary);
+  font-weight: 700;
+  font-size: var(--text-xs);
+  padding: 10px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.btn-analyze-macro:hover {
+  background: var(--primary);
+  color: #101310;
+}
+
+.optic-hint-text {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* מודול יועץ וכרטיס מדד ודאות זיהוי */
+.advisor-chat-module {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* רכיב חתימה: מדד ודאות זיהוי זיהום */
+.confidence-meter-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.meter-super {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.meter-diagnosis {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--bio-hazard-yellow);
+}
+
+.meter-score-bubble {
+  background: rgba(245, 194, 68, 0.15);
+  border: 1px solid var(--accent);
+  padding: 4px 10px;
+  border-radius: 6px;
+  text-align: center;
+}
+
+.meter-pct {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--accent);
+  display: block;
+  line-height: 1;
+}
+
+.meter-certainty {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.meter-track-bar {
+  height: 6px;
+  background: #252e25;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.meter-fill-bar {
+  height: 100%;
+  background: var(--bio-hazard-yellow);
+  transition: width 0.4s ease;
+}
+
+.meter-risk-index {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-xs);
+}
+
+.risk-key { color: var(--muted); }
+.risk-critical { color: #ff5a5f; font-weight: 700; }
+
+/* פרוטוקול צעד-אחר-צעד */
+.protocol-guide-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.protocol-title {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--bio-ivory);
+  margin-bottom: 8px;
+}
+
+.protocol-steps-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.proto-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.step-badge {
+  width: 20px;
+  height: 20px;
+  background: var(--surface-raised);
+  color: var(--primary);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.step-body {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.step-body strong {
+  color: var(--bio-ivory);
+}
+
+.step-body span {
+  color: var(--muted);
+}
+
+/* דיאלוג עם היועץ */
+.ai-interactive-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dialog-output-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  min-height: 80px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.ai-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.speaker-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.dialog-text {
+  font-size: var(--text-xs);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.dialog-input-row {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-ask-ai {
+  background: var(--primary);
+  color: #101310;
+  border: none;
+  border-radius: 6px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  padding: 0 16px;
+  cursor: pointer;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.btn-ask-ai:hover {
+  background: #f0a356;
+}
+
+/* מסך 4: מעקב יבול ונצילות BE% */
+.weigh-scale-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.weight-entry-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  gap: var(--space-4);
+  align-items: center;
+}
+
+.weight-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.weight-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--bio-ivory);
+}
+
+.number-input-giant {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.giant-input {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--primary);
+  font-size: var(--text-giant);
+  font-weight: 700;
+  padding: 8px 14px;
+  border-radius: 8px;
+  width: 180px;
+  min-height: 64px;
+}
+
+.giant-input:focus {
+  outline: 2px solid var(--primary);
+  border-color: var(--primary);
+}
+
+.giant-unit {
+  font-size: var(--text-lg);
+  color: var(--muted);
+}
+
+.weight-subtext {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.weight-divider-line {
+  background: var(--border);
+  height: 100%;
+}
+
+/* רכיב חתימה: השוואת פחת משקל רטוב/יבש לפי זן */
+.loss-ratio-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ratio-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.ratio-title {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.ratio-strain-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--primary);
+}
+
+.ratio-meters-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ratio-pill {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-xs);
+}
+
+.ratio-pill.highlight {
+  border-color: rgba(226, 149, 71, 0.4);
+}
+
+.pill-k { color: var(--muted); }
+.pill-v { color: var(--bio-ivory); font-weight: 600; }
+
+/* היסטוריית גלי פריחה (Flush Horizon) */
+.flush-horizon-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.horizon-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+.horizon-sub {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--primary);
+}
+
+.horizon-title {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.horizon-stats-trio {
+  display: flex;
+  gap: 16px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.horizon-stats-trio strong {
+  color: var(--text);
+}
+
+.flush-columns-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-2);
+  align-items: end;
+  min-height: 160px;
+  padding-top: var(--space-2);
+}
+
+.flush-col {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  position: relative;
+  transition: all 0.2s ease;
+}
+
+.flush-col.is-active-wave {
+  border-color: var(--primary);
+  background: #1e251e;
+}
+
+.flush-col-bar {
+  background: linear-gradient(to top, var(--primary), var(--accent));
+  border-radius: 4px;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.flush-col-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.col-flush-title {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.col-flush-weight {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.col-flush-date {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* רכיב חתימה: מחשבון נצילות ביולוגית (BE% Calculator) */
+.be-calculator-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.be-calc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.be-lead {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--primary);
+}
+
+.be-calc-title {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.be-calc-desc {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  max-width: 650px;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+
+.be-gauge-ring-block {
+  flex-shrink: 0;
+}
+
+.be-score-circle {
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  border: 4px solid var(--primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+
+.be-score-num {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.be-score-label {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.be-interactive-adjusters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  align-items: end;
+  background: var(--bg);
+  padding: var(--space-3);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.adjuster-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.adjuster-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.stepper-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lab-input-num {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  padding: 8px 12px;
+  border-radius: 6px;
+  width: 140px;
+  min-height: 44px;
+}
+
+.input-unit {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.adjuster-eval-badge {
+  grid-column: span 2;
+  font-size: var(--text-xs);
+  color: #52b788;
+  background: rgba(82, 183, 136, 0.1);
+  padding: 6px 12px;
+  border-radius: 4px;
+  border: 1px solid rgba(82, 183, 136, 0.3);
+}
+
+/* מודאל הוספת תא גידול */
+.myco-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+}
+
+.modal-backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.8);
+}
+
+.modal-card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  width: 100%;
+  max-width: 540px;
+  padding: var(--space-4);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.9);
+  z-index: 2;
+}
+
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+
+.modal-title {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--bio-ivory);
+}
+
+.btn-modal-close {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.form-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.btn-cancel {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  padding: 10px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.btn-confirm-primary {
+  background: var(--primary);
+  color: #101310;
+  border: none;
+  padding: 10px 18px;
+  border-radius: 6px;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+/* הודעות מערכת צפות (Toasts) */
+.system-toasts {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast-msg {
+  background: var(--surface-raised);
+  border: 1px solid var(--primary);
+  color: var(--text);
+  padding: 10px 18px;
+  border-radius: 6px;
+  font-size: var(--text-sm);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.8);
+  pointer-events: auto;
+  animation: toastIn 0.2s ease-out;
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.icon-inline {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+/* רספונסיביות מובייל 360px והתאמה למסכים קטנים */
+@media (max-width: 900px) {
+  .myco-layout-shell {
+    flex-direction: column;
+  }
+
+  .lab-spindle-nav {
+    width: 100%;
+    height: auto;
+    position: relative;
+    border-left: none;
+    border-bottom: 1px solid var(--border);
+    padding: var(--space-2);
+  }
+
+  .spindle-header {
+    margin-bottom: var(--space-2);
+    padding-bottom: var(--space-2);
+  }
+
+  .spindle-steps {
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .spindle-node {
+    flex-shrink: 0;
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+
+  .spindle-footer {
+    display: none;
+  }
+
+  .macro-colonization-stage,
+  .climate-interaction-grid,
+  .advisor-split-layout,
+  .weight-entry-card,
+  .be-interactive-adjusters {
+    grid-template-columns: 1fr;
+  }
+
+  .weight-divider-line {
+    display: none;
+  }
+
+  .shelf-main-bar {
+    grid-template-columns: 6px 1fr auto;
+  }
+
+  .shelf-actions-edge {
+    grid-column: span 3;
+    justify-content: space-between;
+    margin-top: 8px;
+  }
+
+  .flush-columns-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
