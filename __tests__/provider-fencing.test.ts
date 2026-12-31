@@ -43,3 +43,9 @@ test('live proof needs an answer in Hebrew', async () => {
   expect((await testProvider(cfg('merkium'), (async () => ok('OK')) as any)).ok).toBe(false);
   expect((await testProvider(cfg('merkium'), (async () => ok('תקין')) as any)).ok).toBe(true);
 });
+
+test('a free-tier limit that mentions billing is a quota, not an empty balance', async () => {
+  const body = [{ error: { code: 429, message: 'You exceeded your current quota, please check your plan and billing details.', status: 'RESOURCE_EXHAUSTED' } }];
+  const err: any = await new ChainEngine([cfg('merkium')], { fetchImpl: (async () => resp(429, body)) as any }).generate(ask).catch((e) => e);
+  expect(err.kind).toBe('quota');
+});

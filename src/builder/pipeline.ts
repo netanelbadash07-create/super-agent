@@ -656,6 +656,13 @@ ${spec.screens.map((s) => `חובה להגדיר מסך "${s.name}" (מטרה: $
   throw new Error(`העיצוב לא עבר את בדיקת האיכות גם אחרי ניסיון תיקון: ${problems.join('; ')}`);
 }
 
+/** Phone layout floor for every generated app: long select options and flex or grid children may shrink instead of
+ *  pushing the page sideways. Zero specificity (:where), so the app's own design always wins. */
+const LAYOUT_GUARD = '/* sa-layout-guard */\n:where(*,*::before,*::after){box-sizing:border-box}\n:where(body *){min-width:0}\n:where(select,input,textarea,img,svg,video,canvas,table){max-width:100%}\n';
+export function withLayoutGuard(files: GenFile[]): GenFile[] {
+  return files.map((f) => (f.path === 'styles.css' && !f.content.includes('/* sa-layout-guard */') ? { ...f, content: LAYOUT_GUARD + f.content } : f));
+}
+
 export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFile[]> {
   const dev = roleById('developer')!, arch = roleById('architect')!, designer = roleById('designer')!;
   const blueprint = buildDesignBlueprint(spec);
@@ -666,7 +673,7 @@ export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFi
   });
   const files = parseFileBlocks(res.text);
   if (!files.length) throw new Error('המודל לא החזיר קבצים בפורמט הנדרש');
-  return files;
+  return withLayoutGuard(files);
 }
 
 export async function fixCode(deps: BuilderDeps, spec: Spec, files: GenFile[], issues: StaticIssue[], request?: string, ctx?: FixContext): Promise<GenFile[]> {
@@ -725,7 +732,7 @@ export async function fixCode(deps: BuilderDeps, spec: Spec, files: GenFile[], i
   if (!changed.length) throw new Error('המודל לא החזיר קבצים מתוקנים');
   const map = new Map(files.map((f) => [f.path, f]));
   for (const c of changed) map.set(c.path, c);
-  return Array.from(map.values());
+  return withLayoutGuard(Array.from(map.values()));
 }
 
 /** If the product plan contains persisted data entities, require runtime evidence of a local write. */

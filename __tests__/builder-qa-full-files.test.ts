@@ -1,4 +1,4 @@
-import { runQa } from '../src/builder/pipeline';
+import { runQa, withLayoutGuard } from '../src/builder/pipeline';
 
 test('the critic sees a long file whole, not cut in the middle', async () => {
   let prompt = '';
@@ -6,4 +6,10 @@ test('the critic sees a long file whole, not cut in the middle', async () => {
   const long = `/*${'x'.repeat(60000)}*/\nconst END_OF_FILE_MARK = 1;`;
   await runQa({ engine, log: async () => {}, runtimeTest: async () => null } as any, 1, { screens: [], data: [], success_criteria: [] } as any, [{ path: 'index.html', content: '<html lang="he" dir="rtl"></html>' }, { path: 'app.js', content: long }]);
   expect(prompt).toContain('END_OF_FILE_MARK');
+});
+
+test('generated styles get the phone layout floor once, and the app design stays after it', () => {
+  const [css] = withLayoutGuard(withLayoutGuard([{ path: 'styles.css', content: 'body{margin:0}' }]));
+  expect(css.content.split('sa-layout-guard')).toHaveLength(2);
+  expect(css.content.endsWith('body{margin:0}')).toBe(true);
 });
