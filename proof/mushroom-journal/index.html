@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>מיקולוג (MycoLog) - יומן גידול פטריות ואבחון מיקולוגי</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="myco-app-body">
+  <div class="myco-layout-shell">
+    
+    <!-- ציר ניווט מעבדתי אנכי (Lab Spindle Navigation) -->
+    <aside class="lab-spindle-nav" aria-label="ציר מחזור גידול וניווט מעבדה">
+      <div class="spindle-header">
+        <div class="brand-glyph" aria-hidden="true">
+          <svg viewBox="0 0 32 32" class="spindle-logo-svg">
+            <path d="M16 3C9.37 3 4 8.37 4 15c0 1.25.19 2.45.54 3.59C6.8 17.58 11.08 17 16 17s9.2.58 11.46 1.59c.35-1.14.54-2.34.54-3.59 0-6.63-5.37-12-12-12z" fill="#E29547"/>
+            <path d="M13 18v9c0 1.66 1.34 3 3 3s3-1.34 3-3v-9c-1.88-.36-3.92-.55-6-.55z" fill="#F4F4EE"/>
+            <circle cx="11" cy="11" r="1.5" fill="#141614"/>
+            <circle cx="19" cy="9" r="1.8" fill="#141614"/>
+            <circle cx="16" cy="13" r="1.2" fill="#141614"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">מיקולוג</span>
+          <span class="brand-sub">MYCOLOG LAB</span>
+        </div>
+      </div>
+
+      <nav class="spindle-steps" aria-label="שלבי עבודה">
+        <button type="button" class="spindle-node is-active" data-target="screen-chambers" aria-controls="screen-chambers">
+          <span class="node-indicator"></span>
+          <span class="node-meta">
+            <span class="node-num">01</span>
+            <span class="node-label">מדפי גידול פעילים</span>
+          </span>
+        </button>
+
+        <button type="button" class="spindle-node" data-target="screen-log" aria-controls="screen-log">
+          <span class="node-indicator"></span>
+          <span class="node-meta">
+            <span class="node-num">02</span>
+            <span class="node-label">בקרת אקלים יומית</span>
+          </span>
+        </button>
+
+        <button type="button" class="spindle-node" data-target="screen-advisor" aria-controls="screen-advisor">
+          <span class="node-indicator"></span>
+          <span class="node-meta">
+            <span class="node-num">03</span>
+            <span class="node-label">מעבדת אבחון ויועץ</span>
+          </span>
+        </button>
+
+        <button type="button" class="spindle-node" data-target="screen-harvest" aria-controls="screen-harvest">
+          <span class="node-indicator"></span>
+          <span class="node-meta">
+            <span class="node-num">04</span>
+            <span class="node-label">מעקב יבול ונצילות BE%</span>
+          </span>
+        </button>
+      </nav>
+
+      <div class="spindle-footer">
+        <div class="sterile-status-pod">
+          <span class="pulse-dot"></span>
+          <span class="pod-label">חלל הדגרה #01 פעיל</span>
+        </div>
+        <div class="external-mode-tag" id="network-mode-pill">מצב עבודה מקומי ומאובטח</div>
+      </div>
+    </aside>
+
+    <!-- תוכן ראשי: מסכי המוצר -->
+    <main class="myco-workspace-main" id="main-content">
+
+      <!-- התראת מערכת כללית / הודעות צפות -->
+      <div id="system-toast-container" class="system-toasts" aria-live="polite"></div>
+
+      <!-- מסך 1: תאי הגידול הפעילים (Active Chambers) -->
+      <section id="screen-chambers" class="screen-panel is-active" data-product-screen="תאי-הגידול-הפעילים-active-chambers">
+        
+        <!-- סרגל עליון טקטי ומדפי מעבדה -->
+        <header class="rack-tactical-bar">
+          <div class="tactical-heading">
+            <span class="badge-stage">מעקב ביולוגי בזמן אמת</span>
+            <h1 class="tactical-title">מדפי אינקובציה ותאי גידול</h1>
+            <p class="tactical-desc">ניטור שלבי קולוניזציה, חיוניות מיצליום ומצב אקולוגי לפי תא ומצע.</p>
+          </div>
+
+          <div class="tactical-metrics-strip">
+            <div class="metric-pill">
+              <span class="metric-label">סה"כ תאים פעילים</span>
+              <span class="metric-val mono" id="stat-total-chambers">4</span>
+            </div>
+            <div class="metric-pill">
+              <span class="metric-label">ממוצע כיסוי מצע</span>
+              <span class="metric-val mono" id="stat-avg-colonization">78%</span>
+            </div>
+            <div class="metric-pill alert-pill">
+              <span class="metric-label">תאים בהסגר פעיל</span>
+              <span class="metric-val mono" id="stat-quarantined-count">1</span>
+            </div>
+          </div>
+        </header>
+
+        <!-- סרגל סינון טקטי לפי מדיום גידול -->
+        <div class="tactical-filter-rack">
+          <span class="filter-rack-label">סינון מדיום:</span>
+          <div class="filter-chips-group" role="radiogroup" aria-label="סינון שיטת גידול">
+            <button type="button" class="chip is-active" data-filter="all">כל המצעים (הכל)</button>
+            <button type="button" class="chip" data-filter="monotub">אמבטיית מונטוב (Monotub)</button>
+            <button type="button" class="chip" data-filter="bag">שקית פילטר מעוקרת</button>
+            <button type="button" class="chip" data-filter="grain_jar">צנצנת דגנים (Grain Spawn)</button>
+          </div>
+          <button type="button" id="btn-quick-new-chamber" class="btn-primary-action btn-add-chamber">
+            <svg class="icon-inline" viewBox="0 0 20 20" fill="none"><path d="M10 4V16M4 10H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            הוספת תא / מצע חדש
+          </button>
+        </div>
+
+        <!-- רכיב חתימה: סרגל ספקטרום סטריליות -->
+        <div class="bio-spectrum-wrapper" data-product-signature="סרגל-ספקטרום-סטריליות-bio-hazard-spectrum-line-פס-חיווי-דק-ורציף">
+          <div class="spectrum-legend">
+            <span class="spectrum-point status-sterile">מיצליום פנינתי (בריא 100%)</span>
+            <span class="spectrum-point status-caution">אקלום ומתח לחות (לבחינה)</span>
+            <span class="spectrum-point status-hazard">זיהום פעיל / טריכודרמה</span>
+          </div>
+          <div class="bio-spectrum-track" role="meter" aria-label="ספקטרום סטריליות כולל" aria-valuenow="92" aria-valuemin="0" aria-valuemax="100">
+            <div class="spectrum-fill-bar" style="width: 88%;"></div>
+            <div class="spectrum-cursor" style="right: 88%;" title="רמת סטריליות כוללת: 88%"></div>
+          </div>
+        </div>
+
+        <!-- קומפוזיציית מדפי מעבדה אנכית (Vertical Incubator Rack) -->
+        <div class="incubator-rack-scaffold" id="incubator-rack-list">
+          <!-- נטען דינמית ב-JS: שורות חתך אופקיות רחבות עבור תאי הגידול -->
+        </div>
+
+        <!-- תצוגה ייעודית לרכיב חתימה: מפת שטח של כיסוי המיצליום -->
+        <div class="substrate-macro-panel" data-product-signature="מפת-שטח-של-כיסוי-המיצליום-substrate-colonization-map">
+          <div class="panel-section-head">
+            <div class="section-title-wrap">
+              <span class="section-tag">מיפוי מורפולוגי</span>
+              <h2 class="section-title">מפת שטח של כיסוי המיצליום (Substrate Colonization Map)</h2>
+            </div>
+            <div class="chamber-picker-wrap">
+              <label for="macro-chamber-select" class="form-label-inline">תא נבדק:</label>
+              <select id="macro-chamber-select" class="lab-select">
+                <!-- אפשרויות תאים -->
+              </select>
+            </div>
+          </div>
+
+          <div class="macro-colonization-stage">
+            <!-- רכיב חתימה: מפת קולוניזציה ביולוגית -->
+            <div class="mycelium-mesh-container" data-product-signature="מפת-קולוניזציה-ביולוגית-mycelium-mesh-map-איור-וקטורי-דינמי-המצי">
+              <svg id="mycelium-mesh-svg" viewBox="0 0 600 240" class="mesh-canvas" aria-label="מפת פריסת קורי מיצליום">
+                <!-- רשת וקטורית דינמית של קורים נוצרת ב-JS -->
+              </svg>
+              <div class="mesh-overlay-legend">
+                <span class="mesh-stat-lead"><span id="mesh-coverage-pct">84</span>% כיסוי פעיל</span>
+                <span class="mesh-stat-sub" id="mesh-density-desc">צפיפות קורים ריזומורפית (Rhizomorphic) אגרסיבית</span>
+              </div>
+            </div>
+
+            <div class="macro-stage-inspector">
+              <!-- רכיב חתימה: מדד שלבי חיים -->
+              <div class="lifecycle-timeline" data-product-signature="מדד-שלבי-חיים-הדגרה-פריחה-גל-ראשון-גל-שני">
+                <div class="timeline-step is-complete" id="step-incubation">
+                  <span class="step-marker">01</span>
+                  <div class="step-info">
+                    <span class="step-name">הדגרה בחושך</span>
+                    <span class="step-meta">100% קולוניזציה</span>
+                  </div>
+                </div>
+                <div class="timeline-step is-current" id="step-fruiting">
+                  <span class="step-marker">02</span>
+                  <div class="step-info">
+                    <span class="step-name">השראת פריחה</span>
+                    <span class="step-meta">אור + FAE מוגבר</span>
+                  </div>
+                </div>
+                <div class="timeline-step" id="step-flush1">
+                  <span class="step-marker">03</span>
+                  <div class="step-info">
+                    <span class="step-name">גל ראשון (Flush 1)</span>
+                    <span class="step-meta">קציר ראשי</span>
+                  </div>
+                </div>
+                <div class="timeline-step" id="step-flush2">
+                  <span class="step-marker">04</span>
+                  <div class="step-info">
+                    <span class="step-name">גל שני והשריה</span>
+                    <span class="step-meta">Dunking 12h</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="macro-quick-notes">
+                <span class="meta-note-title">תצפית אקולוגית נוכחית:</span>
+                <p id="macro-notes-snippet" class="meta-note-text">
+                  נראים קשרים היאליים (Hyphal knots) ראשונים במרכז המגש. מומלץ לשמור על טל עדין ולא להציף.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- כפתור פעולה ראשי מוגדל בתחתית המסך -->
+        <div class="screen-footer-dock">
+          <button type="button" id="btn-emergency-inspect" class="action-dock-btn dock-btn-primary">
+            <svg class="icon-inline" viewBox="0 0 24 24" fill="none"><path d="M12 9v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            פתיחת תצפית שדה חדשה / רישום חירום
+          </button>
+        </div>
+      </section>
+
+      <!-- מסך 2: יומן תצפית ובקרת אקלים (Daily Chamber Log) -->
+      <section id="screen-log" class="screen-panel" data-product-screen="יומן-תצפית-ובקרת-אקלים-daily-chamber-log">
+        <header class="log-screen-header">
+          <div class="log-heading-row">
+            <div>
+              <span class="badge-stage">תפעול בתנאי סטריליות / Glove-Safe Targets</span>
+              <h1 class="tactical-title">יומן תצפית ובקרת אקלים</h1>
+            </div>
+            <div class="log-selected-chamber">
+              <label for="log-chamber-select" class="form-label-inline">תא גידול בבדיקה:</label>
+              <select id="log-chamber-select" class="lab-select lab-select-lg">
+                <!-- רשימת תאים -->
+              </select>
+            </div>
+          </div>
+        </header>
+
+        <!-- שליש עליון: עינית השוואה אופטית (Optical Viewport) -->
+        <div class="optical-viewport-card">
+          <div class="viewport-banner">
+            <div class="viewport-title">
+              <svg class="icon-inline" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="3" fill="currentColor"/></svg>
+              <span>עינית השוואה אופטית יום-אחר-יום (Ghost Viewport)</span>
+            </div>
+            <div class="viewport-day-tag" id="viewport-day-label">יום 14 מול יום 13</div>
+          </div>
+
+          <!-- רכיב חתימה: מחוון שקף השוואה יומיומי -->
+          <div class="ghost-slider-chassis" data-product-signature="מחוון-שקף-השוואה-יומיומי-ghost-onion-skinning-slider-כלי-ראייה-מ">
+            <!-- רכיב חתימה נרדף: מנגנון שקופית השוואה (Ghost Onion-skinning) -->
+            <div class="ghost-slider-viewport" data-product-signature="מנגנון-שקופית-השוואה-ghost-onion-skinning-לזיהוי-קצב-צמיחת-קורים" id="onion-viewport">
+              <div class="viewport-layer layer-yesterday" id="layer-yesterday">
+                <div class="synthetic-substrate yesterday-plate">
+                  <div class="substrate-label-stamp">תמול (Day -1)</div>
+                  <div class="hyphae-cluster c1"></div>
+                  <div class="hyphae-cluster c2"></div>
+                </div>
+              </div>
+              <div class="viewport-layer layer-today" id="layer-today">
+                <div class="synthetic-substrate today-plate">
+                  <div class="substrate-label-stamp">היום (Live Day)</div>
+                  <div class="hyphae-cluster c1 expanded"></div>
+                  <div class="hyphae-cluster c2 expanded"></div>
+                  <div class="hyphae-cluster c3"></div>
+                  <div class="pinhead-dot p1"></div>
+                  <div class="pinhead-dot p2"></div>
+                </div>
+              </div>
+              <div class="slider-divider-line" id="ghost-divider-line" style="right: 50%;">
+                <div class="divider-handle" aria-label="גרור להשוואה">
+                  <span>‹ ›</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="slider-range-control">
+              <label for="ghost-range-input" class="range-ctrl-label">שקיפות שכבת אתמול (Ghost Opacity):</label>
+              <input type="range" id="ghost-range-input" min="0" max="100" value="50" class="myco-range-input">
+              <span class="range-live-val" id="ghost-range-val">50%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- חצי תחתון: חוגת האקלים המונוליטית ומתגי מגע מהירים -->
+        <div class="climate-interaction-grid">
+          
+          <!-- חוגת אקלים מונוליטית (Radial Clima-Dial) -->
+          <div class="clima-dial-card">
+            <div class="card-lead-badge">חוגת אקלים מונוליטית (Radial Clima-Dial)</div>
+            
+            <div class="dual-gauges-container">
+              <!-- חוגת טמפרטורה -->
+              <div class="gauge-module" id="temp-gauge-module">
+                <div class="gauge-display-ring">
+                  <svg viewBox="0 0 120 120" class="gauge-svg">
+                    <circle class="gauge-track" cx="60" cy="60" r="50"/>
+                    <circle class="gauge-progress" id="temp-gauge-circle" cx="60" cy="60" r="50" stroke-dasharray="314" stroke-dashoffset="120"/>
+                  </svg>
+                  <div class="gauge-number-center">
+                    <span class="gauge-val mono" id="temp-val-display">23.8</span>
+                    <span class="gauge-unit">°C</span>
+                  </div>
+                </div>
+                <div class="gauge-controls">
+                  <label for="input-temp-slider" class="gauge-ctrl-title">טמפרטורת חלל</label>
+                  <div class="stepper-cluster">
+                    <button type="button" class="btn-step" id="btn-temp-dec" aria-label="הורד חצי מעלה">-</button>
+                    <input type="range" id="input-temp-slider" min="15" max="32" step="0.2" value="23.8" class="myco-range-input">
+                    <button type="button" class="btn-step" id="btn-temp-inc" aria-label="העלה חצי מעלה">+</button>
+                  </div>
+                  <span class="golden-band-tip">טווח יעד לזן: 22.0°C - 25.5°C</span>
+                </div>
+              </div>
+
+              <!-- חוגת לחות יחסית -->
+              <div class="gauge-module" id="humidity-gauge-module">
+                <div class="gauge-display-ring">
+                  <svg viewBox="0 0 120 120" class="gauge-svg">
+                    <circle class="gauge-track" cx="60" cy="60" r="50"/>
+                    <circle class="gauge-progress rh-gauge" id="rh-gauge-circle" cx="60" cy="60" r="50" stroke-dasharray="314" stroke-dashoffset="35"/>
+                  </svg>
+                  <div class="gauge-number-center">
+                    <span class="gauge-val mono" id="rh-val-display">91</span>
+                    <span class="gauge-unit">RH%</span>
+                  </div>
+                </div>
+                <div class="gauge-controls">
+                  <label for="input-rh-slider" class="gauge-ctrl-title">לחות יחסית</label>
+                  <div class="stepper-cluster">
+                    <button type="button" class="btn-step" id="btn-rh-dec" aria-label="הורד לחות ב-1%র">-</button>
+                    <input type="range" id="input-rh-slider" min="50" max="99" step="1" value="91" class="myco-range-input">
+                    <button type="button" class="btn-step" id="btn-rh-inc" aria-label="העלה לחות ב-1%">+</button>
+                  </div>
+                  <span class="golden-band-tip">טווח מומלץ לפריחה: 88% - 95%</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- רכיב חתימה: מונה חילופי אוויר צח (FAE Cycles) יומי -->
+            <div class="fae-counter-strip" data-product-signature="מונה-חילופי-אוויר-צח-fae-cycles-יומי">
+              <div class="fae-label-block">
+                <span class="fae-title">מונה חילופי אוויר צח יומי (FAE Cycles)</span>
+                <span class="fae-desc">מניעת הצטברות CO₂ ומניעת גבעולים דקים מוארכים</span>
+              </div>
+              <div class="fae-action-block">
+                <button type="button" class="btn-fae-cycle" id="btn-record-fae">
+                  <span class="fae-plus-icon">+</span>
+                  <span>ביצוע מחזור FAE עכשיו</span>
+                </button>
+                <div class="fae-counter-bubble">
+                  <span class="fae-count-num mono" id="fae-counter-display">3</span>
+                  <span class="fae-unit">היום</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- פאנל מתגי מגע מהירים (גובה 56px למניעת שגיאות עם כפפות לטקס) -->
+          <div class="touch-toggles-card">
+            <span class="card-lead-badge">מתגי דיווח מהירים בלחיצה אחת</span>
+            
+            <div class="glove-toggles-list">
+              <button type="button" class="glove-toggle-btn" id="toggle-spray" data-active="false" aria-pressed="false">
+                <span class="toggle-icon-wrap">
+                  <svg viewBox="0 0 24 24" fill="none"><path d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z" stroke="currentColor" stroke-width="2"/></svg>
+                </span>
+                <span class="toggle-text">
+                  <strong class="toggle-main">ריסוס לחות עדין (Misting)</strong>
+                  <span class="toggle-sub">חידוש שכבת טיפות זעירות על הכיסוי</span>
+                </span>
+                <span class="toggle-status-chip">לא בוצע</span>
+              </button>
+
+              <button type="button" class="glove-toggle-btn is-on" id="toggle-fae-status" data-active="true" aria-pressed="true">
+                <span class="toggle-icon-wrap">
+                  <svg viewBox="0 0 24 24" fill="none"><path d="M9.59 4.59A2 2 0 1111 8H2m10.59 11.41A2 2 0 1014 16H2m15.73-8.27A2.5 2.5 0 1119.5 12H2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                </span>
+                <span class="toggle-text">
+                  <strong class="toggle-main">אוורור FAE הושלם</strong>
+                  <span class="toggle-sub">פתיחת פתחי ספוג או נפנוף מכסה למשך 90 שנ'</span>
+                </span>
+                <span class="toggle-status-chip">הושלם</span>
+              </button>
+
+              <button type="button" class="glove-toggle-btn" id="toggle-pins" data-active="false" aria-pressed="false">
+                <span class="toggle-icon-wrap">
+                  <svg viewBox="0 0 24 24" fill="none"><path d="M12 2a4 4 0 00-4 4c0 1.95 1.4 3.58 3.25 3.93L10 22h4l-1.25-12.07A4.002 4.002 0 0012 2z" stroke="currentColor" stroke-width="2"/></svg>
+                </span>
+                <span class="toggle-text">
+                  <strong class="toggle-main">זיהוי ראשי סיכה (Pins) ראשונים</strong>
+                  <span class="toggle-sub">תחילת היווצרות גופי פרי ומעבר רשמי לגל</span>
+                </span>
+                <span class="toggle-status-chip">טרם נצפו</span>
+              </button>
+            </div>
+
+            <!-- אזור הערות שדה מהירות (ללא מקלדת חובה) -->
+            <div class="log-notes-strip">
+              <label for="log-quick-notes" class="field-label-small">הערת תצפית מעבדתית (אופציונלי):</label>
+              <input type="text" id="log-quick-notes" class="myco-text-input" placeholder="למשל: ריח אדמה מתקתק נקי, טיפות מיקרוניות אחידות">
+            </div>
+          </div>
+        </div>
+
+        <!-- פעולה ראשית מעוגנת: פס תחתון מלא בגוון שנהב-מיצליום -->
+        <div class="screen-footer-dock">
+          <button type="button" id="btn-save-log-entry" class="action-dock-btn dock-btn-ivory">
+            <svg class="icon-inline" viewBox="0 0 24 24" fill="none"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z" stroke="currentColor" stroke-width="2"/><path d="M17 21v-8H7v8M7 3v5h8" stroke="currentColor" stroke-width="2"/></svg>
+            נעילת תצפית יומית וסנכרון נתונים
+          </button>
+        </div>
+      </section>
+
+      <!-- מסך 3: מעבדת אבחון ויועץ מיקולוגי (Myco-Advisor AI) -->
+      <section id="screen-advisor" class="screen-panel" data-product-screen="מעבדת-אבחון-ויועץ-מיקולוגי-myco-advisor-ai">
+        <header class="advisor-screen-header">
+          <div class="advisor-heading-wrap">
+            <span class="badge-stage badge-hazard">מעבדת סריקת פתוגנים ובידוד חירום</span>
+            <h1 class="tactical-title">מעבדת אבחון ויועץ מיקולוגי</h1>
+            <p class="tactical-desc">זיהוי מוקדם של עובש ירוק (טריכודרמה), קורי עכביש (Dactylium) וזיהומים בקטריאליים.</p>
+          </div>
+
+          <!-- רכיב חתימה: מצב נוהל הסגר המשבית תזכורות פתיחה -->
+          <div class="quarantine-status-banner" id="quarantine-banner-alert" data-product-signature="מצב-נוהל-הסגר-המשבית-תזכורות-פתיחה-כדי-למנוע-הפצת-נבגים-בבית">
+            <div class="quarantine-pattern-strip" aria-hidden="true"></div>
+            <div class="quarantine-content">
+              <div class="quarantine-icon-box">
+                <svg viewBox="0 0 24 24" fill="none" class="hazard-icon"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4m0 4h.01" stroke="#F5C244" stroke-width="2" stroke-linecap="round"/></svg>
+              </div>
+              <div class="quarantine-text-block">
+                <strong class="quarantine-title" id="quarantine-status-title">סטטוס הסגר ביולוגי: פעיל עבור תא #MT-03</strong>
+                <span class="quarantine-msg" id="quarantine-status-msg">כל התראות פתיחת המכסה והאוורור הושבתו אוטומטית למניעת פיזור נבגי עובש בחלל המגורים.</span>
+              </div>
+              <button type="button" id="btn-toggle-quarantine" class="btn-quarantine-toggle">
+                ביטול הסגר ידני
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <!-- מסך אבחון שדה מפוצל דיאגנוסטית -->
+        <div class="advisor-split-layout">
+          
+          <!-- חצי עליון: צילום מאקרו בתוך כוונת סריקה ריבועית -->
+          <div class="macro-optic-chassis">
+            <div class="optic-reticle-header">
+              <span class="reticle-label">סורק ספקטרלי / מאקרו אופטי</span>
+              <div class="reticle-actions">
+                <button type="button" class="optic-btn" id="btn-load-sample-clean">דגימת מצע בריא</button>
+                <button type="button" class="optic-btn is-alert" id="btn-load-sample-trich">דגימת חשד לטריכודרמה</button>
+                <button type="button" class="optic-btn" id="btn-load-sample-cobweb">דגימת עובש קורי עכביש</button>
+              </div>
+            </div>
+
+            <div class="reticle-viewport-box" id="reticle-interactive-zone" tabindex="0" role="region" aria-label="כוונת סריקת מצע">
+              <!-- רשת כוונת סריקה -->
+              <div class="reticle-crosshairs" aria-hidden="true">
+                <div class="cross-corner tl"></div>
+                <div class="cross-corner tr"></div>
+                <div class="cross-corner bl"></div>
+                <div class="cross-corner br"></div>
+                <div class="scanner-sweep-line"></div>
+              </div>
+
+              <!-- שכבת תצוגה של מצע וזיהומים -->
+              <div class="sample-plate" id="active-sample-plate">
+                <div class="healthy-mycelium-patch patch-a"></div>
+                <div class="healthy-mycelium-patch patch-b"></div>
+                <div class="contam-cluster trich-glow" id="target-contam-spot" style="display: block;">
+                  <span class="contam-ping-ring"></span>
+                  <span class="contam-tag-float">מוקד חשד: פיגמנט אזמרגד</span>
+                </div>
+              </div>
+
+              <div class="reticle-hud-overlay">
+                <div class="hud-item"><span class="hud-key">זום אופטי:</span> <span class="hud-val mono">4.2x Macro</span></div>
+                <div class="hud-item"><span class="hud-key">תאורה:</span> <span class="hud-val mono">5500K Polarized</span></div>
+                <div class="hud-item"><span class="hud-key">סטטוס ניתוח:</span> <span class="hud-val mono" id="hud-analysis-state">נמצא ממצא פתוגני</span></div>
+              </div>
+            </div>
+
+            <div class="reticle-bottom-controls">
+              <button type="button" id="btn-trigger-ai-scan" class="btn-analyze-macro">
+                <svg class="icon-inline" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 6v6l4 2" stroke="currentColor" stroke-width="2"/></svg>
+                סריקה וניתוח מורפולוגי מעבדתי
+              </button>
+              <span class="optic-hint-text">לחץ על מוקד החשד בתמונה או הפעל סריקה לחישוב ודאות.</span>
+            </div>
+          </div>
+
+          <!-- חצי תחתון: מודול ייעוץ בעברית ומדד ודאות -->
+          <div class="advisor-chat-module">
+            
+            <!-- רכיב חתימה: מדד ודאות זיהוי זיהום -->
+            <div class="confidence-meter-card" data-product-signature="מדד-ודאות-זיהוי-זיהום-contamination-confidence-meter">
+              <div class="meter-head">
+                <div>
+                  <span class="meter-super">אבחנה מעבדתית ממוחשבת</span>
+                  <h3 class="meter-diagnosis" id="meter-diagnosis-title">טריכודרמה הרציאנום (Trichoderma Harzianum)</h3>
+                </div>
+                <div class="meter-score-bubble alert-high">
+                  <span class="meter-pct mono" id="confidence-pct-val">94%</span>
+                  <span class="meter-certainty">רמת ודאות</span>
+                </div>
+              </div>
+
+              <div class="meter-track-bar">
+                <div class="meter-fill-bar" id="confidence-bar-fill" style="width: 94%;"></div>
+              </div>
+
+              <div class="meter-risk-index">
+                <span class="risk-key">מקדם סיכון תאי שאר המדפים:</span>
+                <span class="risk-val risk-critical" id="risk-val-text">קריטי (נבגים נישאים באוויר תוך 6-12 שעות)</span>
+              </div>
+            </div>
+
+            <!-- ציר צעדים ממוספר לפרוטוקול טיפול מיידי -->
+            <div class="protocol-guide-card">
+              <h4 class="protocol-title">פרוטוקול בידוד וטיפול חירום צעד-אחר-צעד:</h4>
+              <ol class="protocol-steps-list" id="protocol-steps-container">
+                <li class="proto-step">
+                  <span class="step-badge">1</span>
+                  <div class="step-body">
+                    <strong>איסור מוחלט על פתיחת מכסה</strong>
+                    <span>אל תפתח את המיכל בחלל המגורים. פתיחה תשחרר מיליוני נבגים ירוקים שיזהמו כל מחזור עתידי.</span>
+                  </div>
+                </li>
+                <li class="proto-step">
+                  <span class="step-badge">2</span>
+                  <div class="step-body">
+                    <strong>איטום חריצי אוורור ופינוי פיזי</strong>
+                    <span>הדבק סרט בידוד על כל חורי הסינון והעבר את המיכל לחדר נפרד או מחוץ לבית באופן מיידי.</span>
+                  </div>
+                </li>
+                <li class="proto-step">
+                  <span class="step-badge">3</span>
+                  <div class="step-body">
+                    <strong>טיפול ממוקד (רק אם הזיהום זעיר וטרם הוריק)</strong>
+                    <span>הספגת נייר סופג במי חמצן 3% (H₂O₂) והנחתו בעדינות על המוקד, או פינוי המצע לקומפוסט.</span>
+                  </div>
+                </li>
+              </ol>
+            </div>
+
+            <!-- אזור שאלות ליועץ AI בעברית -->
+            <div class="ai-interactive-dialog">
+              <div class="dialog-output-box" id="advisor-dialog-output" aria-live="polite">
+                <div class="ai-msg">
+                  <span class="speaker-tag">מיקולוג AI:</span>
+                  <p class="dialog-text" id="ai-response-text">
+                    שלום מגדל. זיהיתי כתם פיגמנטי בגוון ירוק-אזמרגד בשולי התא. בשלב זה הקורים של הטריכודרמה מתחילים לייצר נבגים. אם יש לך תאים סמוכים באותו מדף, מומלץ להפעיל נוהל הסגר מיידי.
+                  </p>
+                </div>
+              </div>
+
+              <form id="advisor-query-form" class="dialog-input-row">
+                <label for="advisor-user-query" class="visually-hidden">שאל שאלה מיקולוגית:</label>
+                <input type="text" id="advisor-user-query" class="myco-text-input" placeholder="שאל שאלה: האם אפשר לחתוך את האזור הנגוע בסכין סטרילית?">
+                <button type="submit" class="btn-ask-ai" id="btn-submit-ai">
+                  <span>שאל יועץ</span>
+                </button>
+              </form>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- פעולה ראשית: מודגשת באדום אזהרה להפעלת נוהל הסגר -->
+        <div class="screen-footer-dock">
+          <button type="button" id="btn-quarantine-action-main" class="action-dock-btn dock-btn-danger">
+            <svg class="icon-inline" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke="currentColor" stroke-width="2"/></svg>
+            הפעל נוהל הסגר ובידוד תא מיידי
+          </button>
+        </div>
+      </section>
+
+      <!-- מסך 4: מעקב יבול ויעילות ביולוגית (Flush & Harvest Tracker) -->
+      <section id="screen-harvest" class="screen-panel" data-product-screen="מעקב-יבול-ויעילות-ביולוגית-flush-harvest-tracker">
+        <header class="harvest-screen-header">
+          <div class="harvest-heading-wrap">
+            <span class="badge-stage">אנליטיקת תפוקה ביולוגית</span>
+            <h1 class="tactical-title">מעקב יבול, גלי פריחה ונצילות BE%</h1>
+            <p class="tactical-desc">חישוב יחס משקל יבש מול רטוב, יעילות ניצולת המצע והכנת גלים עוקבים.</p>
+          </div>
+          <div class="harvest-chamber-select-row">
+            <label for="harvest-chamber-select" class="form-label-inline">תא נבחר לקציר:</label>
+            <select id="harvest-chamber-select" class="lab-select">
+              <!-- תאים -->
+            </select>
+          </div>
+        </header>
+
+        <!-- לוח תוצאות משקלי: החלק העליון נשלט על ידי תצוגת מספרים ענקית -->
+        <div class="weigh-scale-stage">
+          <div class="weight-entry-card">
+            <div class="weight-box wet-box">
+              <label for="input-wet-weight" class="weight-label">משקל רטוב מיידי בקטיף (Fresh Wet Weight):</label>
+              <div class="number-input-giant">
+                <input type="number" id="input-wet-weight" class="giant-input mono" min="0" max="9999" step="5" value="480">
+                <span class="giant-unit">גרם</span>
+              </div>
+              <span class="weight-subtext">נשקל מיד לאחר קטיפת האשכול מהמצע</span>
+            </div>
+
+            <div class="weight-divider-line" aria-hidden="true"></div>
+
+            <div class="weight-box dry-box">
+              <label for="input-dry-weight" class="weight-label">משקל יבש מוערך / לאחר מייבש (Dry Weight):</label>
+              <div class="number-input-giant">
+                <input type="number" id="input-dry-weight" class="giant-input mono" min="0" max="999" step="1" value="44">
+                <span class="giant-unit">גרם</span>
+              </div>
+              <span class="weight-subtext">צפי ייבוש ממוצע: ~9% עד 10% מהמשקל הרטוב</span>
+            </div>
+          </div>
+
+          <!-- רכיב חתימה: השוואת פחת משקל רטוב/יבש לפי זן -->
+          <div class="loss-ratio-card" data-product-signature="השוואת-פחת-משקל-רטוב-יבש-לפי-זן">
+            <div class="ratio-head">
+              <span class="ratio-title">השוואת פחת נוזלים ומשקל יבש לפי זן</span>
+              <span class="ratio-strain-tag" id="ratio-active-strain">זן: אויסטר אפור (Pleurotus Ostreatus)</span>
+            </div>
+            <div class="ratio-meters-row">
+              <div class="ratio-pill">
+                <span class="pill-k">תכולת מים בפטרייה:</span>
+                <span class="pill-v mono" id="metric-water-content">90.8%</span>
+              </div>
+              <div class="ratio-pill">
+                <span class="pill-k">יחס התכווצות:</span>
+                <span class="pill-v mono" id="metric-shrink-ratio">10.9 : 1</span>
+              </div>
+              <div class="ratio-pill highlight">
+                <span class="pill-k">שיטת ייבוש מומלצת:</span>
+                <span class="pill-v" id="metric-dry-method">מייבש מזון ב-45°C למשך 8 שעות</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- מרכז המסך: ציר גלי פריחה (Flush Horizon) כעמודות נפח -->
+        <div class="flush-horizon-card">
+          <div class="horizon-header">
+            <div>
+              <span class="horizon-sub">ציר התפתחות מחזורי</span>
+              <h3 class="horizon-title">היסטוריית גלי פריחה (Flush Horizon)</h3>
+            </div>
+            <div class="horizon-stats-trio">
+              <span>גל נוכחי: <strong id="horizon-curr-flush">גל #1</strong></span>
+              <span>סה"כ יבול מצטבר: <strong id="horizon-total-harvest">480 גרם</strong></span>
+            </div>
+          </div>
+
+          <div class="flush-columns-grid" id="flush-columns-container">
+            <!-- עמודות גלים 1 עד 4 ייווצרו דינמית ב-JS -->
+          </div>
+        </div>
+
+        <!-- בתחתית המסך: רכיב חתימה מחשבון נצילות ביולוגית (BE% Calculator) -->
+        <div class="be-calculator-card" data-product-signature="מחשבון-נצילות-ביולוגית-be-calculator">
+          <div class="be-calc-header">
+            <div class="be-calc-text">
+              <span class="be-lead">מדד יעילות המצע</span>
+              <h3 class="be-calc-title">מחשבון נצילות ביולוגית (Biological Efficiency - BE%)</h3>
+              <p class="be-calc-desc">
+                נוסחה מיקולוגית: [סה"כ משקל פטריות טריות רטובות ÷ משקל המצע היבש המקורי] × 100.
+                נצילות מעל 100% מעידה על ניצול מקסימלי של מקורות הפחמן והחנקן.
+              </p>
+            </div>
+
+            <div class="be-gauge-ring-block">
+              <div class="be-score-circle">
+                <span class="be-score-num mono" id="be-calc-score">96%</span>
+                <span class="be-score-label">נצילות BE</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="be-interactive-adjusters">
+            <div class="adjuster-item">
+              <label for="input-init-substrate-dry" class="adjuster-label">משקל מצע יבש התחלתי (דגנים + נסורת/קש):</label>
+              <div class="stepper-inline">
+                <input type="number" id="input-init-substrate-dry" class="lab-input-num mono" min="100" max="5000" step="50" value="500">
+                <span class="input-unit">גרם יבש</span>
+              </div>
+            </div>
+
+            <div class="adjuster-item">
+              <label for="input-cumulative-wet" class="adjuster-label">סה"כ קציר רטוב מצטבר מכל הגלים:</label>
+              <div class="stepper-inline">
+                <input type="number" id="input-cumulative-wet" class="lab-input-num mono" min="0" max="10000" step="50" value="480">
+                <span class="input-unit">גרם רטוב</span>
+              </div>
+            </div>
+
+            <div class="adjuster-eval-badge" id="be-grade-badge">
+              סטטוס: נצילות מעולה לגל ראשון (פוטנציאל לחציית 130% לאחר גל שני)
+            </div>
+          </div>
+        </div>
+
+        <!-- פעולה ראשית: סגירת גל נוכחי והכנה להשקיה/טבילה -->
+        <div class="screen-footer-dock">
+          <button type="button" id="btn-close-flush-dunk" class="action-dock-btn dock-btn-primary">
+            <svg class="icon-inline" viewBox="0 0 24 24" fill="none"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" stroke="currentColor" stroke-width="2"/></svg>
+            סגירת גל נוכחי והכנה להשריית מים (Dunking 12h)
+          </button>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- מודאל הוספת תא / מצע חדש -->
+  <div id="modal-new-chamber" class="myco-modal" role="dialog" aria-modal="true" aria-labelledby="modal-new-chamber-title" style="display:none;">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-new-chamber-title" class="modal-title">פתיחת מחזור גידול ומצע חדש</h3>
+        <button type="button" class="btn-modal-close" id="btn-close-new-modal" aria-label="סגור חלון">✕</button>
+      </div>
+      <form id="form-new-chamber" class="modal-form">
+        <div class="form-group">
+          <label for="new-chamber-name" class="form-label">שם תא / קוד סימון:</label>
+          <input type="text" id="new-chamber-name" class="myco-text-input" placeholder="למשל: אמבט מונטוב #MT-04" required>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="new-chamber-strain" class="form-label">זן פטרייה:</label>
+            <select id="new-chamber-strain" class="lab-select">
+              <option value="oyster">אויסטר אפור (Pleurotus ostreatus)</option>
+              <option value="kings">אויסטר מלך (Pleurotus eryngii)</option>
+              <option value="lions_mane">רעמת האריה (Hericium erinaceus)</option>
+              <option value="shiitake">שיטאקי (Lentinula edodes)</option>
+              <option value="reishi">ריישי (Ganoderma lucidum)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="new-chamber-method" class="form-label">מדיום ושיטת גידול:</label>
+            <select id="new-chamber-method" class="lab-select">
+              <option value="monotub">אמבטיית מונטוב (Monotub)</option>
+              <option value="bag">שקית פילטר מעוקרת</option>
+              <option value="grain_jar">צנצנת דגנים (Grain Spawn)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="new-dry-substrate-weight" class="form-label">משקל מצע יבש התחלתי (גרם):</label>
+            <input type="number" id="new-dry-substrate-weight" class="myco-text-input mono" value="600" min="50" max="5000" required>
+          </div>
+          <div class="form-group">
+            <label for="new-inoc-date" class="form-label">תאריך הזרקה/הרכבה:</label>
+            <input type="date" id="new-inoc-date" class="myco-text-input">
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="btn-cancel-new-chamber">ביטול</button>
+          <button type="submit" class="btn-confirm-primary">פתיחת מחזור והתחלת ספירה</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

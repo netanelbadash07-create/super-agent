@@ -77,13 +77,15 @@ export function keyProblem(p: ProviderInfo, rawKey: string): string | null {
 }
 
 function classify(status: number, body: any, provider: string): AiError {
+  if (Array.isArray(body)) body = body[0]; // Gemini's compatible endpoint wraps its errors in a list
   const msg: string = body?.error?.message ?? body?.message ?? (typeof body?.error === 'string' ? body.error : '') ?? '';
   const code: string = String(body?.error?.code ?? body?.error?.type ?? body?.type ?? '');
   const all = `${msg} ${code}`;
   if (status === 401 || status === 403 || /invalid.?api.?key|authentication/i.test(all)) return new AiError('auth', msg, status, 0, provider);
+  // A rate limit stays a rate limit even when its text mentions "plan and billing"; only a spent balance says otherwise.
+  if (status === 429 && !/insufficient_quota|insufficient.?(balance|credit)/i.test(all)) return new AiError('quota', msg, status, 0, provider);
   if (status === 402 || /insufficient_quota|billing|credit|payment/i.test(all)) return new AiError('payment', msg, status, 0, provider);
   if (status === 404 || /model.*(not.?found|does not exist)|model_not_found/i.test(all)) return new AiError('model_not_found', msg, status, 0, provider);
-  if (status === 429) return new AiError('quota', msg, status, 0, provider);
   if (status === 408) return new AiError('timeout', msg, status, 0, provider);
   if (status >= 500) return new AiError('overloaded', msg, status, 0, provider);
   if (status === 400) return new AiError('bad_request', msg, status, 0, provider);
