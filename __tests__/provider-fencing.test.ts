@@ -1,0 +1,45 @@
+import { ChainEngine, PROVIDERS, orderProviders, testProvider, type ProviderConfig } from '../src/ai/providers';
+
+const resp = (status: number, body: any, headers: Record<string, string> = {}) => ({ ok: status < 300, status, headers: { get: (k: string) => headers[k] ?? null }, json: async () => body, text: async () => JSON.stringify(body) }) as any;
+const ok = (text: string) => resp(200, { choices: [{ message: { content: text } }] });
+const ask = { contents: [{ role: 'user' as const, parts: [{ text: 'x' }] }] };
+const cfg = (id: string, models: string[] = []): ProviderConfig => ({ id, enabled: true, models, key: `key-${id}-abcdefghijklmnop` });
+
+test('a used-up quota stops every model of that provider and the next provider answers', async () => {
+  const asked: string[] = [];
+  const f = (async (url: string, o: any) => { const host = new URL(url).host; asked.push(`${host}:${JSON.parse(o.body).model}`); return host === 'api.z.ai' ? resp(429, {}, { 'retry-after': '600' }) : ok('שלום'); }) as any;
+  const fences = new Map<string, number>();
+  const chain = [cfg('zai', ['a', 'b']), cfg('merkium', ['c'])];
+  expect((await new ChainEngine(chain, { fetchImpl: f, fences }).generate(ask)).text).toBe('שלום');
+  expect(asked).toEqual(['api.z.ai:a', 'chat.merkium.nl:c']);
+  asked.length = 0;
+  await new ChainEngine(chain, { fetchImpl: f, fences }).generate(ask); // fenced: not asked again
+  expect(asked).toEqual(['chat.merkium.nl:c']);
+});
+
+test('when every provider is fenced they are still tried, never a dead end', async () => {
+  let calls = 0;
+  const f = (async () => (++calls === 1 ? resp(429, {}) : ok('חזרתי'))) as any;
+  const fences = new Map<string, number>();
+  await new ChainEngine([cfg('clod')], { fetchImpl: f, fences }).generate(ask).catch(() => null);
+  expect((await new ChainEngine([cfg('clod')], { fetchImpl: f, fences }).generate(ask)).text).toBe('חזרתי');
+});
+
+test('cost-blocked providers stay out of the chain unless she allowed them', () => {
+  const blocked = ['cerebras', 'siliconflow', 'opencode', 'openai'];
+  const list = [cfg('zai'), ...blocked.map((id) => cfg(id))];
+  expect(orderProviders(list, 'zai').map((c) => c.id)).toEqual(['zai']);
+});
+
+test('every new provider has a key link and an https address', () => {
+  for (const id of ['zai', 'agnes', 'clod', 'unorouter', 'requesty', 'anyapi', 'merkium', 'opencode', 'siliconflow']) {
+    const p = PROVIDERS.find((x) => x.id === id)!;
+    expect(p.keyUrl).toMatch(/^https:\/\//);
+    expect(p.baseUrl).toMatch(/^https:\/\//);
+  }
+});
+
+test('live proof needs an answer in Hebrew', async () => {
+  expect((await testProvider(cfg('merkium'), (async () => ok('OK')) as any)).ok).toBe(false);
+  expect((await testProvider(cfg('merkium'), (async () => ok('תקין')) as any)).ok).toBe(true);
+});

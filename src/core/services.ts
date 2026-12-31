@@ -3,7 +3,7 @@ import type { Db } from '../db/types';
 import { getDb } from '../db/expoDb';
 import * as repo from '../db/repo';
 import { AiError, DEFAULT_MODELS, sanitizeKey, type AiEngine } from '../ai/gemini';
-import { ChainEngine, freeAndLocalProviders, listUnprovenBackups, orderProviders, orderProvidersWithProof, providerInfo, PROVIDERS, setBrowserApp, setCloudflareRelay, probeHost, type ProviderConfig, type TestResult } from '../ai/providers';
+import { ChainEngine, freeAndLocalProviders, listUnprovenBackups, orderProviders, orderProvidersWithProof, providerInfo, PROVIDERS, setBrowserApp, setCloudflareRelay, probeHost, providerFences, type ProviderConfig, type TestResult } from '../ai/providers';
 setBrowserApp(Platform.OS === 'web');
 // On the website, Cloudflare goes through the relay only when this network reaches Cloudflare by itself, so the relay never gets around a block.
 if (Platform.OS === 'web' && typeof fetch === 'function') {
@@ -217,7 +217,7 @@ export function aiChain(purpose: 'chat' | 'studio' = 'chat') {
 /** Incognito engine: no daily-cap claim and no ai_calls row, so a secret chat leaves no DB residue. */
 export function incognitoEngine(signal?: AbortSignal): AiEngine {
   const s = settingsCache;
-  return new ChainEngine(orderProvidersWithProof(s?.providers ?? [], s?.primary ?? 'gemini', freshProvenSet()), {
+  return new ChainEngine(orderProvidersWithProof(s?.providers ?? [], s?.primary ?? 'gemini', freshProvenSet()), { fences: providerFences,
     timeoutMs: (s?.timeoutSec ?? 60) * 1000, signal,
   });
 }
@@ -228,7 +228,7 @@ export function engine(signal?: AbortSignal, purpose: 'chat' | 'studio' = 'chat'
   const primary = purpose === 'studio' && s?.studioProvider ? s.studioProvider : s?.primary ?? 'gemini';
   const proven = freshProvenSet();
   const skippedUnproven = Array.from(new Set(listUnprovenBackups(list, primary, proven).map((c) => c.id)));
-  return withDailyGenerationCap(new ChainEngine(orderProvidersWithProof(list, primary, proven), {
+  return withDailyGenerationCap(new ChainEngine(orderProvidersWithProof(list, primary, proven), { fences: providerFences,
     timeoutMs: (s?.timeoutSec ?? 60) * 1000,
     signal,
     onCall: recordCall,
@@ -243,7 +243,7 @@ export function roleEngine(roleId: string, signal?: AbortSignal, purpose: 'chat'
   if (!chosen) return engine(signal, purpose);
   const proven = freshProvenSet();
   const skippedUnproven = Array.from(new Set(listUnprovenBackups(s?.providers ?? [], chosen, proven).map((c) => c.id)));
-  return withDailyGenerationCap(new ChainEngine(orderProvidersWithProof(s?.providers ?? [], chosen, proven), {
+  return withDailyGenerationCap(new ChainEngine(orderProvidersWithProof(s?.providers ?? [], chosen, proven), { fences: providerFences,
     timeoutMs: (s?.timeoutSec ?? 60) * 1000,
     signal,
     onCall: recordCall,
@@ -282,7 +282,7 @@ export function freeStudioEngine(signal?: AbortSignal): AiEngine {
   const proven = freshProvenSet();
   const chain = selected ? orderProvidersWithProof(eligible, selected.id, proven) : [];
   const skippedUnproven = selected ? Array.from(new Set(listUnprovenBackups(eligible, selected.id, proven).map((c) => c.id))) : [];
-  return withDailyGenerationCap(new ChainEngine(chain, {
+  return withDailyGenerationCap(new ChainEngine(chain, { fences: providerFences,
     timeoutMs: Math.min((s?.timeoutSec ?? 60) * 1000, 30000),
     signal,
     onCall: recordCall,

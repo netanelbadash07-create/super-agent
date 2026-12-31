@@ -90,3 +90,8 @@ export function classifyPhoneAction(kind: PhoneActionKind, detail = ''): {
     warningHe: 'פעולת צפייה/ניווט בטוחה.',
   };
 }
+
+/** Every permission Android lets an app ask for in a dialog. Special ones (accessibility, usage, notification reading, overlay) are switches in Android settings. */
+export const APK_RUNTIME_PERMISSIONS = [
+  'android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION', 'android.permission.READ_CONTACTS', 'android.permission.WRITE_CONTACTS', 'android.permission.READ_CALENDAR', 'android.permission.WRITE_CALENDAR', 'android.permission.CALL_PHONE', 'android.permission.READ_PHONE_STATE', 'android.permission.SEND_SMS', 'android.permission.READ_SMS', 'android.permission.RECEIVE_SMS', 'android.permission.READ_CALL_LOG', 'android.permission.READ_MEDIA_IMAGES', 'android.permission.READ_MEDIA_VIDEO', 'android.permission.READ_MEDIA_AUDIO', 'android.permission.BLUETOOTH_CONNECT', 'android.permission.BLUETOOTH_SCAN', 'android.permission.NEARBY_WIFI_DEVICES', 'android.permission.ACTIVITY_RECOGNITION', 'android.permission.POST_NOTIFICATIONS',
+];

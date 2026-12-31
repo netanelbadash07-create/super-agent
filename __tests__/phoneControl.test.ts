@@ -1,3 +1,4 @@
+import { APK_RUNTIME_PERMISSIONS } from '../src/core/phoneControlGuard';
 import { PhoneController, isSensitiveApp, type PhoneControlNative, type ScreenRead } from '../src/agent/phoneControl';
 import { TOOL_MAP } from '../src/agent/tools';
 import { testDb, fakeDevice } from './helpers';
@@ -22,6 +23,16 @@ function fakeNative(screens: ScreenRead[]) {
 const node = (i: number, text: string, extra: Partial<ScreenRead['nodes'][0]> = {}) => ({ i, text, desc: '', id: '', cls: 'Button', clickable: true, editable: false, scrollable: false, password: false, checked: null, bounds: [0, 0, 10, 10], ...extra });
 const chatScreen: ScreenRead = { package: 'com.whatsapp', nodes: [node(0, 'דנה'), node(1, '', { editable: true, clickable: false, desc: 'הקלדת הודעה', cls: 'EditText' }), node(2, 'שליחה'), node(3, '', { password: true, editable: true })] };
 const sentScreen: ScreenRead = { package: 'com.whatsapp', nodes: [node(0, 'דנה'), node(4, 'שלום דנה')] };
+
+test('the APK declares every permission it asks for, and never acts inside supervision or filter apps', async () => {
+  const declared: string[] = require('../app.json').expo.android.permissions;
+  for (const p of APK_RUNTIME_PERMISSIONS) expect(declared).toContain(p);
+  for (const pkg of ['com.google.android.apps.kids.familylink', 'com.netspark.mobile']) {
+    const c = new PhoneController(fakeNative([{ package: pkg, nodes: [node(0, 'כיבוי')] }]));
+    await c.read();
+    await expect(c.tap(0)).rejects.toThrow(/פיקוח|סינון/);
+  }
+});
 
 test('the screen is read as a numbered list without passwords', async () => {
   const c = new PhoneController(fakeNative([chatScreen]));

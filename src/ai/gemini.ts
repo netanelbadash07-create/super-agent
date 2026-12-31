@@ -147,7 +147,7 @@ export class GeminiEngine implements AiEngine {
           lastErr = err;
           if (err.kind === 'cancelled' || err.kind === 'auth' || err.kind === 'bad_request' || err.kind === 'blocked' || err.kind === 'no_key') throw err;
           if (err.kind === 'model_not_found') break;
-          if (err.kind === 'quota' && (err.retryAfterMs === 0 || err.retryAfterMs > 20000)) break; // try next model, don't wait long
+          if (err.kind === 'quota' && (err.retryAfterMs === 0 || err.retryAfterMs > 20000)) throw err; // the provider's quota: none of its models is tried
           if (!RETRYABLE.includes(err.kind) || attempt === this.cfg.maxRetries) break;
           const backoff = err.retryAfterMs || Math.min(8000, 1000 * 2 ** attempt) + Math.floor(Math.random() * 300);
           await this.cfg.sleep(backoff);

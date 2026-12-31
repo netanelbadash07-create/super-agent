@@ -25,12 +25,21 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: 'groq', name: 'Groq', kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', cost: 'free_limited', costNote: 'מסלול חינמי עם מגבלת בקשות לדקה וליום', needsKey: true, keyUrl: 'https://console.groq.com/keys', keyHint: 'gsk_…', keyPattern: /^gsk_[0-9A-Za-z]{20,}$/, defaultModel: 'llama-3.3-70b-versatile', jsonMode: true },
   { id: 'openrouter', name: 'OpenRouter', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', cost: 'free_limited', costNote: 'חינמי רק במודלים שהשם שלהם נגמר ב־:free', needsKey: true, keyUrl: 'https://openrouter.ai/keys', keyHint: 'sk-or-…', keyPattern: /^sk-or-[0-9A-Za-z-]{20,}$/, defaultModel: 'meta-llama/llama-3.3-70b-instruct:free' },
   { id: 'mistral', name: 'Mistral', kind: 'openai', baseUrl: 'https://api.mistral.ai/v1', cost: 'free_limited', costNote: 'מסלול ניסיון חינמי עם מגבלת בקשות', needsKey: true, keyUrl: 'https://console.mistral.ai/api-keys', keyHint: 'מפתח מ־Mistral', defaultModel: 'mistral-small-latest', jsonMode: true },
-  { id: 'cerebras', name: 'Cerebras', kind: 'openai', baseUrl: 'https://api.cerebras.ai/v1', cost: 'free_limited', costNote: 'מסלול חינמי מהיר עם מגבלת בקשות ליום', needsKey: true, keyUrl: 'https://cloud.cerebras.ai/', keyHint: 'csk-…', keyPattern: /^csk-[0-9A-Za-z]{20,}$/, defaultModel: 'llama-3.3-70b' },
+  { id: 'cerebras', name: 'Cerebras', kind: 'openai', baseUrl: 'https://api.cerebras.ai/v1', cost: 'paid', costNote: 'חסום בגלל עלות: לא נכנס לשרשרת אלא אם אישרת אותו בעצמך כגיבוי בתשלום', needsKey: true, keyUrl: 'https://cloud.cerebras.ai/', keyHint: 'csk-…', keyPattern: /^csk-[0-9A-Za-z]{20,}$/, defaultModel: 'llama-3.3-70b' },
   { id: 'sambanova', name: 'SambaNova', kind: 'openai', baseUrl: 'https://api.sambanova.ai/v1', cost: 'free_limited', costNote: 'מסלול חינמי עם מגבלת בקשות', needsKey: true, keyUrl: 'https://cloud.sambanova.ai/apis', keyHint: 'מפתח מ־SambaNova', defaultModel: 'Meta-Llama-3.3-70B-Instruct' },
   { id: 'nvidia', name: 'NVIDIA NIM', kind: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', cost: 'free_limited', costNote: 'קרדיטים חינמיים לניסיון; כשנגמרים מקבלים שגיאה ולא חיוב', needsKey: true, keyUrl: 'https://build.nvidia.com/', keyHint: 'nvapi-…', keyPattern: /^nvapi-[0-9A-Za-z_-]{20,}$/, defaultModel: 'meta/llama-3.3-70b-instruct' },
   { id: 'huggingface', name: 'Hugging Face', kind: 'openai', baseUrl: 'https://router.huggingface.co/v1', cost: 'free_limited', costNote: 'קרדיט חינמי קטן בכל חודש; כשנגמר מקבלים שגיאה ולא חיוב, כל עוד לא הוספת אמצעי תשלום', needsKey: true, keyUrl: 'https://huggingface.co/settings/tokens', keyHint: 'hf_…', keyPattern: /^hf_[0-9A-Za-z]{20,}$/, defaultModel: 'meta-llama/Llama-3.1-8B-Instruct' },
   { id: 'cohere', name: 'Cohere', kind: 'openai', baseUrl: 'https://api.cohere.ai/compatibility/v1', cost: 'free_limited', costNote: 'מפתח ניסיון חינמי (Trial) עם מגבלת בקשות וללא חיוב; כשנגמר מקבלים שגיאה ולא חיוב', needsKey: true, keyUrl: 'https://dashboard.cohere.com/api-keys', keyHint: 'מפתח Trial מ־Cohere', defaultModel: 'command-a-03-2025', fallbackModels: ['command-r-plus-08-2024', 'command-r-08-2024'], jsonMode: true },
   { id: 'cloudflare', name: 'Cloudflare Workers AI', kind: 'openai', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1', cost: 'free_limited', costNote: 'מכסה חינמית יומית. בכתובת צריך להחליף את ACCOUNT_ID במזהה החשבון שלך', needsKey: true, keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', keyHint: 'API token מ־Cloudflare', defaultModel: '@cf/openai/gpt-oss-120b', fallbackModels: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct'], noBrowser: true },
+  { id: 'zai', name: 'Z.ai (GLM Flash)', kind: 'openai', baseUrl: 'https://api.z.ai/api/paas/v4', cost: 'free_limited', costNote: 'מודלי Flash בחינם עם מגבלת בקשות. שאר המודלים בתשלום ולא נבחרים', needsKey: true, keyUrl: 'https://z.ai/manage-apikey/apikey-list', keyHint: 'מפתח מ־Z.ai', defaultModel: 'glm-4.7-flash', fallbackModels: ['glm-4.5-flash'] },
+  { id: 'agnes', name: 'Agnes AI', kind: 'openai', baseUrl: 'https://apihub.agnes-ai.com/v1', cost: 'free_limited', costNote: 'agnes-3.0-flash חינמי כרגע, עם מגבלת בקשות לדקה', needsKey: true, keyUrl: 'https://platform.agnes-ai.com', keyHint: 'מפתח מ־Agnes', defaultModel: 'agnes-3.0-flash' },
+  { id: 'clod', name: 'CLōD', kind: 'openai', baseUrl: 'https://api.clod.io/v1', cost: 'free_limited', costNote: 'בלי כרטיס אשראי: 50 בקשות ביום במודלים החינמיים; בסוף המכסה שגיאה ולא חיוב', needsKey: true, keyUrl: 'https://app.clod.io/', keyHint: 'מפתח מ־CLōD', defaultModel: 'clod/gemma-4-31b-it' },
+  { id: 'unorouter', name: 'UnoRouter', kind: 'openai', baseUrl: 'https://api.unorouter.com/v1', cost: 'free_limited', costNote: 'בלי כרטיס: רק מודלים שמסתיימים ב־:free, בקשה אחת בדקה לכל מודל', needsKey: true, keyUrl: 'https://unorouter.com/en/register', keyHint: 'מפתח מ־UnoRouter', defaultModel: 'gpt-oss-120b:free' },
+  { id: 'requesty', name: 'Requesty', kind: 'openai', baseUrl: 'https://router.requesty.ai/v1', cost: 'free_limited', costNote: 'בלי כרטיס: המודלים החינמיים עובדים עם יתרה אפס, עד 200 בקשות ביום', needsKey: true, keyUrl: 'https://app.requesty.ai/sign-up', keyHint: 'מפתח מ־Requesty', defaultModel: 'google/gemma-4-31b-it', fallbackModels: ['nvidia/nemotron-3-ultra-550b-a55b'] },
+  { id: 'anyapi', name: 'AnyAPI', kind: 'openai', baseUrl: 'https://api.anyapi.ai/v1', cost: 'free_limited', costNote: 'בלי כרטיס: מכסה יומית במודלים שמסתיימים ב־:free', needsKey: true, keyUrl: 'https://dash.anyapi.ai/?page=api-keys', keyHint: 'מפתח מ־AnyAPI', defaultModel: 'qwen/qwen3.8-27b:free', fallbackModels: ['inclusionai/ling-3.0-flash-fin:free'] },
+  { id: 'merkium', name: 'Merkium', kind: 'openai', baseUrl: 'https://chat.merkium.nl/api/v1', cost: 'free_limited', costNote: 'בלי כרטיס: charon ו־neptune חינמיים, 30 בקשות בדקה', needsKey: true, keyUrl: 'https://chat.merkium.nl/', keyHint: 'מפתח מ־Merkium', defaultModel: 'charon-1.2', fallbackModels: ['neptune-1.1'] },
+  { id: 'opencode', name: 'OpenCode Zen', kind: 'openai', baseUrl: 'https://opencode.ai/zen/v1', cost: 'paid', costNote: 'חסום בגלל עלות: מפתח API דורש פרטי חיוב, והמודלים החינמיים פתוחים רק בתוך אפליקציית OpenCode', needsKey: true, keyUrl: 'https://opencode.ai/auth', keyHint: 'מפתח מ־OpenCode', defaultModel: 'big-pickle' },
+  { id: 'siliconflow', name: 'SiliconFlow', kind: 'openai', baseUrl: 'https://api.siliconflow.com/v1', cost: 'paid', costNote: 'חסום בגלל עלות: לא נכנס לשרשרת אלא אם אישרת אותו בעצמך כגיבוי בתשלום', needsKey: true, keyUrl: 'https://cloud.siliconflow.com/account/ak', keyHint: 'sk-…', defaultModel: 'Qwen/Qwen2.5-7B-Instruct' },
   { id: 'kilo', name: 'Kilo Gateway (בלי מפתח)', kind: 'openai', baseUrl: 'https://ai-gateway.kilo.ai/api/v1', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון, רק במודלים החינמיים, עד 200 בקשות בשעה. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'kilo-auto/free' },
   { id: 'pollinations', name: 'Pollinations (בלי מפתח)', kind: 'openai', baseUrl: 'https://text.pollinations.ai/openai', cost: 'free_limited', costNote: 'חינמי בלי מפתח ובלי חשבון: בקשה אחת בכל 45 שניות ועד 100 ביום, ובקשות קצרות בלבד. מה שנשלח עובר לשרת שלהם', needsKey: false, keyless: true, defaultModel: 'openai-fast', maxPromptChars: 15000, minIntervalMs: 45000 },
   { id: 'pollinations_key', name: 'Pollinations (מפתח sk_)', kind: 'openai', baseUrl: 'https://gen.pollinations.ai/v1', cost: 'free_limited', costNote: 'מפתח חינמי בלי כרטיס אשראי: המפתח הראשון מקבל יתרת ניסיון חינמית, ויש מודלים עם תג Free. כשהיתרה נגמרת מקבלים שגיאה ולא חיוב. עובד גם מהאתר וגם ליצירת תמונות', needsKey: true, keyUrl: 'https://enter.pollinations.ai/keys', keyHint: 'sk_…', keyPattern: /^sk_[0-9A-Za-z_-]{16,}$/, defaultModel: 'openai/gpt-5.4-nano', fallbackModels: ['mistralai/mistral-small-4', 'openai/gpt-5-nano'] },
@@ -104,7 +113,7 @@ async function post(cfg: HttpCfg, url: string, headers: Record<string, string>, 
     }
     let json: any = null;
     try { json = await res.json(); } catch { json = null; }
-    if (!res.ok) { const err = classify(res.status, json, cfg.provider.name); report(false, err.kind); throw err; }
+    if (!res.ok) { const err = classify(res.status, json, cfg.provider.name); const after = Number(res.headers?.get?.('retry-after')); if (after > 0) err.retryAfterMs = after * 1000; report(false, err.kind); throw err; }
     report(true, null);
     return json;
   } finally { clearTimeout(timer); cfg.signal?.removeEventListener?.('abort', onAbort); }
@@ -150,7 +159,8 @@ async function eachModel(cfg: HttpCfg, run: (model: string) => Promise<GenerateR
   for (const m of models) {
     try { return await run(m); } catch (e: any) {
       last = e;
-      if (!(e instanceof AiError) || e.kind === 'cancelled' || e.kind === 'auth' || e.kind === 'no_key' || e.kind === 'network') throw e;
+      // A used-up quota or balance belongs to the whole provider: none of its other models is tried.
+      if (!(e instanceof AiError) || e.kind === 'cancelled' || e.kind === 'quota' || e.kind === 'payment' || e.kind === 'auth' || e.kind === 'no_key' || e.kind === 'network') throw e;
     }
   }
   throw last;
@@ -344,8 +354,19 @@ export function listUnprovenBackups(list: ProviderConfig[], primaryId: string, f
   return full.filter((c) => c.id !== firstId && !freshProvenIds.has(c.id));
 }
 
+/** A provider whose quota or balance ran out is fenced off for a while, so the chain goes straight to the next one.
+ *  The app keeps one shared store, so the fence holds from one message to the next. */
+export type Fences = Map<string, number>;
+export const providerFences: Fences = new Map();
+const fenceId = (c: ProviderConfig) => `${c.id}|${c.key}`;
+function fence(store: Fences, c: ProviderConfig, err: AiError) {
+  if (err.kind !== 'quota' && err.kind !== 'payment') return;
+  const ms = err.retryAfterMs || (err.kind === 'payment' ? 6 * 3600_000 : 10 * 60_000);
+  store.set(fenceId(c), Date.now() + Math.min(Math.max(ms, 30_000), 24 * 3600_000));
+}
+
 export class ChainEngine implements AiEngine {
-  constructor(private chain: ProviderConfig[], private o: EngineOpts & { skippedUnproven?: string[] } = {}) {}
+  constructor(private chain: ProviderConfig[], private o: EngineOpts & { skippedUnproven?: string[]; fences?: Fences } = {}) {}
   get models() { return this.chain.flatMap((c) => c.models); }
   get primary() { return this.chain[0]; }
   async generate(req: GenerateRequest): Promise<GenerateResult> {
@@ -354,11 +375,15 @@ export class ChainEngine implements AiEngine {
     // Web search is built into Gemini only: send it there when Gemini is on.
     const list = req.builtinTools?.length && !req.tools?.length ? [...this.chain.filter((c) => c.id === 'gemini'), ...this.chain.filter((c) => c.id !== 'gemini')] : this.chain;
     const failures: { c: ProviderConfig; err: AiError }[] = [];
-    for (const c of list) {
-      try { return await makeEngine(c, this.o).generate(req); } catch (e: any) {
+    // Fenced providers wait their turn. When every one is fenced they are all tried anyway, so there is never a dead end.
+    const fences = this.o.fences ?? new Map<string, number>();
+    const open = list.filter((c) => (fences.get(fenceId(c)) ?? 0) <= Date.now());
+    for (const c of open.length ? open : list) {
+      try { const r = await makeEngine(c, this.o).generate(req); fences.delete(fenceId(c)); return r; } catch (e: any) {
         const err = e instanceof AiError ? e : new AiError('unknown', String(e?.message ?? e), 0, 0, c.id);
         last = err;
         if (err.kind === 'cancelled' || (!FALLBACK_KINDS.includes(err.kind) && !(err.kind === 'auth' && list.length > 1))) throw err;
+        fence(fences, c, err);
         failures.push({ c, err });
       }
     }
@@ -424,6 +449,8 @@ export async function testProvider(c: ProviderConfig, fetchImpl?: typeof fetch):
   try {
     const r = await makeEngine(c, { fetchImpl, timeoutMs: 30000 }).generate({ contents: [{ role: 'user', parts: [{ text: 'Reply with the single Hebrew word: תקין' }] }], maxOutputTokens: 30, temperature: 0 });
     const ms = Date.now() - t0;
+    // Proof for the chain is a live answer in Hebrew; an answer in another language does not count.
+    if (!/[\u0590-\u05FF]/.test(r.text)) return { ok: false, model: r.model, latencyMs: ms, models, text: `${p.name} ענה, אבל לא בעברית ("${r.text.slice(0, 40)}"), ולכן הוא לא נכנס לשרשרת. אפשר לבחור מודל אחר ולבדוק שוב.` };
     return { ok: true, model: r.model, latencyMs: ms, models, text: `מחובר. המודל ${r.model} ענה "${r.text.slice(0, 40)}" תוך ${(ms / 1000).toFixed(1)} שניות${models?.length ? `. ${models.length} מודלים זמינים במפתח הזה` : ''}.` };
   } catch (e: any) {
     const err = e instanceof AiError ? e : new AiError('unknown', String(e?.message ?? e), 0, 0, p.name);
