@@ -4,6 +4,7 @@ import { Card, P, Button, Badge } from './kit';
 import { device, initServices } from '../core/services';
 import { ANDROID_LIMITS } from '../core/androidLimits';
 import { lastBackgroundRun } from '../core/backgroundTick';
+import { APK_PHONE_PERMISSIONS } from '../core/phoneControlGuard';
 
 /** Turning phone control on, and what Android does and doesn't allow. */
 export function PhoneControlCard() {
@@ -22,7 +23,8 @@ export function PhoneControlCard() {
   const available = !!c?.available;
   return (
     <Card title="שליטה בטלפון" right={<Badge text={!available ? 'לא זמין כאן' : on ? 'פעיל' : 'כבוי'} tone={!available ? 'neutral' : on ? 'good' : 'warn'} />}>
-      <P dim>כשזה פעיל, הסוכן יכול לקרוא את המסך, לפתוח אפליקציות, ללחוץ, להקליד ולגלול באפליקציות אחרות. כל לחיצה והקלדה מחכה קודם לאישור שלך.</P>
+      <P dim>כשזה פעיל, הסוכן יכול לקרוא את המסך, לפתוח אפליקציות, ללחוץ, להקליד ולגלול באפליקציות אחרות. כל פעולה רגישה (שליחה, חיוג, מחיקה, תשלום, הגדרות, לחיצה והקלדה) עוצרת לאישור שלך.</P>
+      <P dim>הרשאות APK במעקב: {APK_PHONE_PERMISSIONS.length} (שליטת מסך: {on ? 'מאושרת' : 'חסרה'} · שימוש באפליקציות: {usage ? 'מאושרת' : 'חסרה'} · התראות: {notif ? 'מאושרות' : 'חסרות'}).</P>
       {!available ? <P dim>{Platform.OS === 'web' ? 'באתר אין שליטה בטלפון: דפדפן לא מרשה לאתר לגעת באפליקציות אחרות. זה עובד רק באפליקציה שמותקנת בטלפון.' : 'רכיב השליטה לא נמצא באפליקציה המותקנת. צריך להתקין את הגרסה האחרונה מהקישור, מעל הקיימת.'}</P> : on
         ? <P>פעיל. אפשר לבקש בצ׳אט למשל: "תפתח את WhatsApp ותכתוב לדנה שאני מאחרת".</P>
         : <View style={{ gap: 6 }}>
