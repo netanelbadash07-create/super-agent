@@ -105,7 +105,7 @@ export function AllKeysCard() {
             <P style={{ flex: 1 }}>{maskKey(r.key)}</P>
             {r.provider ? <Badge text={providerInfo(r.provider)?.name ?? r.provider} tone="good" /> : <Badge text="איזה שירות?" tone="warn" />}
           </Row>
-          {r.status?.tone !== 'good' && (!r.provider || r.candidates.length > 1) ? <Row>{r.candidates.slice(0, 9).map((id) => <Chip key={id} text={providerInfo(id)?.name ?? id} active={r.provider === id} onPress={() => choose(i, id)} />)}</Row> : null}
+          {r.status?.tone !== 'good' && (!r.provider || r.candidates.length > 1) ? <Row>{r.candidates.slice(0, 20).map((id) => <Chip key={id} text={providerInfo(id)?.name ?? id} active={r.provider === id} onPress={() => choose(i, id)} />)}</Row> : null}
           {r.status ? <P style={{ color: toneColor(r.status.tone) }}>{r.status.text}</P> : null}
         </View>
       ))}
@@ -120,6 +120,7 @@ export function AllKeysCard() {
         <P dim>כל הכפתורים פותחים את דף המפתחות של השירות עצמו. בכולם יש מסלול חינמי, חוץ מאלה שמסומנים בתשלום.</P>
         {keyed.map((p) => <Row key={p.id} style={{ justifyContent: 'space-between' }}>
           <P style={{ flex: 1 }}>{p.name}{p.cost === 'paid' ? ' (בתשלום)' : ''}</P>
+          {p.cost !== 'paid' ? <Button small kind="quiet" title="שים מפתח" onPress={() => { setText((t) => `${t.trim() ? `${t.trim()}\n` : ''}${p.id}: `); setMsg({ tone: 'warn', text: `יוצרים מפתח אצל ${p.name}, מדביקים אותו אחרי "${p.id}:" בשדה למעלה ולוחצים "שמירה ובדיקה".` }); }} /> : null}
           <Button small kind="ghost" title="ליצירת מפתח" onPress={() => Linking.openURL(p.keyUrl!).catch(() => setMsg({ tone: 'bad', text: 'לא הצלחתי לפתוח את הקישור בדפדפן.' }))} />
         </Row>)}
         <P>תמונות אמיתיות:</P>

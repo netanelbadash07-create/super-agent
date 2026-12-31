@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { View, AppState, Platform } from 'react-native';
+import { View, AppState, Platform, PermissionsAndroid } from 'react-native';
 import { Card, P, Button, Badge } from './kit';
 import { device, initServices } from '../core/services';
 import { ANDROID_LIMITS } from '../core/androidLimits';
 import { lastBackgroundRun } from '../core/backgroundTick';
-import { APK_PHONE_PERMISSIONS } from '../core/phoneControlGuard';
+import { APK_PHONE_PERMISSIONS, APK_RUNTIME_PERMISSIONS } from '../core/phoneControlGuard';
 
 /** Turning phone control on, and what Android does and doesn't allow. */
 export function PhoneControlCard() {
@@ -21,10 +21,23 @@ export function PhoneControlCard() {
     return () => sub.remove();
   }, [c]);
   const available = !!c?.available;
+  const [granted, setGranted] = useState('');
+  const grantAll = async () => {
+    try {
+      // Android skips names this version doesn't know; each one is still her own choice in the system dialog.
+      const r: Record<string, string> = await PermissionsAndroid.requestMultiple(APK_RUNTIME_PERMISSIONS as any);
+      const ok = Object.values(r).filter((v) => v === 'granted').length;
+      setGranted(`אושרו ${ok} מתוך ${APK_RUNTIME_PERMISSIONS.length} הרשאות. מה שלא אושר אפשר לאשר בהגדרות Android › אפליקציות › SUPER AGENT.`);
+    } catch (e: any) { setGranted(`לא הצלחתי לבקש הרשאות: ${e?.message ?? e}`); }
+  };
   return (
     <Card title="שליטה בטלפון" right={<Badge text={!available ? 'לא זמין כאן' : on ? 'פעיל' : 'כבוי'} tone={!available ? 'neutral' : on ? 'good' : 'warn'} />}>
       <P dim>כשזה פעיל, הסוכן יכול לקרוא את המסך, לפתוח אפליקציות, ללחוץ, להקליד ולגלול באפליקציות אחרות. כל פעולה רגישה (שליחה, חיוג, מחיקה, תשלום, הגדרות, לחיצה והקלדה) עוצרת לאישור שלך.</P>
       <P dim>הרשאות APK במעקב: {APK_PHONE_PERMISSIONS.length} (שליטת מסך: {on ? 'מאושרת' : 'חסרה'} · שימוש באפליקציות: {usage ? 'מאושרת' : 'חסרה'} · התראות: {notif ? 'מאושרות' : 'חסרות'}).</P>
+      {available ? <View style={{ gap: 4 }}>
+        <Button small title="לאשר את כל ההרשאות" onPress={grantAll} />
+        {granted ? <P dim>{granted}</P> : null}
+      </View> : null}
       {!available ? <P dim>{Platform.OS === 'web' ? 'באתר אין שליטה בטלפון: דפדפן לא מרשה לאתר לגעת באפליקציות אחרות. זה עובד רק באפליקציה שמותקנת בטלפון.' : 'רכיב השליטה לא נמצא באפליקציה המותקנת. צריך להתקין את הגרסה האחרונה מהקישור, מעל הקיימת.'}</P> : on
         ? <P>פעיל. אפשר לבקש בצ׳אט למשל: "תפתח את WhatsApp ותכתוב לדנה שאני מאחרת".</P>
         : <View style={{ gap: 6 }}>

@@ -2,7 +2,7 @@ import type { Db } from '../db/types';
 import * as repo from '../db/repo';
 import type { AiEngine } from '../ai/gemini';
 import { roleById } from '../agent/roles';
-import { parseFileBlocks, staticCheck, securityCheck, runtimeIssues, bundle, TEST_HARNESS, type GenFile, type RuntimeReport, type StaticIssue } from './files';
+import { parseFileBlocks, staticCheck, securityCheck, runtimeIssues, bundle, TEST_HARNESS, LIMITS, type GenFile, type RuntimeReport, type StaticIssue } from './files';
 
 export interface BuilderDeps {
   db: Db;
@@ -112,6 +112,7 @@ const TECH_RULES = `כללים טכניים מחייבים:
 - מובייל קודם: בדוק רוחב 360px ללא גלילה אופקית, התאם גם לטאבלט/דסקטופ עם breakpoints, שמור על אזורי לחיצה נוחים, ואל תכווץ מסך דסקטופ לטלפון.
 - גרפים ומדדים חייבים להציג נתונים עקביים עם הרשומות במוצר; השתמש ב־SVG או CSS כשצריך המחשה, עם תוויות וערכים קריאים. אין גרפים דקורטיביים חסרי משמעות או נתונים שמוצגים כנתוני אמת כשאלה נתוני דוגמה.
 - השתמש בפרטי UI איכותיים ומדויקים: אייקונים עקביים (SVG), ריווח מאוזן, קווי הפרדה, משטחים, מצבי אינטראקציה ומשוב ברור. שמור על נגישות, ניגודיות ותמיכה ב־prefers-reduced-motion.
+- כל מסך ורכיב חתימה מסומנים ב־index.html עצמו (data-product-screen / data-product-signature), לא רק ב־JavaScript. מעבר בין מסכים נעשה בהחלפת class (למשל .screen:not(.is-active){display:none}); על אלמנט מסומן אסור לשים את המאפיין hidden, aria-hidden="true" או style="display:none", כי הבדיקה תחשיב אותו כחסר.
 - קוד מלא ושלם בכל קובץ. אסור לכתוב TODO או "שאר הקוד".`;
 
 
@@ -767,7 +768,7 @@ export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, fi
     const qaPrompt = `בדוק את הקוד מול קריטריוני ההצלחה וגם בצע ביקורת מוצר ועיצוב קפדנית (רף מעבר ${QUALITY_SCORE_BAR}/10 בכל מדד). בדוק שהאפליקציה באמת ייחודית לסוג המוצר, שהמסכים אינם וריאציות של אותה תבנית, ושיש בה זרימות ופעולות אמיתיות. בדוק אחד-אחד שכל layout, signature_element ו־screens[].unique_elements שהוגדרו באפיון קיבלו מימוש חזותי והתנהגותי בקוד. זהה פער בין העיצוב שהובטח לבין מה שבאמת נבנה. דווח על בעיות קונקרטיות ולא על העדפות אישיות.\n${VISUAL_FINISH_CONTRACT}\n\nרף בדיקה מקצועי: דוגמאות הייחוס הן מדד לגימור חזותי בלבד ואינן מקור לאפיון, למסכים או לפיצ'רים. בדוק שהמוצר נבנה לפי בקשת המשתמש בלבד, ושלא הועתקו ממנו תוכן או מבנה מוצרי. בדוק שהמוצר נראה כמו מוצר מסחרי שעבר עבודת מעצב ומתכנת מנוסים, ולא כמו דמו גנרי. בדוק היררכיית מידע, טיפוגרפיה, עקביות ריווח, איכות אייקונים, גרפים/טבלאות רלוונטיים, מצבי hover/focus/empty/error/success, משוב לפעולות, תוכן אמין ומיקרו-אינטראקציות. בדוק בנפרד שהממשק שלם ברוחב 360px ללא גלילה אופקית, ושיש התאמה למסכים רחבים. במערכת ניהול פרויקטים בדוק שמדדים, גרפים, עומסי צוות, אבני דרך ופעילות מוצגים רק אם הם משרתים את האפיון ובאופן עשיר וקריא; במוצר פיננסי בדוק תיק, ביצועים, החזקות וניווט מובייל ברמה פרימיום. אלה רפי גימור בלבד, לא תבניות. אם האפליקציה נראית כמו CRUD בסיסי, גריד כרטיסים גנרי או מסך טופס פשוט במקום מוצר שלם, החזר בעיות major עם הוראות תיקון מדויקות.\n${runtimeSummary}\n${auditSummary}
 אפיון מוצר: ${JSON.stringify({ product_type: spec.product_type, core_value: spec.core_value, primary_workflow: spec.primary_workflow, navigation: spec.navigation, visual_direction: spec.visual_direction, screens: spec.screens, design: spec.design, external_requirements: spec.external_requirements ?? [] })}\nקריטריוני הצלחה: ${JSON.stringify(spec.success_criteria)}
 קבצים:
-${files.map((f) => `--- ${f.path}\n${f.content.slice(0, 40000)}`).join('\n')}
+${files.map((f) => `--- ${f.path}\n${f.content.slice(0, LIMITS.maxFileBytes)}`).join('\n')}
 דרג בכנות מ־1 עד 10 כל אחד מ־5 המדדים (רף מעבר ${QUALITY_SCORE_BAR}): originality (מקוריות), design (עיצוב וגימור), completeness (שלמות זרימות), interaction (אינטראקציה ומשוב), mobile (מובייל 360px).
 החזר JSON תקין בלבד (בתוך מחרוזות בעברית השתמש בגרשיים ״ או בגרש בודד ולא במירכאות כפולות " לא מוברחות): {"summary":"...","scores":{"originality":8,"design":8,"completeness":8,"interaction":8,"mobile":8},"design_fixes":["הוראת תיקון CSS/קומפוזיציה מדויקת אם עיצוב או מובייל מתחת ל־8"],"issues":[{"severity":"critical|major|minor","file":"...","message":"..."}]}. אם המסכים נראים גנריים או כל מדד מתחת ל־${QUALITY_SCORE_BAR}, זהה בדיוק מה חסר ואיזה שינוי קונקרטי ב־styles.css/index.html/app.js יעלה את הציון ל־${QUALITY_SCORE_BAR}+.`;
     let j: any;

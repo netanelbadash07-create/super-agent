@@ -53,6 +53,9 @@ export const BUTTON_HE: Record<SystemButton, string> = { back: 'חזרה', home:
 /** Apps that hold money, codes or passwords: the agent may look but never taps or types there. */
 const SENSITIVE = /bank|pay(?!ground)|wallet|leumi|hapoalim|discount|mizrahi|fibi|jerusalem\.bank|isracard|cal\.|\.cal|max\.|maxit|leumicard|\bbit\b|com\.bit|paybox|pepper|crypto|binance|coinbase|kraken|etoro|interactivebrokers|authenticator|authy|1password|bitwarden|lastpass|keepass|dashlane|keychain|passwords|gov\.il|mygov/i;
 export const isSensitiveApp = (pkg: string) => SENSITIVE.test(pkg);
+/** Parental control and internet filter apps: the agent never taps or types there, so their supervision can't be got around. */
+const SUPERVISION = /familylink|kids\.supervision|parental|parentcontrol|qustodio|safekids|nortonfamily|bark\.|screentime|netfree|netspark|rimon|etrog|meshimer|livigent|securly|goguardian|mobicip/i;
+export const isSupervisionApp = (pkg: string) => SUPERVISION.test(pkg);
 
 export class PhoneController {
   last: ScreenRead | null = null;
@@ -90,6 +93,7 @@ export class PhoneController {
   private guard(index: number): ScreenNode {
     if (!this.last) throw new Error('קודם צריך לקרוא את המסך (phone_read_screen).');
     if (isSensitiveApp(this.last.package)) throw new Error(`זו אפליקציה של כסף, קודים או סיסמאות (${this.last.package}). SUPER AGENT לא לוחץ ולא מקליד בה. את הפעולה הזאת עושים בעצמך.`);
+    if (isSupervisionApp(this.last.package)) throw new Error(`זו אפליקציית פיקוח הורי או סינון (${this.last.package}). SUPER AGENT לא לוחץ ולא מקליד בה.`);
     const n = this.last.nodes.find((x) => x.i === index);
     if (!n) throw new Error(`אין פריט מספר ${index} במסך האחרון שנקרא. כדאי לקרוא את המסך שוב.`);
     return n;
