@@ -12,4 +12,7 @@ test('generated styles get the phone layout floor once, and the app design stays
   const [css] = withLayoutGuard(withLayoutGuard([{ path: 'styles.css', content: 'body{margin:0}' }]));
   expect(css.content.split('sa-layout-guard')).toHaveLength(2);
   expect(css.content.endsWith('body{margin:0}')).toBe(true);
+  // A row of fixed min-width cards must not push a 360px phone sideways.
+  expect(css.content).toContain('@media (max-width:480px){body *{min-width:0!important');
+  expect(css.content).toContain('overflow-x:clip');
 });

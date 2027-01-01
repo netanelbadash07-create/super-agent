@@ -462,7 +462,8 @@ export function parseQualityScores(raw: any): QualityScores | undefined {
 
 /** Enforce the >= 8 bar across all 5 quality dimensions without weakening the rubric. */
 export function qualityScoreIssues(scores: QualityScores | undefined, designFixes: string[] = []): StaticIssue[] {
-  if (!scores) return [];
+  // No scorecard means the >= 8 bar was never measured; that is a blocking gap, not a pass.
+  if (!scores) return [{ severity: 'major', file: '*', message: `דוח ה־QA חסר ציוני איכות בחמישה מדדים; אי אפשר לאשר מוצר בלי מדידה מול רף ${QUALITY_SCORE_BAR}/10` }];
   const issues: StaticIssue[] = [];
   const keys: (keyof QualityScores)[] = ['originality', 'design', 'completeness', 'interaction', 'mobile'];
   for (const k of keys) {
@@ -495,10 +496,18 @@ export function auditDesignCraft(spec: Spec, files: GenFile[]): DesignCraftAudit
   const svgCount = (html.match(/<svg\b/gi) ?? []).length;
   const norm = (v?: string) => String(v ?? '').trim().toLowerCase();
   const lowerCss = fullCss.toLowerCase();
-  const primary = norm(spec.design?.primary);
-  const background = norm(spec.design?.background);
-  const usesPlannedPrimary = !primary || lowerCss.includes(primary);
-  const usesPlannedBackground = !background || lowerCss.includes(background);
+  // #fff and #ffffff are the same planned color; accept either spelling.
+  const colorPresent = (v?: string) => {
+    const c = norm(v);
+    if (!c) return true;
+    if (lowerCss.includes(c)) return true;
+    const m = c.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/);
+    if (m) return lowerCss.includes(`#${m[1]}${m[1]}${m[2]}${m[2]}${m[3]}${m[3]}`);
+    const m6 = c.match(/^#([0-9a-f])\1([0-9a-f])\2([0-9a-f])\3$/);
+    return !!m6 && lowerCss.includes(`#${m6[1]}${m6[2]}${m6[3]}`);
+  };
+  const usesPlannedPrimary = colorPresent(spec.design?.primary);
+  const usesPlannedBackground = colorPresent(spec.design?.background);
 
   const findings: string[] = [];
   if (cssVarCount < 6) findings.push(`חסרים design tokens ב־CSS (נמצאו ${cssVarCount} משתני --*; נדרשים לפחות 6 לצבעים, משטחים, טיפוגרפיה, ריווח ורדיוסים)`);
@@ -514,6 +523,15 @@ export function auditDesignCraft(spec: Spec, files: GenFile[]): DesignCraftAudit
     cssBytes, rulesetCount, cssVarCount, mediaQueryCount, interactiveStateCount,
     hasReducedMotion, svgCount, usesPlannedPrimary, usesPlannedBackground, findings,
   };
+}
+
+/** Measured design-craft findings gate QA: a shallow CSS system cannot pass on model scores alone. */
+export function designAuditIssues(audit: DesignCraftAudit): StaticIssue[] {
+  return audit.findings.map((message) => ({
+    severity: 'major' as const,
+    file: /SVG/.test(message) ? 'index.html' : 'styles.css',
+    message: `ביקורת עיצוב מדודה: ${message}`,
+  }));
 }
 
 /** Derive an executable, product-specific CSS token & DOM contract blueprint directly from spec (zero shared templates). */
@@ -657,8 +675,8 @@ ${spec.screens.map((s) => `חובה להגדיר מסך "${s.name}" (מטרה: $
 }
 
 /** Phone layout floor for every generated app: long select options and flex or grid children may shrink instead of
- *  pushing the page sideways. Zero specificity (:where), so the app's own design always wins. */
-const LAYOUT_GUARD = '/* sa-layout-guard */\n:where(*,*::before,*::after){box-sizing:border-box}\n:where(body *){min-width:0}\n:where(select,input,textarea,img,svg,video,canvas,table){max-width:100%}\n';
+ *  pushing the page sideways. Zero specificity (:where) on desktop; on phones min-width is forced to 0, because a row of fixed min-width cards (3x120px) pushed a 360px page 48px sideways. */
+const LAYOUT_GUARD = '/* sa-layout-guard */\n:where(*,*::before,*::after){box-sizing:border-box}\n:where(html,body){max-width:100%;overflow-x:clip}\n:where(body *){min-width:0}\n:where(select,input,textarea,img,svg,video,canvas,table){max-width:100%}\n@media (max-width:480px){body *{min-width:0!important;max-width:100%}}\n';
 export function withLayoutGuard(files: GenFile[]): GenFile[] {
   return files.map((f) => (f.path === 'styles.css' && !f.content.includes('/* sa-layout-guard */') ? { ...f, content: LAYOUT_GUARD + f.content } : f));
 }
@@ -740,6 +758,28 @@ export function dataPersistenceIssues(spec: Pick<Spec, 'data'>, runtime: Runtime
   if (!spec.data.length || !runtime?.done || (runtime.interactionStorageWrites ?? 0) > 0) return [];
   return [{ severity: 'major', file: '*', message: 'האפיון כולל נתונים, אבל בדיקת הריצה לא זיהתה שמירה ל־localStorage' }];
 }
+/** A QA report is complete only with a summary, a typed findings list and the full 5-axis scorecard. */
+function validateQaReport(j: any, files: GenFile[]): QualityScores {
+  if (typeof j?.summary !== 'string' || !j.summary.trim()) {
+    throw new Error('דוח ה־QA חסר סיכום ביקורת תקין');
+  }
+  if (!Array.isArray(j?.issues)) {
+    throw new Error('דוח ה־QA חסרה רשימת ממצאים תקינה');
+  }
+  if (j.issues.some((item: any) => !item || !['critical', 'major', 'minor'].includes(item.severity) || typeof item.message !== 'string' || !item.message.trim() || (item.file !== undefined && typeof item.file !== 'string'))) {
+    throw new Error('דוח ה־QA מכיל ממצא בפורמט לא תקין');
+  }
+  const knownFiles = new Set(files.map((file) => file.path));
+  if (j.issues.some((item: any) => item.file !== undefined && item.file !== '*' && !knownFiles.has(item.file))) {
+    throw new Error('דוח ה־QA מפנה לקובץ שאינו קיים בפרויקט');
+  }
+  const scores = parseQualityScores(j.scores);
+  if (!scores) {
+    throw new Error(`דוח ה־QA חסר ציוני איכות בחמישה מדדים; אי אפשר לאשר מוצר בלי מדידה מול רף ${QUALITY_SCORE_BAR}/10`);
+  }
+  return scores;
+}
+
 export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, files: GenFile[]): Promise<QaReport> {
   const issues = staticCheck(files);
   issues.push(...implementationContractIssues(spec, files));
@@ -762,13 +802,14 @@ export async function runQa(deps: BuilderDeps, projectId: number, spec: Spec, fi
     }
   }
   const designAudit = auditDesignCraft(spec, files);
+  issues.push(...designAuditIssues(designAudit));
   let review = '';
   let scores: QualityScores | undefined;
   let designFixes: string[] | undefined;
   try {
     const qa = roleById('qa')!;
     const runtimeSummary = runtime
-      ? `ריצה: ${runtime.buttons} כפתורים (${runtime.effectiveClicks ?? 0} משפיעים, ${runtime.inertButtons ?? 0} ללא השפעה), ${runtime.interactionStorageWrites ?? 0} כתיבות localStorage, גלילה אופקית: ${runtime.horizontalOverflow ? `כן (${runtime.overflowPx ?? 0}px)` : 'לא'}`
+      ? `ריצה: ${runtime.buttons} כפתורים (${runtime.effectiveClicks ?? 0} משפיעים, ${runtime.inertButtons ?? 0} ללא השפעה), ${runtime.interactionStorageWrites ?? 0} כתיבות localStorage, גלילה אופקית: ${runtime.horizontalOverflow ? `כן (${runtime.overflowPx ?? 0}px)` : 'לא'}, אזורי לחיצה קטנים מ־36px: ${runtime.smallTapTargets ?? 0}`
       : 'ריצה: לא זמינה';
     const auditSummary = `מדידת CSS ועיצוב: ${designAudit.cssBytes} בתים, ${designAudit.rulesetCount} כללי CSS, ${designAudit.cssVarCount} משתני --*, ${designAudit.mediaQueryCount} @media, ${designAudit.interactiveStateCount} מצבי אינטראקציה, ${designAudit.svgCount} SVG.` +
       (designAudit.findings.length ? ` חוסרים מדודים: ${designAudit.findings.join(' | ')}` : ' כל בדיקות ה־CSS הבסיסיות קיימות.');
@@ -779,29 +820,23 @@ ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, LIMITS.maxFileBytes)}`).
 דרג בכנות מ־1 עד 10 כל אחד מ־5 המדדים (רף מעבר ${QUALITY_SCORE_BAR}): originality (מקוריות), design (עיצוב וגימור), completeness (שלמות זרימות), interaction (אינטראקציה ומשוב), mobile (מובייל 360px).
 החזר JSON תקין בלבד (בתוך מחרוזות בעברית השתמש בגרשיים ״ או בגרש בודד ולא במירכאות כפולות " לא מוברחות): {"summary":"...","scores":{"originality":8,"design":8,"completeness":8,"interaction":8,"mobile":8},"design_fixes":["הוראת תיקון CSS/קומפוזיציה מדויקת אם עיצוב או מובייל מתחת ל־8"],"issues":[{"severity":"critical|major|minor","file":"...","message":"..."}]}. אם המסכים נראים גנריים או כל מדד מתחת ל־${QUALITY_SCORE_BAR}, זהה בדיוק מה חסר ואיזה שינוי קונקרטי ב־styles.css/index.html/app.js יעלה את הציון ל־${QUALITY_SCORE_BAR}+.`;
     let j: any;
+    let qaRetryReason = '';
     for (let qaTry = 0; qaTry < 2; qaTry++) {
       const res = await roleEng(deps, 'qa').generate({
         system: qa.system, json: true, temperature: 0.1, maxOutputTokens: 6000,
-        contents: [{ role: 'user', parts: [{ text: qaTry === 0 ? qaPrompt : `${qaPrompt}\n\nחשוב מאוד: הניסיון הקודם החזיר JSON פגום. החזר אובייקט JSON תקין בלבד ללא מירכאות כפולות לא מוברחות בתוך מחרוזות.` }] }],
+        contents: [{ role: 'user', parts: [{ text: qaTry === 0 ? qaPrompt : `${qaPrompt}\n\nחשוב מאוד: הניסיון הקודם לא החזיר דוח QA שלם (${qaRetryReason}). החזר אובייקט JSON תקין בלבד, עם summary, scores בחמישה מדדים ו־issues, ללא מירכאות כפולות לא מוברחות בתוך מחרוזות.` }] }],
       });
-      try { j = extractJson(res.text); break; } catch (parseErr) { if (qaTry === 1) throw parseErr; }
+      try {
+        j = extractJson(res.text);
+        // Syntactically valid JSON is not a completed review: validate the whole
+        // report (including the scorecard) and retry once before failing closed.
+        scores = validateQaReport(j, files);
+        break;
+      } catch (qaErr: any) {
+        qaRetryReason = String(qaErr?.message ?? qaErr).slice(0, 180);
+        if (qaTry === 1) throw qaErr;
+      }
     }
-    // A syntactically valid JSON response is not a completed QA review unless its
-    // required summary and findings list are both present and correctly typed.
-    if (typeof j?.summary !== 'string' || !j.summary.trim()) {
-      throw new Error('דוח ה־QA חסר סיכום ביקורת תקין');
-    }
-    if (!Array.isArray(j?.issues)) {
-      throw new Error('דוח ה־QA חסרה רשימת ממצאים תקינה');
-    }
-    if (j.issues.some((item: any) => !item || !['critical', 'major', 'minor'].includes(item.severity) || typeof item.message !== 'string' || !item.message.trim() || (item.file !== undefined && typeof item.file !== 'string'))) {
-      throw new Error('דוח ה־QA מכיל ממצא בפורמט לא תקין');
-    }
-    const knownFiles = new Set(files.map((file) => file.path));
-    if (j.issues.some((item: any) => item.file !== undefined && item.file !== '*' && !knownFiles.has(item.file))) {
-      throw new Error('דוח ה־QA מפנה לקובץ שאינו קיים בפרויקט');
-    }
-    scores = parseQualityScores(j.scores);
     designFixes = Array.isArray(j.design_fixes) ? j.design_fixes.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 8) : undefined;
     review = j.summary.trim();
     for (const i of j.issues.slice(0, 10)) {
@@ -814,7 +849,7 @@ ${files.map((f) => `--- ${f.path}\n${f.content.slice(0, LIMITS.maxFileBytes)}`).
   const scoreNote = scores ? ` · ציונים: מקוריות ${scores.originality}, עיצוב ${scores.design}, שלמות ${scores.completeness}, אינטראקציה ${scores.interaction}, מובייל ${scores.mobile}` : '';
   review = `${review}${scoreNote}${review ? ' · ' : ''}בדיקת אבטחה: ${security.length ? `${security.length} ממצאים` : 'לא נמצאו בעיות'}`;
   const qaCompleted = !review.startsWith('סקירת ה־QA לא הושלמה');
-  const scoresPass = !scores || Object.values(scores).every((v) => v >= QUALITY_SCORE_BAR);
+  const scoresPass = !!scores && Object.values(scores).every((v) => v >= QUALITY_SCORE_BAR);
   const passed = qaCompleted && scoresPass && !issues.some((i) => i.severity === 'critical' || i.severity === 'major') && !!runtime?.done;
   const integrationGaps = (spec.external_requirements ?? []).map(String).filter(Boolean);
   return { passed, productionReady: passed && integrationGaps.length === 0, integrationGaps, issues, runtime, review, scores, designFixes, designAudit };

@@ -55,11 +55,13 @@ export const COST_LABEL: Record<Cost, string> = { free: 'חינמי', free_limit
 
 export interface ProviderConfig { id: string; enabled: boolean; models: string[]; baseUrl?: string; key: string; paidBackup?: boolean; /** More keys for the same service (for example a second Gemini key); tried in turn when one hits its limit. */ extraKeys?: string[] }
 
-/** Preview AI permits only providers explicitly classified as free or local; free-limited is excluded. */
+/** Zero-cost chain for studio builds and Preview AI: free, free-limited (quota error, never a charge)
+ *  and local providers. Paid providers are always excluded, even as paid backup, so the in-product
+ *  AI never depends on Gemini alone and never spends money. */
 export function freeAndLocalProviders(list: ProviderConfig[]): ProviderConfig[] {
   return list.filter((config) => {
     const cost = providerInfo(config.id)?.cost;
-    return cost === 'free' || cost === 'local';
+    return cost === 'free' || cost === 'free_limited' || cost === 'local';
   });
 }
 

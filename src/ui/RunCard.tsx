@@ -12,6 +12,8 @@ import { emitChange } from '../core/bus';
 import { providerInfo } from '../ai/providers';
 import { resumeAgentRun } from '../core/actions';
 import { MAX_AGENT_GENERATIONS_PER_RUN } from '../agent/agent';
+import { builderProjectIdsFromSteps } from '../core/chatBuild';
+import { ChatBuildCard } from './ChatBuildCard';
 
 /** Shows what the agent planned, did, verified and is waiting for, for one run. */
 export function RunCard({ runId }: { runId: number }) {
@@ -52,6 +54,7 @@ export function RunCard({ runId }: { runId: number }) {
           <P dim>{s.output.slice(0, 300)}</P>
         </View>
       ))}
+      {builderProjectIdsFromSteps(d.steps).map((id) => <ChatBuildCard key={id} projectId={id} />)}
       {pending.map((a) => <ApprovalCard key={a.id} a={a} />)}
       {(d.run.status === 'running' || d.run.status === 'waiting_approval') && (
         <Button small kind="quiet" title="לעצור את המשימה" onPress={async () => { await cancelRun(await initServices(), runId); emitChange(); }} />

@@ -1,6 +1,6 @@
 import { freeformDescriptionIssue } from '../src/builder/pipeline';
 import { parseFileBlocks, staticCheck, securityCheck, utf8ByteLength, bundle, TEST_HARNESS, runtimeIssues, isAllowedPath, isPreviewNavigationAllowed } from '../src/builder/files';
-import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, fixCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, auditDesignCraft, buildDesignBlueprint, parseQualityScores, qualityScoreIssues, QUALITY_SCORE_BAR, VISUAL_FINISH_CONTRACT, PRODUCT_DISCOVERY_CONTRACT, type Checkpoint } from '../src/builder/pipeline';
+import { buildApp, modifyApp, makeSpec, clarifyingQuestions, withAnswers, designUi, contrast, runQa, generateCode, fixCode, specQualityIssues, implementationContractIssues, implementationContractToken, dataPersistenceIssues, productPlaybookFor, auditDesignCraft, designAuditIssues, buildDesignBlueprint, parseQualityScores, qualityScoreIssues, QUALITY_SCORE_BAR, VISUAL_FINISH_CONTRACT, PRODUCT_DISCOVERY_CONTRACT, type Checkpoint } from '../src/builder/pipeline';
 import { zipProject } from '../src/builder/zip';
 import { GeminiEngine } from '../src/ai/gemini';
 import * as repo from '../src/db/repo';
@@ -9,12 +9,13 @@ import { jsdomRuntimeTest } from './jsdomRunner';
 import JSZip from 'jszip';
 
 const GOOD_HTML = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>לקוחות</title><link rel="stylesheet" href="styles.css"></head>
-<body data-product-screen="ראשי"><h1>ניהול לקוחות</h1><form id="f"><label>שם <input id="n"></label><button type="submit">הוסף</button></form><ul id="l"></ul><section aria-label="רכיבי מוצר"><span data-product-signature="ציר-זמן-מודגש">ציר זמן</span><span data-product-signature="מד-עוצמה-גרפי">מד עוצמה</span><span data-product-signature="סרגל-כלים-צף">כלים</span><span data-product-signature="תור-מעקבים-לפי-דחיפות">תור מעקבים לפי דחיפות</span></section><script src="app.js"></script></body></html>`;
+<body data-product-screen="ראשי"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg><h1>ניהול לקוחות</h1><form id="f"><label>שם <input id="n"></label><button type="submit">הוסף</button></form><ul id="l"></ul><section aria-label="רכיבי מוצר"><span data-product-signature="ציר-זמן-מודגש">ציר זמן</span><span data-product-signature="מד-עוצמה-גרפי">מד עוצמה</span><span data-product-signature="סרגל-כלים-צף">כלים</span><span data-product-signature="תור-מעקבים-לפי-דחיפות">תור מעקבים לפי דחיפות</span></section><script src="app.js"></script></body></html>`;
 const GOOD_JS = `var KEY='clients';function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return []}}
 function render(){var l=document.getElementById('l');l.textContent='';load().forEach(function(c){var li=document.createElement('li');li.textContent=c;l.appendChild(li);});}
 document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var v=document.getElementById('n').value.trim();if(!v)return;var a=load();a.push(v);localStorage.setItem(KEY,JSON.stringify(a));render();});render();`;
 const BAD_JS = `document.getElementById('missing').addEventListener('click', function(){});`;
-const files = (js: string) => `=== FILE: index.html ===\n${GOOD_HTML}\n=== END FILE ===\n=== FILE: styles.css ===\nbody{font-family:sans-serif}\n=== END FILE ===\n=== FILE: app.js ===\n${js}\n=== END FILE ===`;
+const GOOD_CSS = `:root{--bg:#ffffff;--surface:#f8fafc;--text:#111827;--muted:#4b5563;--primary:#0f766e;--accent:#f59e0b;--ink:#000;--paper:#fff;--radius:14px}body{background:var(--bg);color:var(--text);font-family:sans-serif}h1{font-size:28px}form{display:grid;gap:10px}label{display:grid;gap:6px}input{padding:12px;border:1px solid var(--muted);border-radius:var(--radius)}button{padding:12px;background:var(--primary);color:#fff;border:0;border-radius:var(--radius)}button:hover{opacity:.9}button:focus-visible{outline:3px solid var(--accent)}button:active{transform:translateY(1px)}button:disabled{opacity:.4}ul{list-style:none;padding:0}li{padding:10px;border-bottom:1px solid var(--surface)}section{display:flex;gap:8px;flex-wrap:wrap}span{padding:6px 10px;background:var(--surface);border-radius:999px}svg{width:32px;height:32px;color:var(--primary)}@media (min-width:768px){body{max-width:760px;margin:auto}form{grid-template-columns:1fr auto}}@media (prefers-reduced-motion:reduce){*{transition:none}}`;
+const files = (js: string) => `=== FILE: index.html ===\n${GOOD_HTML}\n=== END FILE ===\n=== FILE: styles.css ===\n${GOOD_CSS}\n=== END FILE ===\n=== FILE: app.js ===\n${js}\n=== END FILE ===`;
 const DESIGN_OBJECT = { primary: '#0f766e', background: '#ffffff', text: '#111827', accent: '#f59e0b', font: 'Rubik', radius: 14, style: 'אולפן יצירה עם היררכיה טיפוגרפית דרמטית', visual_direction: 'שפת עיצוב ייחודית עם אזור עבודה מרכזי, טיפוגרפיה חזקה, משטחים כהים ונקודות צבע מדודות שמכוונות את המשתמש לפעולה.', layout_principles: ['אזור עבודה מרכזי רחב', 'כלים מופיעים בהקשר לפעולה', 'היררכיה טיפוגרפית ברורה'], signature_elements: ['ציר זמן מודגש', 'מד עוצמה גרפי', 'סרגל כלים צף'], navigation: 'ניווט פרויקטים ואזור עבודה', interaction_model: 'פעולות ישירות בתוך סביבת העבודה עם משוב מיידי', avoid_patterns: ['גריד כרטיסים גנרי'], components: ['ציר זמן אינטראקטיבי', 'מד עוצמה', 'סרגל כלים צף', 'חלונית פרויקט'], screens: [{ name: 'ראשי', layout: 'קנבס עבודה רחב עם ציר זמן מרכזי, מסלולי שמע וסרגל כלים צף.' }] };
 const DESIGN = JSON.stringify(DESIGN_OBJECT);
 const SPEC = { name: 'לקוחות', summary: 'מערכת לניהול קשרי לקוחות לעסק קטן', product_type: 'מערכת CRM לעסק קטן', core_value: 'לרכז את כל הלקוחות והמעקבים במקום אחד', primary_workflow: 'פתיחת כרטיס לקוח, תיעוד שיחה וקביעת מעקב הבא', users: ['בעל עסק קטן ונציגי שירות'], navigation: 'ניווט צדדי בין לקוחות, משימות ודוחות', interaction_model: 'חיפוש לקוח, פתיחת כרטיס ועדכון היסטוריית קשר', visual_direction: 'סביבת עבודה עסקית צפופה ומאורגנת עם טיפוגרפיה ברורה', screens: [{ name: 'ראשי', purpose: 'סקירת לקוחות ומעקב יומי', layout: 'רשימת עבודה ממוקדת עם אזור חיפוש ופעולות מהירות', primary_action: 'פתיחת לקוח חדש', elements: ['חיפוש', 'רשימת לקוחות'], unique_elements: ['תור מעקבים לפי דחיפות'] }], data: [{ entity: 'לקוח', fields: ['שם', 'טלפון', 'סטטוס'] }], flows: ['יצירת לקוח ועדכון פרטי קשר'], avoid_patterns: ['גריד כרטיסים גנרי ללא קשר לזרימת העבודה'], design: { primary: '#000', background: '#fff', style: '' }, success_criteria: ['אפשר להוסיף לקוח', 'אפשר לחפש לקוח קיים'], assumptions: [] };
@@ -193,6 +194,597 @@ test('runtime harness rejects inert buttons and forms that do not persist data',
   expect(issues.some((i) => i.severity === 'major' && i.message.includes('כפתורי דמה'))).toBe(true);
   expect(issues.some((i) => i.severity === 'major' && i.message.includes('שליחת הטפסים'))).toBe(true);
 });
+test('runtime QA blocks a mostly-dead interface even when one button works', () => {
+  const base = { done: true, errors: [], consoleErrors: [], inputs: 0, forms: 0, title: 'בדיקה', textLength: 100 };
+  const mostlyDead = { ...base, buttons: 6, clicked: 6, effectiveClicks: 1, inertButtons: 5 } as any;
+  expect(runtimeIssues(mostlyDead).some((i) => i.severity === 'major' && i.message.includes('רוב הכפתורים'))).toBe(true);
+  const mostlyAlive = { ...base, buttons: 7, clicked: 7, effectiveClicks: 5, inertButtons: 2 } as any;
+  expect(runtimeIssues(mostlyAlive).some((i) => i.message.includes('כפתורי דמה'))).toBe(false);
+});
+test('runtime QA gates many small tap targets and only notes a couple', () => {
+  const base = { done: true, errors: [], consoleErrors: [], inputs: 0, forms: 0, title: 'בדיקה', textLength: 100, buttons: 4, clicked: 4, effectiveClicks: 4, inertButtons: 0 };
+  const many = { ...base, smallTapTargets: 3 } as any;
+  expect(runtimeIssues(many).some((i) => i.severity === 'major' && i.message.includes('אזורי לחיצה קטנים'))).toBe(true);
+  const few = { ...base, smallTapTargets: 2 } as any;
+  const fewIssues = runtimeIssues(few).filter((i) => i.message.includes('אזורי לחיצה קטנים'));
+  expect(fewIssues).toHaveLength(1);
+  expect(fewIssues[0].severity).toBe('minor');
+  const none = { ...base, smallTapTargets: 0 } as any;
+  expect(runtimeIssues(none).some((i) => i.message.includes('אזורי לחיצה קטנים'))).toBe(false);
+});
+test('runtime harness measures tap targets through labels and skips inline links and disabled controls', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת אזורי לחיצה</h1>'
+    + '<button type="button" data-w="20" data-h="20">א</button><button type="button" data-w="20" data-h="20">ב</button><button type="button" data-w="20" data-h="20">ג</button>'
+    + '<button type="button" data-w="20" data-h="20" disabled>מושבת</button>'
+    + '<label data-w="140" data-h="44"><input type="checkbox" data-w="16" data-h="16">אפשרות עם תווית גדולה</label>'
+    + '<p>טקסט רץ עם <a href="#x" data-w="30" data-h="18">קישור בתוך משפט</a> ועוד טקסט</p>'
+    + '<script>Element.prototype.getBoundingClientRect=function(){var w=Number(this.getAttribute&&this.getAttribute("data-w")||0);var h=Number(this.getAttribute&&this.getAttribute("data-h")||0);return{width:w,height:h,top:0,left:0,right:w,bottom:h,x:0,y:0};};</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.smallTapTargets).toBe(3);
+  expect(runtimeIssues(r).some((i) => i.severity === 'major' && i.message.includes('אזורי לחיצה קטנים'))).toBe(true);
+});
+test('runtime harness merges small tap targets across screens without double-counting persistent controls', async () => {
+  // Persistent small button (counted once however many screens are measured),
+  // one small button only on the first screen, two only on the second screen.
+  // Final-screen-only measurement would report 3; merged measurement reports 4.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת מסכים</h1>'
+    + '<button type="button" data-w="20" data-h="20">קבוע</button>'
+    + '<div id="screen"><button type="button" data-w="20" data-h="20">ראשון</button></div>'
+    + '<button type="button" data-w="160" data-h="48" id="next">למסך הבא</button>'
+    + '<script>Element.prototype.getBoundingClientRect=function(){var w=Number(this.getAttribute&&this.getAttribute("data-w")||0);var h=Number(this.getAttribute&&this.getAttribute("data-h")||0);return{width:w,height:h,top:0,left:0,right:w,bottom:h,x:0,y:0};};'
+    + 'document.getElementById("next").addEventListener("click",function(){document.getElementById("screen").innerHTML=\'<button type="button" data-w="20" data-h="20">שני א</button><button type="button" data-w="20" data-h="20">שני ב</button>\';});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.smallTapTargets).toBe(4);
+});
+test('runtime harness merges accessibility defects across screens without double-counting persistent controls', async () => {
+  // Persistent unnamed button (counted once), one defect of each kind only on
+  // the first screen and one only on the second. Initial-screen-only audit
+  // would report 1 of each; merged measurement reports 2 of each.
+  const gif = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת נגישות בין מסכים</h1>'
+    + '<button type="button"><svg></svg></button>'
+    + '<div id="screen"><input id="first-field" type="email"><img src="' + gif + '"><div role="button" aria-label="ראשון"></div></div>'
+    + '<button type="button" id="next">למסך הבא</button>'
+    + '<script>document.getElementById("next").addEventListener("click",function(){document.getElementById("screen").innerHTML=\'<textarea id="second-field"></textarea><button type="button"><svg></svg></button><img src="' + gif + '#2"><div role="button" aria-label="שני"></div>\';});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(2);
+  expect(r!.unnamedButtons).toBe(2);
+  expect(r!.imagesWithoutAlt).toBe(2);
+  expect(r!.customButtonsWithoutTabindex).toBe(2);
+});
+
+test('runtime harness gates a blank screen reached after navigation', async () => {
+  // First screen is full; the only button wipes the body (white screen).
+  // Initial-screen-only text measurement would pass this product.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>מסך פתיחה מלא בתוכן</h1><p>טקסט הסבר ארוך שמראה שהמסך הראשון תקין לגמרי</p>'
+    + '<button type="button" id="go">מעבר למסך הבא</button>'
+    + '<script>document.getElementById("go").addEventListener("click",function(){document.body.innerHTML="";});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.textLength).toBeGreaterThanOrEqual(20);
+  expect(r!.blankScreens).toBe(1);
+  expect(runtimeIssues(r).some((i) => i.severity === 'critical' && i.message.includes('מסך ריק'))).toBe(true);
+});
+test('runtime harness does not call a visual canvas screen or a transient loading state blank', async () => {
+  const head = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width">';
+  const canvasHtml = head + '<script>function go(){document.body.innerHTML=\'<canvas width="300" height="200"></canvas>\';}</script></head>'
+    + '<body><h1>משחק ציור</h1><p>טקסט הסבר ארוך שמראה שהמסך הראשון תקין לגמרי</p><button type="button" onclick="go()">התחלת משחק</button></body></html>';
+  const canvasReport = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: canvasHtml }], TEST_HARNESS));
+  expect(canvasReport).not.toBeNull();
+  expect(canvasReport!.blankScreens).toBe(0);
+  // Click shows an empty loading state, then real content arrives before the
+  // final measurement: a transient state must not gate the product.
+  const loadingHtml = head + '<script>function go(){document.body.innerHTML="";setTimeout(function(){document.body.innerHTML=\'<h1>התוכן הגיע</h1><p>טקסט מלא אחרי הטעינה עם הסבר ברור למשתמש</p><button type="button">המשך</button>\';},150);}</script></head>'
+    + '<body><h1>מסך פתיחה</h1><p>טקסט הסבר ארוך שמראה שהמסך הראשון תקין לגמרי</p><button type="button" onclick="go()">טעינת תוכן</button></body></html>';
+  const loadingReport = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: loadingHtml }], TEST_HARNESS));
+  expect(loadingReport).not.toBeNull();
+  expect(loadingReport!.blankScreens).toBe(0);
+});
+
+test('runtime harness clicks buttons that only appear on a later screen', async () => {
+  // The first screen has one working navigation button; the second screen
+  // re-renders that same navigation button (persistent chrome, must not be
+  // clicked again in a loop) plus three inert buttons. A first-screen
+  // snapshot would click only the navigation button and pass this product.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>מסך ראשון</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p><button type="button" id="next">למסך הבא</button>'
+    + '<script>document.addEventListener("click",function(e){if(e.target.id==="next"){document.body.innerHTML=\'<h1>מסך שני</h1><p>תוכן המסך השני עם פעולות נוספות למשתמש</p><button type="button" id="next">למסך הבא</button><button type="button">פעולה א</button><button type="button">פעולה ב</button><button type="button">פעולה ג</button>\';}});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.buttons).toBe(4);
+  expect(r!.clicked).toBe(4);
+  expect(r!.effectiveClicks).toBe(1);
+  expect(r!.inertButtons).toBe(3);
+  expect(runtimeIssues(r).some((i) => i.severity === 'major' && i.message.includes('רוב הכפתורים'))).toBe(true);
+});
+test('runtime harness fills and submits forms that only appear on later screens', async () => {
+  // The first screen has a persistent search field and one navigation
+  // button. The second screen re-renders that same search field (must not
+  // be refilled or re-counted) plus a form whose submit handler only saves
+  // non-empty data, and submitting it reveals a third-screen form. A
+  // first-screen input snapshot would submit the second form empty and
+  // never reach the third.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>מסך ראשון</h1><label>חיפוש<input id="q"></label><button type="button" id="next">למסך הבא</button>'
+    + '<script>document.addEventListener("click",function(e){if(e.target.id==="next"){document.body.innerHTML=\'<h1>מסך שני</h1><label>חיפוש<input id="q"></label><form id="f2"><label>שם מלא<input id="full-name"></label></form>\';}});'
+    + 'document.addEventListener("submit",function(e){e.preventDefault();if(e.target.id==="f2"){var v=document.getElementById("full-name").value.trim();if(!v)return;localStorage.setItem("second",v);document.body.innerHTML=\'<h1>מסך שלישי</h1><form id="f3"><label>הערה<input id="note"></label></form>\';}else if(e.target.id==="f3"){var n=document.getElementById("note").value.trim();if(n)localStorage.setItem("third",n);}});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.inputs).toBe(3);
+  expect(r!.forms).toBe(2);
+  expect(r!.formStorageWrites).toBe(2);
+  expect(r!.storageKeys).toBe(2);
+});
+test('runtime harness submits a first-screen form before navigation replaces it', async () => {
+  // The first screen has a form (no submit button of its own) plus a
+  // navigation button that replaces the whole screen. A submit phase that
+  // only runs after all clicks would find no form left and pass its
+  // persistence untested.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>מסך ראשון</h1><form id="f1"><label>שם מלא<input id="full-name"></label></form><button type="button" id="next">למסך הבא</button>'
+    + '<script>document.addEventListener("submit",function(e){e.preventDefault();var v=document.getElementById("full-name").value.trim();if(v)localStorage.setItem("first",v);});'
+    + 'document.getElementById("next").addEventListener("click",function(){document.body.innerHTML=\'<h1>מסך שני</h1><p>תוכן המסך השני בלי טופס בכלל למשתמש</p>\';});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.forms).toBe(1);
+  expect(r!.formStorageWrites).toBe(1);
+  expect(r!.storageKeys).toBe(1);
+});
+test('runtime harness opens details disclosures so hidden controls are tested', async () => {
+  // The style rule mirrors the browser UA stylesheet: content of a closed
+  // <details> is not rendered. Behind the outer disclosure sit a form with
+  // an unlabeled field, and behind a nested disclosure three buttons, two
+  // of them inert. Without opening the summaries, QA would skip the
+  // buttons as hidden, never audit the field, and pass this product.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"><style>details:not([open])>:not(summary){display:none}</style></head><body>'
+    + '<h1>הגדרות מתקדמות</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<details><summary>אפשרויות נוספות</summary>'
+    + '<form id="f"><input id="note"></form>'
+    + '<details><summary>פעולות</summary><button type="button" id="works">פעולה עובדת</button><button type="button">פעולה א</button><button type="button">פעולה ב</button><p id="out"></p></details>'
+    + '</details>'
+    + '<script>document.addEventListener("submit",function(e){e.preventDefault();var v=document.getElementById("note").value.trim();if(v)localStorage.setItem("note",v);});'
+    + 'document.getElementById("works").addEventListener("click",function(){document.getElementById("out").textContent="בוצע";});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.forms).toBe(1);
+  expect(r!.formStorageWrites).toBe(1);
+  expect(r!.unlabeledInputs).toBe(1);
+  expect(r!.buttons).toBe(3);
+  expect(r!.clicked).toBe(3);
+  expect(r!.effectiveClicks).toBe(1);
+  expect(r!.inertButtons).toBe(2);
+});
+test('runtime harness opens custom accordion toggles so hidden controls are tested', async () => {
+  // Generated products often build accordions from clickable divs instead
+  // of <details> or real buttons. Behind the outer toggle sit a form with
+  // an unlabeled field and a nested toggle hiding three buttons, two of
+  // them inert; a class-only header hides one more inert button. Without
+  // activating the toggles, QA would skip every hidden control and pass
+  // this product.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>שאלות נפוצות</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<div class="accordion-header" aria-expanded="false" aria-controls="panel1">אפשרויות נוספות</div>'
+    + '<div id="panel1" style="display:none"><form id="f"><input id="note"></form>'
+    + '<div class="accordion-header" aria-expanded="false" aria-controls="panel2">פעולות</div>'
+    + '<div id="panel2" style="display:none"><button type="button" id="works">פעולה עובדת</button><button type="button">פעולה א</button><button type="button">פעולה ב</button><p id="out"></p></div>'
+    + '</div>'
+    + '<div class="accordion-header">עוד פרטים</div>'
+    + '<div id="panel3" style="display:none"><button type="button">פעולה ג</button></div>'
+    + '<script>document.addEventListener("click",function(e){var t=e.target;if(t.classList&&t.classList.contains("accordion-header")){var panel=t.getAttribute("aria-controls")?document.getElementById(t.getAttribute("aria-controls")):t.nextElementSibling;var open=panel.style.display!=="none";panel.style.display=open?"none":"block";if(t.hasAttribute("aria-expanded"))t.setAttribute("aria-expanded",String(!open));}});'
+    + 'document.addEventListener("submit",function(e){e.preventDefault();var v=document.getElementById("note").value.trim();if(v)localStorage.setItem("note",v);});'
+    + 'document.getElementById("works").addEventListener("click",function(){document.getElementById("out").textContent="בוצע";});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.forms).toBe(1);
+  expect(r!.formStorageWrites).toBe(1);
+  expect(r!.unlabeledInputs).toBe(1);
+  expect(r!.buttons).toBe(4);
+  expect(r!.clicked).toBe(4);
+  expect(r!.effectiveClicks).toBe(1);
+  expect(r!.inertButtons).toBe(3);
+});
+test('runtime harness activates role=tab tabs and tests each panel before switching', async () => {
+  // Generated products often build tabs from divs with role=tab instead of
+  // buttons. Only the selected panel is visible, so without activating the
+  // other tabs their controls pass QA untested; and activating every tab
+  // first would hide the middle panel again before its buttons are clicked.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>לוח בקרה</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<div role="tablist">'
+    + '<div role="tab" id="tab1" aria-selected="true" aria-controls="panel1">ראשי</div>'
+    + '<div role="tab" id="tab2" aria-selected="false" aria-controls="panel2">פרטים</div>'
+    + '<div role="tab" id="tab3" aria-selected="false" aria-controls="panel3">עוד</div>'
+    + '</div>'
+    + '<div role="tabpanel" id="panel1"><button type="button" id="works">פעולה עובדת</button><button type="button">פעולה א</button><p id="out"></p></div>'
+    + '<div role="tabpanel" id="panel2" style="display:none"><input id="note"><button type="button">פעולה ב</button><button type="button">פעולה ג</button></div>'
+    + '<div role="tabpanel" id="panel3" style="display:none"><button type="button">פעולה ד</button></div>'
+    + '<script>document.addEventListener("click",function(e){var t=e.target;if(t.getAttribute&&t.getAttribute("role")==="tab"){["panel1","panel2","panel3"].forEach(function(id){document.getElementById(id).style.display=id===t.getAttribute("aria-controls")?"block":"none";});["tab1","tab2","tab3"].forEach(function(id){document.getElementById(id).setAttribute("aria-selected",String(id===t.id));});}});'
+    + 'document.getElementById("works").addEventListener("click",function(){document.getElementById("out").textContent="בוצע";});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(1);
+  // Five panel buttons plus all three tabs: the initially selected tab is
+  // clicked once another tab has deselected it, proving switching back.
+  expect(r!.buttons).toBe(8);
+  expect(r!.clicked).toBe(8);
+  expect(r!.effectiveClicks).toBe(4);
+  expect(r!.inertButtons).toBe(4);
+});
+test('runtime harness activates menuitem and option items, reopening a closed menu between items', async () => {
+  // Generated products often build menus and listboxes from divs with
+  // role=menuitem / role=option instead of buttons. The menu starts closed
+  // and closes again after every item, so without activating the items (and
+  // reopening the menu through its trigger between them) only the first
+  // item would ever be tested. The listbox starts with one option selected;
+  // that option is clicked once another selection deselects it, proving
+  // switching back. The working menu item reveals an unlabeled field, which
+  // the accessibility audit must still catch.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>הגדרות תצוגה</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<button type="button" id="menu-btn" aria-haspopup="menu" aria-controls="menu" aria-expanded="false">תפריט פעולות</button>'
+    + '<div role="menu" id="menu" style="display:none">'
+    + '<div role="menuitem" id="works">הצגת שדה</div>'
+    + '<div role="menuitem">פעולה א</div>'
+    + '<div role="menuitem">פעולה ב</div>'
+    + '</div>'
+    + '<div role="listbox" id="choices" aria-label="בחירת מצב">'
+    + '<div role="option" id="opt1" aria-selected="true">מצב ראשון</div>'
+    + '<div role="option" id="opt2" aria-selected="false">מצב שני</div>'
+    + '<div role="option" id="opt3" aria-selected="false">מצב שלישי</div>'
+    + '</div>'
+    + '<div id="extra" style="display:none"><input id="note"></div><p id="out"></p>'
+    + '<script>var menu=document.getElementById("menu");var btn=document.getElementById("menu-btn");'
+    + 'btn.addEventListener("click",function(){var open=menu.style.display!=="none";menu.style.display=open?"none":"block";btn.setAttribute("aria-expanded",String(!open));});'
+    + 'menu.addEventListener("click",function(e){menu.style.display="none";btn.setAttribute("aria-expanded","false");if(e.target.id==="works"){document.getElementById("extra").style.display="block";document.getElementById("out").textContent="בוצע";}});'
+    + 'document.getElementById("choices").addEventListener("click",function(e){if(e.target.getAttribute("role")==="option"){["opt1","opt2","opt3"].forEach(function(id){document.getElementById(id).setAttribute("aria-selected",String(id===e.target.id));});document.getElementById("out").textContent=e.target.textContent;}});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(1);
+  // Menu button, three menu items and three options.
+  expect(r!.buttons).toBe(7);
+  expect(r!.clicked).toBe(7);
+  expect(r!.effectiveClicks).toBe(5);
+  expect(r!.inertButtons).toBe(2);
+});
+test('runtime harness activates switch, checkbox and radio toggles built from divs', async () => {
+  // Generated products often build settings toggles from divs with
+  // role=switch / role=checkbox / role=radio instead of buttons or native
+  // inputs, so without activating them a dead toggle passes QA untested.
+  // The working switch reveals an unlabeled field, which the accessibility
+  // audit must still catch; the dead switch must count as inert. The radio
+  // group starts with one radio checked; that radio is clicked once
+  // another selection unchecks it, proving switching back.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>הגדרות</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<div role="switch" id="works" aria-checked="false">הצגת שדה נוסף</div>'
+    + '<div role="switch" aria-checked="true">מתג שלא מחובר</div>'
+    + '<div role="checkbox" id="agree" aria-checked="mixed">אישור חלקי</div>'
+    + '<div role="radiogroup" aria-label="בחירת מצב">'
+    + '<div role="radio" id="radio1" aria-checked="true">מצב ראשון</div>'
+    + '<div role="radio" id="radio2" aria-checked="false">מצב שני</div>'
+    + '<div role="radio" id="radio3" aria-checked="false">מצב שלישי</div>'
+    + '</div>'
+    + '<div id="extra" style="display:none"><input id="note"></div><p id="out"></p>'
+    + '<script>document.getElementById("works").addEventListener("click",function(){var on=this.getAttribute("aria-checked")!=="true";this.setAttribute("aria-checked",String(on));document.getElementById("extra").style.display=on?"block":"none";});'
+    + 'document.getElementById("agree").addEventListener("click",function(){this.setAttribute("aria-checked","true");document.getElementById("out").textContent="אושר";});'
+    + 'document.addEventListener("click",function(e){if(e.target.getAttribute&&e.target.getAttribute("role")==="radio"){["radio1","radio2","radio3"].forEach(function(id){document.getElementById(id).setAttribute("aria-checked",String(id===e.target.id));});document.getElementById("out").textContent=e.target.textContent;}});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(1);
+  // Two switches, one checkbox and three radios.
+  expect(r!.buttons).toBe(6);
+  expect(r!.clicked).toBe(6);
+  expect(r!.effectiveClicks).toBe(5);
+  expect(r!.inertButtons).toBe(1);
+});
+test('runtime harness activates link and treeitem navigation built from divs', async () => {
+  // Generated products often build navigation from divs with role=link and
+  // file/folder trees with role=treeitem instead of anchors or buttons, so
+  // without activating them the screens and children behind them pass QA
+  // untested. The current link (aria-current) is not clicked until another
+  // link takes over, proving switching back; the selected treeitem starts
+  // collapsed, so it is still clicked to expand it and reveal its children
+  // plus an unlabeled field the accessibility audit must catch. The dead
+  // link must count as inert.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>סייר קבצים</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<nav aria-label="ניווט ראשי">'
+    + '<div role="link" id="link1" aria-current="page">ראשי</div>'
+    + '<div role="link" id="link2">פרטים</div>'
+    + '<div role="link">קישור שלא מחובר</div>'
+    + '</nav>'
+    + '<div role="tree" aria-label="תיקיות">'
+    + '<div role="treeitem" id="node1" aria-selected="true" aria-expanded="false">תיקייה ראשית</div>'
+    + '<div role="group" id="children" style="display:none">'
+    + '<div role="treeitem" id="node2" aria-selected="false">קובץ ראשון</div>'
+    + '<div role="treeitem" id="node3" aria-selected="false">קובץ שני</div>'
+    + '<input id="note">'
+    + '</div></div>'
+    + '<p id="out"></p>'
+    + '<script>document.addEventListener("click",function(e){var t=e.target;if(!t.getAttribute)return;'
+    + 'if(t.getAttribute("role")==="link"&&t.id){["link1","link2"].forEach(function(id){var el=document.getElementById(id);if(id===t.id)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});document.getElementById("out").textContent=t.textContent;}'
+    + 'if(t.getAttribute("role")==="treeitem"){["node1","node2","node3"].forEach(function(id){document.getElementById(id).setAttribute("aria-selected",String(id===t.id));});if(t.id==="node1"){document.getElementById("children").style.display="block";t.setAttribute("aria-expanded","true");}document.getElementById("out").textContent=t.textContent;}});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(1);
+  // Three links and three treeitems.
+  expect(r!.buttons).toBe(6);
+  expect(r!.clicked).toBe(6);
+  expect(r!.effectiveClicks).toBe(5);
+  expect(r!.inertButtons).toBe(1);
+});
+test('runtime harness activates comboboxes built from divs and counts a dead one as inert', async () => {
+  // Generated products often build a combobox from a div with
+  // role=combobox and aria-expanded="false" instead of a native select.
+  // The disclosure opener must not click it uncounted: a dead combobox
+  // would then pass QA untested and its options would stay hidden. The
+  // click rounds activate it, test the options (reopening the listbox
+  // between choices, since choosing closes it), and count the dead
+  // combobox as inert. The selected option is clicked once another
+  // selection deselects it, proving switching back, and one option
+  // reveals an unlabeled field the accessibility audit must catch.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>בחירת מצב</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<div role="combobox" id="combo" aria-expanded="false" aria-controls="choices" aria-haspopup="listbox">מצב ראשון</div>'
+    + '<div role="listbox" id="choices" style="display:none">'
+    + '<div role="option" id="opt1" aria-selected="true">מצב ראשון</div>'
+    + '<div role="option" id="opt2" aria-selected="false">מצב שני</div>'
+    + '<div role="option" id="opt3" aria-selected="false">מצב שלישי</div>'
+    + '</div>'
+    + '<div role="combobox" aria-expanded="false" aria-controls="dead-choices">בחירה שלא מחוברת</div>'
+    + '<div role="listbox" id="dead-choices" style="display:none"><div role="option" aria-selected="false">אפשרות נסתרת</div></div>'
+    + '<div id="extra" style="display:none"><input id="note"></div><p id="out"></p>'
+    + '<script>var combo=document.getElementById("combo");var list=document.getElementById("choices");'
+    + 'combo.addEventListener("click",function(){var open=list.style.display!=="none";list.style.display=open?"none":"block";combo.setAttribute("aria-expanded",String(!open));});'
+    + 'list.addEventListener("click",function(e){if(e.target.getAttribute("role")==="option"){["opt1","opt2","opt3"].forEach(function(id){document.getElementById(id).setAttribute("aria-selected",String(id===e.target.id));});combo.textContent=e.target.textContent;document.getElementById("out").textContent=e.target.textContent;if(e.target.id==="opt3")document.getElementById("extra").style.display="block";list.style.display="none";combo.setAttribute("aria-expanded","false");}});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(1);
+  // Working combobox, its three options and the dead combobox; the dead
+  // combobox's hidden option is never reached.
+  expect(r!.buttons).toBe(5);
+  expect(r!.clicked).toBe(5);
+  expect(r!.effectiveClicks).toBe(4);
+  expect(r!.inertButtons).toBe(1);
+});
+test('runtime harness activates slider and spinbutton value controls built from divs', async () => {
+  // Generated products often build value controls from divs with
+  // role=slider / role=spinbutton instead of native range/number inputs,
+  // so without activating them a dead value control passes QA untested.
+  // The working slider starts at its maximum, so it must be stepped down
+  // (stepping up would count a working slider as inert), and it reveals
+  // an unlabeled field the accessibility audit must catch. The spinbutton
+  // only answers clicks, so the keyboard step alone must not be the whole
+  // activation. The dead, unlabeled slider must count as inert and as an
+  // unlabeled input. Native range/number inputs are exercised by filling,
+  // not counted as buttons.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>הגדרות עוצמה</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<div role="slider" id="volume" aria-label="עוצמה" aria-valuemin="0" aria-valuemax="10" aria-valuenow="10" tabindex="0">10</div>'
+    + '<div role="spinbutton" id="quantity" aria-label="כמות" aria-valuemin="0" aria-valuemax="5" aria-valuenow="2" tabindex="0">2</div>'
+    + '<div role="slider" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5" tabindex="0">5</div>'
+    + '<label>בהירות<input type="range" id="brightness"></label>'
+    + '<label>חזרות<input type="number" id="repeats"></label>'
+    + '<div id="extra" style="display:none"><input id="note"></div><p id="out"></p>'
+    + '<script>var volume=document.getElementById("volume");'
+    + 'volume.addEventListener("keydown",function(e){var now=Number(volume.getAttribute("aria-valuenow"));if(e.key==="ArrowUp")now=Math.min(10,now+1);else if(e.key==="ArrowDown")now=Math.max(0,now-1);else return;volume.setAttribute("aria-valuenow",String(now));volume.textContent=String(now);document.getElementById("extra").style.display="block";});'
+    + 'var quantity=document.getElementById("quantity");'
+    + 'quantity.addEventListener("click",function(){var now=Math.min(5,Number(quantity.getAttribute("aria-valuenow"))+1);quantity.setAttribute("aria-valuenow",String(now));quantity.textContent=String(now);document.getElementById("out").textContent=String(now);});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  // The unlabeled dead slider plus the field the working slider reveals.
+  expect(r!.unlabeledInputs).toBe(2);
+  // Working slider, working spinbutton and dead slider; the native
+  // range/number inputs are filled, not counted as buttons.
+  expect(r!.buttons).toBe(3);
+  expect(r!.clicked).toBe(3);
+  expect(r!.effectiveClicks).toBe(2);
+  expect(r!.inertButtons).toBe(1);
+});
+test('runtime harness fills textbox and searchbox fields built from divs', async () => {
+  // Generated products often build text fields from contenteditable divs
+  // with role=textbox / role=searchbox instead of native inputs, so
+  // without filling them their validation and persistence pass QA
+  // untouched and an unlabeled one is never counted. The working
+  // searchbox reveals an unlabeled field the accessibility audit must
+  // catch. Native inputs carrying the roles are filled once, and
+  // read-only/disabled custom fields are skipped like native ones.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>הערות וחיפוש</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<div role="textbox" id="note" aria-label="הערה" contenteditable="true" tabindex="0"></div>'
+    + '<div role="searchbox" id="search" contenteditable="true" tabindex="0"></div>'
+    + '<div role="textbox" id="locked" aria-label="נעול" aria-readonly="true" contenteditable="true" tabindex="0"></div>'
+    + '<div role="searchbox" id="off" aria-label="מושבת" aria-disabled="true" contenteditable="true" tabindex="0"></div>'
+    + '<label>כותרת<input role="textbox" id="title"></label>'
+    + '<label>סינון<input type="search" role="searchbox" id="filter"></label>'
+    + '<div id="extra" style="display:none"><input id="revealed"></div>'
+    + '<script>document.getElementById("note").addEventListener("input",function(){localStorage.setItem("note",this.textContent);});'
+    + 'document.getElementById("search").addEventListener("input",function(){document.getElementById("extra").style.display="block";});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  // The unlabeled searchbox plus the field filling it reveals.
+  expect(r!.unlabeledInputs).toBe(2);
+  // Note, search, title, filter and the revealed field; the read-only
+  // and disabled custom fields are not filled.
+  expect(r!.inputs).toBe(5);
+  expect(r!.storageWrites).toBeGreaterThan(0);
+});
+test('runtime harness fills plain contenteditable fields without a textbox role', async () => {
+  // Generated products also build text fields as bare contenteditable
+  // divs with no role at all, so without filling them their validation
+  // and persistence pass QA untouched and an unlabeled one is never
+  // counted. The working unlabeled field reveals another unlabeled
+  // field the accessibility audit must catch. A contenteditable="false"
+  // element and a read-only editable field are not filled, and an
+  // editable element nested inside another is part of the outer field,
+  // not a separate one.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>הערות חופשיות</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<div id="note" aria-label="הערה" contenteditable="true" tabindex="0"></div>'
+    + '<div id="plain" contenteditable tabindex="0"></div>'
+    + '<div id="off" aria-label="כבוי" contenteditable="false"></div>'
+    + '<div id="locked" aria-label="נעול" aria-readonly="true" contenteditable="plaintext-only" tabindex="0"></div>'
+    + '<div id="outer" aria-label="חיצוני" contenteditable="true" tabindex="0"><span id="inner" contenteditable="true">פנימי</span></div>'
+    + '<div id="extra" style="display:none"><input id="revealed"></div>'
+    + '<script>document.getElementById("note").addEventListener("input",function(){localStorage.setItem("note",this.textContent);});'
+    + 'document.getElementById("plain").addEventListener("input",function(){document.getElementById("extra").style.display="block";});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  // The unlabeled plain field plus the field filling it reveals.
+  expect(r!.unlabeledInputs).toBe(2);
+  // Note, plain, outer and the revealed field; the false, read-only and
+  // nested editable elements are not filled separately.
+  expect(r!.inputs).toBe(4);
+  expect(r!.storageWrites).toBeGreaterThan(0);
+});
+test('runtime harness activates anchor navigation items without href', async () => {
+  // Generated products often build sidebar navigation from bare anchors
+  // with a click handler and no href (and no role) instead of buttons or
+  // hash links, outside any <nav>, so without activating them the screens
+  // behind them pass QA untested. The current item (aria-current) is not
+  // clicked until another item takes over, proving switching back, and
+  // the working item reveals an unlabeled field the accessibility audit
+  // must catch. A presentation anchor is not interactive, an external
+  // anchor is not followed, and the dead item must count as inert.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>לוח בקרה</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<aside aria-label="תפריט צד">'
+    + '<a id="link1" aria-current="page">ראשי</a>'
+    + '<a id="link2">פרטים</a>'
+    + '<a>קישור שלא מחובר</a>'
+    + '<a role="presentation">קישוט</a>'
+    + '<a href="https://example.com">קישור חיצוני</a>'
+    + '</aside>'
+    + '<div id="extra" style="display:none"><input id="note"></div><p id="out"></p>'
+    + '<script>document.addEventListener("click",function(e){var t=e.target;if(t.id==="link1"||t.id==="link2"){["link1","link2"].forEach(function(id){var el=document.getElementById(id);if(id===t.id)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});document.getElementById("out").textContent=t.textContent;if(t.id==="link2")document.getElementById("extra").style.display="block";}});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(1);
+  // The three bare anchors; the presentation and external anchors are
+  // not activated.
+  expect(r!.buttons).toBe(3);
+  expect(r!.clicked).toBe(3);
+  expect(r!.effectiveClicks).toBe(2);
+  expect(r!.inertButtons).toBe(1);
+});
+test('runtime harness activates anchor navigation items with an inert href', async () => {
+  // The same sidebar navigation is also built from anchors whose href is
+  // empty or javascript:void(0) instead of missing, outside any <nav>;
+  // the click handler does the work, so without activating them the
+  // screens behind them pass QA untested. The current item
+  // (aria-current) is not clicked until another item takes over, proving
+  // switching back, and the working item reveals an unlabeled field the
+  // accessibility audit must catch. A presentation anchor is not
+  // interactive, an external anchor and a javascript: anchor carrying
+  // real code are not followed, and the dead item must count as inert.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>לוח בקרה</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<aside aria-label="תפריט צד">'
+    + '<a id="link1" href="" aria-current="page">ראשי</a>'
+    + '<a id="link2" href=" JavaScript: void(0); ">פרטים</a>'
+    + '<a href="javascript:void(0)">קישור שלא מחובר</a>'
+    + '<a href="" role="presentation">קישוט</a>'
+    + '<a href="https://example.com">קישור חיצוני</a>'
+    + '<a href="javascript:document.getElementById(\'out\').textContent=\'הופעל\'">קוד בקישור</a>'
+    + '</aside>'
+    + '<div id="extra" style="display:none"><input id="note"></div><p id="out"></p>'
+    + '<script>document.addEventListener("click",function(e){var t=e.target;if(t.id==="link1"||t.id==="link2"){e.preventDefault();["link1","link2"].forEach(function(id){var el=document.getElementById(id);if(id===t.id)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});document.getElementById("out").textContent=t.textContent;if(t.id==="link2")document.getElementById("extra").style.display="block";}});</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(1);
+  // The three inert-href anchors; the presentation, external and
+  // code-carrying anchors are not activated.
+  expect(r!.buttons).toBe(3);
+  expect(r!.clicked).toBe(3);
+  expect(r!.effectiveClicks).toBe(2);
+  expect(r!.inertButtons).toBe(1);
+});
+test('runtime harness activates clickable items with inline onclick and no role', async () => {
+  // Generated products often build sidebar navigation and cards from
+  // li/div/span elements with an inline onclick and no role instead of
+  // buttons or links, so without activating them the screens and actions
+  // behind them pass QA untested. The current item (aria-current) is not
+  // clicked until another item takes over, proving switching back, and
+  // the working item reveals an unlabeled field the accessibility audit
+  // must catch. A presentation element is not interactive, and the dead
+  // item must count as inert.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>לוח בקרה</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<ul aria-label="תפריט צד">'
+    + '<li id="item1" aria-current="page" onclick="go(this)">ראשי</li>'
+    + '<li id="item2" onclick="go(this)">פרטים</li>'
+    + '<li onclick="void(0)">פריט שלא מחובר</li>'
+    + '</ul>'
+    + '<div role="presentation" onclick="document.getElementById(\'out\').textContent=\'קישוט\'">קישוט</div>'
+    + '<div id="extra" style="display:none"><input id="note"></div><p id="out"></p>'
+    + '<script>function go(t){["item1","item2"].forEach(function(id){var el=document.getElementById(id);if(id===t.id)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});document.getElementById("out").textContent=t.textContent;if(t.id==="item2")document.getElementById("extra").style.display="block";}</script>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.unlabeledInputs).toBe(1);
+  // The three clickable items; the presentation element is not activated.
+  expect(r!.buttons).toBe(3);
+  expect(r!.clicked).toBe(3);
+  expect(r!.effectiveClicks).toBe(2);
+  expect(r!.inertButtons).toBe(1);
+});
+test('runtime accessibility audit flags icon-only clickable items with no role', async () => {
+  // A plain clickable (li/div with an inline onclick and no role) is a
+  // button to the user, so an icon-only one with no accessible name is
+  // the same defect as an unnamed <button>; the audit only checked
+  // button/[role=button], so it passed QA. A named clickable (visible
+  // text or aria-label), a presentation element, a hidden clickable and
+  // a native control carrying an onclick are not counted, and an unnamed
+  // role=button with an onclick is counted once, not twice.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body>'
+    + '<h1>לוח בקרה</h1><p>תוכן פתיחה מלא עם הסבר ברור למשתמש החדש</p>'
+    + '<ul aria-label="תפריט צד">'
+    + '<li onclick="void(0)"><svg></svg></li>'
+    + '<li onclick="void(0)">ראשי</li>'
+    + '</ul>'
+    + '<div onclick="void(0)"><svg></svg></div>'
+    + '<div onclick="void(0)" aria-label="פתיחת הגדרות"><svg></svg></div>'
+    + '<div role="presentation" onclick="void(0)"><svg></svg></div>'
+    + '<div style="display:none" onclick="void(0)"><svg></svg></div>'
+    + '<div role="button" onclick="void(0)"><svg></svg></div>'
+    + '<label onclick="void(0)"><input type="checkbox" aria-label="הסכמה"></label>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  // The icon-only li, the icon-only div and the unnamed role=button.
+  expect(r!.unnamedButtons).toBe(3);
+  expect(runtimeIssues(r).some((i) => i.message.includes('פקדים ללא שם נגיש'))).toBe(true);
+});
+test('runtime harness counts copy, print and open actions as real button effects', async () => {
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת פעולות חיצוניות</h1><button type="button" id="copy">העתקת סיכום</button><button type="button" id="print">הדפסה</button><button type="button" id="open">פתיחת קישור</button><script>document.getElementById("copy").addEventListener("click",function(){navigator.clipboard.writeText("סיכום");});document.getElementById("print").addEventListener("click",function(){window.print();});document.getElementById("open").addEventListener("click",function(){window.open("https://example.com");});</script></body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  expect(r!.actionEffects).toBe(3);
+  expect(r!.effectiveClicks).toBe(3);
+  expect(r!.inertButtons).toBe(0);
+});
 test('runtime harness does not mistake input autosave for successful form submission persistence', async () => {
   const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת שמירת טופס</h1><form><label>שם<input id="name"></label><button type="submit">שמירה</button></form><script>document.getElementById("name").addEventListener("input",function(){localStorage.setItem("draft",this.value)});</script></body></html>';
   const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
@@ -210,7 +802,7 @@ test('runtime accessibility audit flags unlabeled fields, unnamed buttons and im
   expect(r!.imagesWithoutAlt).toBe(1);
   const issues = runtimeIssues(r);
   expect(issues.some((i) => i.message.includes('שדות ללא שם נגיש'))).toBe(true);
-  expect(issues.some((i) => i.message.includes('כפתורים ללא שם נגיש'))).toBe(true);
+  expect(issues.some((i) => i.message.includes('פקדים ללא שם נגיש'))).toBe(true);
   expect(issues.some((i) => i.message.includes('תמונות ללא מאפיין alt'))).toBe(true);
 });
 
@@ -220,6 +812,140 @@ test('runtime accessibility audit flags custom buttons that cannot receive keybo
   expect(r).not.toBeNull();
   expect(r!.customButtonsWithoutTabindex).toBe(1);
   expect(runtimeIssues(r).some((i) => i.message.includes('אינם נגישים למקלדת'))).toBe(true);
+});
+
+test('runtime accessibility audit flags plain clickables that cannot receive keyboard focus', async () => {
+  // A plain clickable (inline onclick, no role) is a button to the user, so
+  // without tabindex a keyboard user can never reach it. A focusable one, a
+  // presentation element, a hidden one, a native control carrying an onclick
+  // (label) and a contenteditable field (focusable by itself) are not
+  // counted, and a role=button with an onclick is counted once.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת מקלדת</h1>'
+    + '<li onclick="void(0)">ראשי</li>'
+    + '<div onclick="void(0)">הגדרות</div>'
+    + '<div onclick="void(0)" tabindex="0">נגיש</div>'
+    + '<div onclick="void(0)" tabindex="-1">רק תוכנתית</div>'
+    + '<div role="presentation" onclick="void(0)">קישוט</div>'
+    + '<div style="display:none" onclick="void(0)">מוסתר</div>'
+    + '<div role="button" onclick="void(0)">כפתור מותאם</div>'
+    + '<div contenteditable="true" onclick="void(0)" aria-label="עריכה"></div>'
+    + '<label onclick="void(0)"><input type="checkbox" aria-label="הסכמה"></label>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  // The li, the div, the tabindex="-1" div and the role=button.
+  expect(r!.customButtonsWithoutTabindex).toBe(4);
+  expect(runtimeIssues(r).some((i) => i.message.includes('אינם נגישים למקלדת'))).toBe(true);
+});
+
+test('runtime accessibility audit parses tabindex the way browsers do', async () => {
+  // An invalid tabindex value counts as not specified, so a custom button
+  // carrying one is unreachable by keyboard. Number('') and Number('   ')
+  // are 0 and Number('Infinity') is Infinity, so a numeric check alone
+  // would pass those. The HTML integer parser skips leading whitespace,
+  // takes an optional sign and digits, and ignores trailing junk, so
+  // ' 0 ', '+0' and '0abc' are tabbable while '-1' is not.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת מקלדת</h1>'
+    + '<div role="button" tabindex="">ריק</div>'
+    + '<div onclick="void(0)" tabindex="   ">רווחים</div>'
+    + '<div role="button" tabindex="abc">לא מספר</div>'
+    + '<div onclick="void(0)" tabindex="Infinity">אינסוף</div>'
+    + '<div role="button" tabindex=" 0 ">נגיש</div>'
+    + '<div onclick="void(0)" tabindex="+0">נגיש עם סימן</div>'
+    + '<div role="button" tabindex="0abc">נגיש עם סיומת</div>'
+    + '<div onclick="void(0)" tabindex="-1">רק תוכנתית</div>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  // The empty, whitespace-only, non-numeric, Infinity and -1 controls.
+  expect(r!.customButtonsWithoutTabindex).toBe(5);
+});
+
+test('runtime accessibility audit flags focusable custom buttons with no keyboard activation', async () => {
+  // A focusable role=button / plain clickable (inline onclick) gets no
+  // native Enter/Space activation the way a real <button> does, so with
+  // only a click handler a keyboard user can reach it but never use it.
+  // An inline key handler on the element or an ancestor (delegation), a
+  // non-focusable control (already counted by the tabindex audit), a
+  // presentation element, a hidden one, a native control carrying an
+  // onclick (label) and a contenteditable field are not counted here.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת מקלדת</h1>'
+    + '<div role="button" tabindex="0" onclick="void(0)">כפתור מותאם</div>'
+    + '<div tabindex="0" onclick="void(0)">לחיץ רגיל</div>'
+    + '<div tabindex="0" onclick="void(0)" onkeydown="void(0)">עם מקלדת</div>'
+    + '<div role="button" tabindex="0" onclick="void(0)" onkeyup="void(0)">עם שחרור מקש</div>'
+    + '<div onkeydown="void(0)"><div tabindex="0" onclick="void(0)">מואצל לאב</div></div>'
+    + '<div onclick="void(0)">לא ממוקד</div>'
+    + '<div role="presentation" tabindex="0" onclick="void(0)">קישוט</div>'
+    + '<div style="display:none" tabindex="0" onclick="void(0)">מוסתר</div>'
+    + '<div contenteditable="true" tabindex="0" onclick="void(0)" aria-label="עריכה"></div>'
+    + '<label tabindex="0" onclick="void(0)"><input type="checkbox" aria-label="הסכמה"></label>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  // The role=button and the plain clickable with only a click handler.
+  expect(r!.customButtonsWithoutKeyActivation).toBe(2);
+  expect(runtimeIssues(r).some((i) => i.message.includes('לא להפעיל ב-Enter'))).toBe(true);
+});
+
+test('runtime accessibility audit flags interactive roles other than button with no keyboard path', async () => {
+  // A div built as role=link/tab/switch/checkbox/menuitem is a keyboard
+  // widget just like role=button: without a non-negative tabindex it is
+  // unreachable, and focusable with only an inline onclick it gets no
+  // native Enter/Space activation. Both audits used to exempt every
+  // non-button role. A key handler on the element or an ancestor, a
+  // presentation element, native controls carrying the role, and a
+  // roving-tabindex tab (tabindex="-1" beside a tabbable tab) are not
+  // counted.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת מקלדת</h1>'
+    + '<div role="link" tabindex="0" onclick="void(0)">קישור מותאם</div>'
+    + '<div role="switch" tabindex="0" onclick="void(0)">מתג</div>'
+    + '<div role="tab" tabindex="0" onclick="void(0)">לשונית</div>'
+    + '<div role="checkbox" tabindex="0" onclick="void(0)">תיבת סימון</div>'
+    + '<div role="checkbox" tabindex="0" onclick="void(0)" onkeydown="void(0)">עם מקלדת</div>'
+    + '<div onkeydown="void(0)"><div role="menuitem" tabindex="0" onclick="void(0)">פריט תפריט מואצל</div></div>'
+    + '<div role="presentation" tabindex="0" onclick="void(0)">קישוט</div>'
+    + '<a href="#x" role="link" onclick="void(0)">קישור אמיתי</a>'
+    + '<input type="checkbox" role="switch" onclick="void(0)" aria-label="מתג אמיתי">'
+    + '<div role="link" onclick="void(0)">קישור לא ממוקד</div>'
+    + '<div role="switch" onclick="void(0)">מתג לא ממוקד</div>'
+    + '<div role="tablist"><div role="tab" tabindex="0" onclick="void(0)" onkeydown="void(0)">לשונית פעילה</div>'
+    + '<div role="tab" tabindex="-1" onclick="void(0)">לשונית נודדת</div></div>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  // The focusable link, switch, tab and checkbox with only a click handler.
+  expect(r!.customButtonsWithoutKeyActivation).toBe(4);
+  // The link and switch with no tabindex at all.
+  expect(r!.customButtonsWithoutTabindex).toBe(2);
+});
+
+test('runtime accessibility audit flags unnamed interactive-role widgets and icon links', async () => {
+  // An icon-only div built as role=link/switch/tab/checkbox is announced
+  // by assistive tech with no name, exactly like an unnamed button, and
+  // so is an icon-only real link. The unnamed audit used to exempt every
+  // non-button role and every anchor. A named widget, a presentation or
+  // non-interactive role, a native input carrying the role (already an
+  // unlabeled input), and a plain contenteditable field are not counted
+  // here.
+  const html = '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><h1>בדיקת שמות</h1>'
+    + '<div role="link" tabindex="0" onclick="void(0)" onkeydown="void(0)"><svg></svg></div>'
+    + '<div role="switch" tabindex="0" onclick="void(0)" onkeydown="void(0)"><svg></svg></div>'
+    + '<div role="tab" tabindex="0" onclick="void(0)" onkeydown="void(0)"><svg></svg></div>'
+    + '<div role="checkbox" tabindex="0" onclick="void(0)" onkeydown="void(0)"><svg></svg></div>'
+    + '<a href="#x"><svg></svg></a>'
+    + '<div role="link" tabindex="0" onclick="void(0)" onkeydown="void(0)" aria-label="קישור עם שם"><svg></svg></div>'
+    + '<div role="switch" tabindex="0" onclick="void(0)" onkeydown="void(0)">מתג עם טקסט</div>'
+    + '<div role="presentation" onclick="void(0)"><svg></svg></div>'
+    + '<div role="heading" aria-level="2"><svg></svg></div>'
+    + '<input type="checkbox" role="switch" onclick="void(0)">'
+    + '<div contenteditable="true" onclick="void(0)"></div>'
+    + '</body></html>';
+  const r = await jsdomRuntimeTest(bundle([{ path: 'index.html', content: html }], TEST_HARNESS));
+  expect(r).not.toBeNull();
+  // The icon-only link, switch, tab and checkbox widgets plus the icon link.
+  expect(r!.unnamedButtons).toBe(5);
+  expect(runtimeIssues(r).some((i) => i.message.includes('ללא שם נגיש'))).toBe(true);
 });
 
 test('runtime accessibility audit rejects broken aria-labelledby references', async () => {
@@ -272,9 +998,9 @@ test('full build: spec → files → runtime test fails → fix → passes → v
   const { db, deps, logs } = await builderDeps([
     textReply(JSON.stringify(SPEC)), textReply(DESIGN),
     textReply(files(BAD_JS)),
-    textReply(JSON.stringify({ summary: 'יש באג', issues: [] })),
+    textReply(JSON.stringify({ summary: 'יש באג', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] })),
     textReply(`=== FILE: app.js ===\n${GOOD_JS}\n=== END FILE ===`),
-    textReply(JSON.stringify({ summary: 'תקין', issues: [] })),
+    textReply(JSON.stringify({ summary: 'תקין', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] })),
   ]);
   const p = await repo.createBuilderProject(db, 'אפליקציה חדשה', 'ניהול לקוחות');
   let repairedFilesAtCheckpoint: string | undefined;
@@ -298,7 +1024,7 @@ test('full build: spec → files → runtime test fails → fix → passes → v
 
 test('resumes a QA checkpoint from saved files without regenerating the app', async () => {
   const { db, deps, logs } = await builderDeps([
-    textReply(JSON.stringify({ summary: 'בדיקת המשך הושלמה', issues: [] })),
+    textReply(JSON.stringify({ summary: 'בדיקת המשך הושלמה', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] })),
   ]);
   const p = await repo.createBuilderProject(db, 'לקוחות', 'ניהול לקוחות');
   await repo.updateBuilderProject(db, p.id, { spec: JSON.stringify(SPEC) });
@@ -324,7 +1050,7 @@ test('cancelling after generation does not persist a partial product version', a
 test('completed checkpoint returns its saved report without starting another build', async () => {
   const { db, deps, f } = await builderDeps([]);
   const p = await repo.createBuilderProject(db, 'לקוחות', 'ניהול לקוחות');
-  const saved = { passed: true, productionReady: true, integrationGaps: [], issues: [], runtime: null, review: 'הושלם' };
+  const saved = { passed: true, productionReady: true, integrationGaps: [], scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [], runtime: null, review: 'הושלם' };
   const result = await buildApp(deps as any, p.id, { stage: 'done', version: 1, report: saved });
   expect(result).toEqual(saved);
   expect(f.calls).toHaveLength(0);
@@ -332,8 +1058,8 @@ test('completed checkpoint returns its saved report without starting another bui
 
 test('change request creates version 2 and keeps version 1', async () => {
   const { db, deps } = await builderDeps([
-    textReply(JSON.stringify(SPEC)), textReply(DESIGN), textReply(files(GOOD_JS)), textReply(JSON.stringify({ summary: 'ok', issues: [] })),
-    textReply(`=== FILE: styles.css ===\nbody{background:#eef}\n=== END FILE ===`), textReply(JSON.stringify({ summary: 'ok', issues: [] })),
+    textReply(JSON.stringify(SPEC)), textReply(DESIGN), textReply(files(GOOD_JS)), textReply(JSON.stringify({ summary: 'ok', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] })),
+    textReply(`=== FILE: styles.css ===\n${GOOD_CSS}body{background:#eef}\n=== END FILE ===`), textReply(JSON.stringify({ summary: 'ok', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] })),
   ]);
   const p = await repo.createBuilderProject(db, 'x', 'y');
   await buildApp(deps as any, p.id, {});
@@ -346,12 +1072,12 @@ test('change request creates version 2 and keeps version 1', async () => {
 });
 
 test('modify resumes its saved QA checkpoint from version files without regenerating code', async () => {
-  const { db, deps, f } = await builderDeps([textReply(JSON.stringify({ summary: 'saved files pass', issues: [] }))]);
+  const { db, deps, f } = await builderDeps([textReply(JSON.stringify({ summary: 'saved files pass', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] }))]);
   const p = await repo.createBuilderProject(db, 'x', 'y');
   await repo.updateBuilderProject(db, p.id, { spec: JSON.stringify(SPEC), status: 'testing', current_version: 1 });
   const v1 = parseFileBlocks(files(GOOD_JS));
   await repo.saveBuilderFiles(db, p.id, 1, v1);
-  const v2 = v1.map((file) => file.path === 'styles.css' ? { ...file, content: 'body{background:#eef}' } : file);
+  const v2 = v1.map((file) => file.path === 'styles.css' ? { ...file, content: GOOD_CSS + 'body{background:#eef}' } : file);
   await repo.saveBuilderFiles(db, p.id, 2, v2);
   let saved: any;
   deps.saveCheckpoint = async (checkpoint) => { saved = checkpoint; };
@@ -380,7 +1106,7 @@ test('modify refuses to resume a checkpoint for a different request or changed b
 });
 
 test('a build that still fails after 2 fixes is reported as needing a fix, not as ready', async () => {
-  const qa = textReply(JSON.stringify({ summary: 'x', issues: [] }));
+  const qa = textReply(JSON.stringify({ summary: 'x', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] }));
   const bad = textReply(`=== FILE: app.js ===\n${BAD_JS}\n=== END FILE ===`);
   const { db, deps } = await builderDeps([textReply(JSON.stringify(SPEC)), textReply(DESIGN), textReply(files(BAD_JS)), qa, bad, qa, bad, qa]);
   const p = await repo.createBuilderProject(db, 'x', 'y');
@@ -698,7 +1424,7 @@ test('developer receives a concrete design contract and must implement every sig
 });
 
 test('a locally tested prototype with external requirements is not marked production-ready', async () => {
-  const { db, deps } = await builderDeps([textReply(JSON.stringify({ summary: 'הבדיקות המקומיות עברו', issues: [] }))]);
+  const { db, deps } = await builderDeps([textReply(JSON.stringify({ summary: 'הבדיקות המקומיות עברו', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] }))]);
   const p = await repo.createBuilderProject(db, 'CRM', 'מערכת CRM');
   const spec = { ...SPEC, external_requirements: ['אימות משתמשים אמיתי', 'מסד נתונים משותף בענן'] };
   const report = await runQa(deps as any, p.id, spec as any, parseFileBlocks(files(GOOD_JS)));
@@ -711,7 +1437,7 @@ test('build status stays needs_integration when external services are required',
   const spec = { ...SPEC, external_requirements: ['אימות משתמשים אמיתי', 'מסד נתונים משותף בענן'] };
   const { db, deps } = await builderDeps([
     textReply(JSON.stringify(spec)), textReply(DESIGN), textReply(files(GOOD_JS)),
-    textReply(JSON.stringify({ summary: 'הקוד המקומי תקין', issues: [] })),
+    textReply(JSON.stringify({ summary: 'הקוד המקומי תקין', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] })),
   ]);
   const p = await repo.createBuilderProject(db, 'מערכת CRM', 'מערכת CRM עם משתמשים');
   const report = await buildApp(deps as any, p.id, {});
@@ -723,7 +1449,7 @@ test('build status stays needs_integration when external services are required',
 test('each role can have its own model: planner, designer, developer and QA each ask their own engine', async () => {
   const asked: string[] = [];
   const replies: Record<string, string[]> = {
-    planner: [JSON.stringify(SPEC)], designer: [DESIGN], developer: [files(GOOD_JS)], qa: [JSON.stringify({ summary: 'ok', issues: [] })],
+    planner: [JSON.stringify(SPEC)], designer: [DESIGN], developer: [files(GOOD_JS)], qa: [JSON.stringify({ summary: 'ok', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] })],
   };
   const engineFor = (role: string) => ({ generate: async () => { asked.push(role); return { text: (replies[role] ?? ['']).shift() ?? '' } as any; } }) as any;
   const db = await testDb();
@@ -781,6 +1507,7 @@ test('designer stores a distinct visual language, signature elements and screen 
 test('QA rejects a generic repetitive UI even when the code runs', async () => {
   const f = fakeGemini([textReply(JSON.stringify({
     summary: 'הקוד עובד אבל העיצוב גנרי',
+    scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 },
     issues: [{ severity: 'major', file: 'styles.css', message: 'כל המסכים משתמשים באותו גריד כרטיסים; אין רכיבים או היררכיה ייחודיים למוצר.' }],
   }))]);
   const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} });
@@ -802,7 +1529,7 @@ test('QA records a blocking issue when runtime verification returns null', async
   const db = await testDb();
   const engine = () => new GeminiEngine({
     apiKey: 'K',
-    fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'הקוד נבדק סטטית בלבד', issues: [] }))]).impl,
+    fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'הקוד נבדק סטטית בלבד', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] }))]).impl,
     sleep: async () => {},
   });
   const deps = { db, engine, runtimeTest: async () => null, log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
@@ -817,7 +1544,7 @@ test('QA converts runtime harness exceptions into an explicit blocking finding',
   const db = await testDb();
   const engine = () => new GeminiEngine({
     apiKey: 'K',
-    fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'בדיקה חלקית', issues: [] }))]).impl,
+    fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'בדיקה חלקית', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] }))]).impl,
     sleep: async () => {},
   });
   const deps = { db, engine, runtimeTest: async () => { throw new Error('browser harness unavailable'); }, log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
@@ -828,7 +1555,7 @@ test('QA converts runtime harness exceptions into an explicit blocking finding',
 
 test('QA fails closed when a syntactically valid review omits its summary', async () => {
   const db = await testDb();
-  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ issues: [] }))]).impl, sleep: async () => {} });
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ issues: [] })), textReply(JSON.stringify({ issues: [] }))]).impl, sleep: async () => {} });
   const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
   const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
   expect(report.passed).toBe(false);
@@ -837,7 +1564,7 @@ test('QA fails closed when a syntactically valid review omits its summary', asyn
 
 test('QA fails closed when a syntactically valid review has a non-array findings field', async () => {
   const db = await testDb();
-  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'בדיקה הושלמה', issues: 'none' }))]).impl, sleep: async () => {} });
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'בדיקה הושלמה', issues: 'none' })), textReply(JSON.stringify({ summary: 'בדיקה הושלמה', issues: 'none' }))]).impl, sleep: async () => {} });
   const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
   const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
   expect(report.passed).toBe(false);
@@ -846,7 +1573,7 @@ test('QA fails closed when a syntactically valid review has a non-array findings
 
 test('QA fails closed when a review contains a malformed finding', async () => {
   const db = await testDb();
-  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'הביקורת הסתיימה', issues: [{ severity: 'unknown', message: 'בעיה' }] }))]).impl, sleep: async () => {} });
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'הביקורת הסתיימה', issues: [{ severity: 'unknown', message: 'בעיה' }] })), textReply(JSON.stringify({ summary: 'הביקורת הסתיימה', issues: [{ severity: 'unknown', message: 'בעיה' }] }))]).impl, sleep: async () => {} });
   const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
   const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
   expect(report.passed).toBe(false);
@@ -855,7 +1582,7 @@ test('QA fails closed when a review contains a malformed finding', async () => {
 
 test('QA fails closed when a finding references a file outside the generated project', async () => {
   const db = await testDb();
-  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'הביקורת הסתיימה', issues: [{ severity: 'major', file: '../secrets.txt', message: 'בעיה' }] }))]).impl, sleep: async () => {} });
+  const engine = () => new GeminiEngine({ apiKey: 'K', fetchImpl: fakeGemini([textReply(JSON.stringify({ summary: 'הביקורת הסתיימה', issues: [{ severity: 'major', file: '../secrets.txt', message: 'בעיה' }] })), textReply(JSON.stringify({ summary: 'הביקורת הסתיימה', issues: [{ severity: 'major', file: '../secrets.txt', message: 'בעיה' }] }))]).impl, sleep: async () => {} });
   const deps = { db, engine, runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {} } as any;
   const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
   expect(report.passed).toBe(false);
@@ -1009,7 +1736,11 @@ describe('builder quality gate and design-elevation rewrite loop', () => {
   });
 
   test('auditDesignCraft catches shallow CSS missing tokens, breakpoints, states, SVG and planned palette', () => {
-    const shallow = auditDesignCraft({ ...SPEC, design: DESIGN_OBJECT } as any, parseFileBlocks(files(GOOD_JS)));
+    const shallow = auditDesignCraft({ ...SPEC, design: DESIGN_OBJECT } as any, [
+      { path: 'index.html', content: GOOD_HTML.replace(/<svg[\s\S]*?<\/svg>/, '') },
+      { path: 'styles.css', content: 'body{font-family:sans-serif}' },
+      { path: 'app.js', content: GOOD_JS },
+    ]);
     expect(shallow.cssVarCount).toBe(0);
     expect(shallow.mediaQueryCount).toBe(0);
     expect(shallow.hasReducedMotion).toBe(false);
@@ -1057,12 +1788,66 @@ describe('builder quality gate and design-elevation rewrite loop', () => {
     expect(report.issues.filter((i) => i.severity === 'major' && i.message.includes(`מתחת לרף ${QUALITY_SCORE_BAR}`))).toHaveLength(5);
   });
 
+  test('runQa fails closed on measured design findings even when model scores pass', async () => {
+    const db = await testDb();
+    const f = fakeGemini([textReply(JSON.stringify({
+      summary: 'נראה מצוין', scores: { originality: 9, design: 9, completeness: 9, interaction: 9, mobile: 9 }, issues: [],
+    }))]);
+    const deps = {
+      db, engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} }),
+      runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {},
+    } as any;
+    const shallow = [
+      { path: 'index.html', content: GOOD_HTML },
+      { path: 'styles.css', content: 'body{font-family:sans-serif}' },
+      { path: 'app.js', content: GOOD_JS },
+    ];
+    const report = await runQa(deps, 1, { ...SPEC, design: DESIGN_OBJECT } as any, shallow);
+    expect(report.passed).toBe(false);
+    expect(report.designAudit?.findings.length).toBeGreaterThanOrEqual(6);
+    expect(report.issues.filter((i) => i.severity === 'major' && i.message.includes('ביקורת עיצוב מדודה'))).toHaveLength(report.designAudit!.findings.length);
+    expect(designAuditIssues(report.designAudit!)).toHaveLength(report.designAudit!.findings.length);
+  });
+
+  test('runQa fails closed when the QA review omits the 5-axis scorecard twice', async () => {
+    expect(qualityScoreIssues(undefined)).toHaveLength(1);
+    const db = await testDb();
+    const noScores = () => textReply(JSON.stringify({ summary: 'הכול נראה תקין', issues: [] }));
+    const f = fakeGemini([noScores(), noScores()]);
+    const deps = {
+      db, engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} }),
+      runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {},
+    } as any;
+    const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+    expect(report.passed).toBe(false);
+    expect(report.scores).toBeUndefined();
+    expect(report.review).toContain('חסר ציוני איכות');
+    expect(f.calls).toHaveLength(2);
+  });
+
+  test('runQa retries once and passes when the second QA review includes passing scores', async () => {
+    const db = await testDb();
+    const f = fakeGemini([
+      textReply(JSON.stringify({ summary: 'הכול נראה תקין', issues: [] })),
+      textReply(JSON.stringify({ summary: 'הכול תקין ומדוד', scores: { originality: 8, design: 8, completeness: 8, interaction: 8, mobile: 8 }, issues: [] })),
+    ]);
+    const deps = {
+      db, engine: () => new GeminiEngine({ apiKey: 'K', fetchImpl: f.impl, sleep: async () => {} }),
+      runtimeTest: (html: string) => jsdomRuntimeTest(html), log: async () => {}, isCancelled: async () => false, saveCheckpoint: async () => {},
+    } as any;
+    const report = await runQa(deps, 1, SPEC as any, parseFileBlocks(files(GOOD_JS)));
+    expect(report.passed).toBe(true);
+    expect(report.scores?.mobile).toBe(8);
+    expect(f.calls).toHaveLength(2);
+    expect(f.calls[1].body.contents[0].parts[0].text).toContain('חסר ציוני איכות');
+  });
+
   test('testAndFix elevates design with designer persona, higher temperature, scores, audit and review history', async () => {
     const calls: any[] = [];
     const responses = [
       JSON.stringify(SPEC),
       DESIGN,
-      files(GOOD_JS),
+      files(GOOD_JS).replace(GOOD_CSS, 'body{font-family:sans-serif}'),
       JSON.stringify({
         summary: 'העיצוב דל מדי וחסרים design tokens ו־@media',
         scores: { originality: 5, design: 4, completeness: 5, interaction: 5, mobile: 6 },

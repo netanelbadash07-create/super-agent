@@ -279,9 +279,10 @@ export function freeStudioEngine(signal?: AbortSignal): AiEngine {
   const s = settingsCache;
   const eligible = freeAndLocalProviders(s?.providers ?? []).map((c) => c.id === 'gemini' && s?.studioModels?.length ? { ...c, models: s.studioModels } : c);
   const selected = selectedFreeStudioProvider();
-  const proven = freshProvenSet();
-  const chain = selected ? orderProvidersWithProof(eligible, selected.id, proven) : [];
-  const skippedUnproven = selected ? Array.from(new Set(listUnprovenBackups(eligible, selected.id, proven).map((c) => c.id))) : [];
+  // Try every zero-cost provider in turn: a quota fence skips a spent provider, and trying a
+  // backup is how it earns live proof. Proof-filtering here left Gemini as the only engine.
+  const chain = selected ? orderProviders(eligible, selected.id) : [];
+  const skippedUnproven: string[] = [];
   return withDailyGenerationCap(new ChainEngine(chain, { fences: providerFences,
     timeoutMs: Math.min((s?.timeoutSec ?? 60) * 1000, 30000),
     signal,
