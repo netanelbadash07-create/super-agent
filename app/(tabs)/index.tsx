@@ -10,6 +10,7 @@ import { CAPABILITIES } from '../../src/core/capabilities';
 import { MorningReportCard, NightQueue } from '../../src/ui/NightCards';
 import { StopCard } from '../../src/ui/StopCard';
 import { WhatsNewCard } from '../../src/ui/WhatsNewCard';
+import { FirstMinuteCard } from '../../src/ui/FirstMinuteCard';
 import { providerInfo } from '../../src/ai/providers';
 
 export default function Home() {
@@ -33,6 +34,8 @@ export default function Home() {
     <Screen>
       <H1>{greet}</H1>
       <P dim>SUPER AGENT · השותף האישי שמתכנן, בונה ומבצע</P>
+
+      <FirstMinuteCard hasModel={hasAi(d.s)} />
 
       <WhatsNewCard />
 

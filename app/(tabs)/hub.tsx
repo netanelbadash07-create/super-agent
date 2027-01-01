@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Screen, H1, H2, P, Card, Button, Badge, Row, Field } from '../../src/ui/kit';
 import { ROLES } from '../../src/agent/roles';
 import { roleEngine } from '../../src/core/services';
-import { runTaskHub, HUB_STATUS_HE, TEAM_TEMPLATES, saveHubHistory, listHubHistory, type HubResult, type HubHistoryItem } from '../../src/core/taskHub';
+import { runTaskHub, HUB_STATUS_HE, saveHubHistory, listHubHistory, type HubResult, type HubHistoryItem } from '../../src/core/taskHub';
+import { routeAnyRequest, type CapabilityClass } from '../../src/core/capabilityRouter';
 import { initServices } from '../../src/core/services';
 
 export default function Hub() {
@@ -13,6 +14,8 @@ export default function Hub() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [history, setHistory] = useState<HubHistoryItem[]>([]);
+  const liveRoute = task.trim().length >= 3 ? routeAnyRequest(task.trim()) : null;
+  const CAP_LABEL_HE: Record<CapabilityClass, string> = { builders: 'בונה', creators: 'יוצר', doers: 'עושה', info: 'מידע' };
   const abortRef = React.useRef<AbortController | null>(null);
   React.useEffect(() => { initServices().then((db) => listHubHistory(db)).then(setHistory).catch(() => {}); }, []);
 
@@ -45,7 +48,13 @@ export default function Hub() {
           ))}
         </Row>
         {error ? <P>{error}</P> : null}
-        <Row>{TEAM_TEMPLATES.map((tpl) => <Button key={tpl.id} small kind="ghost" title={tpl.name} onPress={() => { setTask(tpl.task); setSelected(tpl.roles); }} />)}</Row>
+        {liveRoute ? (
+          <Row>
+            <Badge text={`ניתוב חופשי: ${CAP_LABEL_HE[liveRoute.primary]}`} tone={liveRoute.primary === 'info' ? 'info' : 'good'} />
+            {liveRoute.requiresApproval ? <Badge text="עוצר לאישור שלך" tone="warn" /> : null}
+            <P dim>{liveRoute.reasonHe}</P>
+          </Row>
+        ) : null}
         <Button title={busy ? 'עובדים…' : 'שלח לכולם במקביל'} busy={busy} onPress={run} />
         {busy ? <Button title="עצור משימה" kind="danger" onPress={() => abortRef.current?.abort()} /> : null}
       </Card>

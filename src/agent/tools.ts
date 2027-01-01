@@ -849,7 +849,7 @@ export const TOOLS: ToolDef[] = [
       const p = await repo.getBuilderProject(ctx.db, num(a.project_id));
       if (!p) return fail('הפרויקט לא נמצא');
       const job = await repo.enqueueJob(ctx.db, 'builder_modify', { projectId: p.id, request: str(a.request) }, p.id);
-      return ok(`בקשת השינוי נכנסה לתור (עבודה #${job.id})`, { jobId: job.id }, true, 'העבודה בתור');
+      return ok(`בקשת השינוי לפרויקט #${p.id} נכנסה לתור (עבודה #${job.id})`, { projectId: p.id, jobId: job.id }, true, 'העבודה בתור');
     },
   },
   {

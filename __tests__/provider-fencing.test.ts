@@ -49,3 +49,16 @@ test('a free-tier limit that mentions billing is a quota, not an empty balance',
   const err: any = await new ChainEngine([cfg('merkium')], { fetchImpl: (async () => resp(429, body)) as any }).generate(ask).catch((e) => e);
   expect(err.kind).toBe('quota');
 });
+
+test('a reasoning-only empty answer fails over to the next provider, never shown blank', async () => {
+  const asked: string[] = [];
+  const f = (async (url: string) => {
+    const host = new URL(url).host; asked.push(host);
+    return host === 'ai-gateway.kilo.ai'
+      ? resp(200, { choices: [{ finish_reason: 'length', message: { content: null, reasoning: 'thinking…' } }] })
+      : ok('שלומי טוב');
+  }) as any;
+  const chain = [{ id: 'kilo', enabled: true, models: [] }, cfg('merkium')];
+  expect((await new ChainEngine(chain as any, { fetchImpl: f }).generate(ask)).text).toBe('שלומי טוב');
+  expect(asked).toEqual(['ai-gateway.kilo.ai', 'chat.merkium.nl']);
+});

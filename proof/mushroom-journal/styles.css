@@ -1,7 +1,9 @@
 /* sa-layout-guard */
 :where(*,*::before,*::after){box-sizing:border-box}
 :where(body *){min-width:0}
+:where(html,body){max-width:100%;overflow-x:clip}
 :where(select,input,textarea,img,svg,video,canvas,table){max-width:100%}
+@media (max-width:480px){body *{min-width:0!important;max-width:100%}}
 /* Design Tokens - מיקולוג (MycoLog) */
 :root {
   --bg: #141614;

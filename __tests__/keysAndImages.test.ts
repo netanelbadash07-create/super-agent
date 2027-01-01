@@ -30,7 +30,7 @@ test('a second key of a service comes right after the first in the failover chai
   expect(chain.map((c) => `${c.id}:${c.key.slice(4, 5)}`)).toEqual(['gemini:a', 'gemini:b', `groq:${GROQ.slice(4, 5)}`]);
 });
 
-test('preview AI excludes free-limited and paid providers even when paid fallback is enabled', () => {
+test('preview AI chain includes free-limited providers but never paid, even when paid fallback is enabled', () => {
   const eligible = freeAndLocalProviders([
     { id: 'gemini', enabled: true, models: ['gemini-3.8-flash'], key: G1 },
     { id: 'ollama', enabled: true, models: ['llama3.2'], key: '' },
@@ -38,7 +38,7 @@ test('preview AI excludes free-limited and paid providers even when paid fallbac
     { id: 'openrouter', enabled: true, models: ['meta-llama/free'], key: OR },
     { id: 'openai', enabled: true, models: ['gpt-4o-mini'], key: 'sk-' + 'x'.repeat(32), paidBackup: true },
   ]);
-  expect(eligible.map((provider) => provider.id)).toEqual(['gemini', 'ollama']);
+  expect(eligible.map((provider) => provider.id)).toEqual(['gemini', 'ollama', 'groq', 'openrouter']);
 });
 
 test('the slow free service is paced instead of failing on its limit', async () => {
