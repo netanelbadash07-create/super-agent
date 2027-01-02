@@ -487,7 +487,7 @@ export function auditDesignCraft(spec: Spec, files: GenFile[]): DesignCraftAudit
   const css = files.filter((f) => /\.css$/i.test(f.path)).map((f) => f.content).join('\n');
   const inlineStyles = Array.from(html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi), (m) => m[1]).join('\n');
   const fullCss = `${css}\n${inlineStyles}`.trim();
-  const cssBytes = Buffer.byteLength(fullCss, 'utf8');
+  const cssBytes = utf8Length(fullCss);
   const rulesetCount = (fullCss.match(/\{[^{}]+\}/g) ?? []).length;
   const cssVarCount = (fullCss.match(/--[a-z0-9-]+\s*:/gi) ?? []).length;
   const mediaQueryCount = (fullCss.match(/@media\b/gi) ?? []).length;
@@ -679,6 +679,13 @@ ${spec.screens.map((s) => `חובה להגדיר מסך "${s.name}" (מטרה: $
 const LAYOUT_GUARD = '/* sa-layout-guard */\n:where(*,*::before,*::after){box-sizing:border-box}\n:where(html,body){max-width:100%;overflow-x:clip}\n:where(body *){min-width:0}\n:where(select,input,textarea,img,svg,video,canvas,table){max-width:100%}\n@media (max-width:480px){body *{min-width:0!important;max-width:100%}}\n';
 export function withLayoutGuard(files: GenFile[]): GenFile[] {
   return files.map((f) => (f.path === 'styles.css' && !f.content.includes('/* sa-layout-guard */') ? { ...f, content: LAYOUT_GUARD + f.content } : f));
+}
+
+/** UTF-8 size without Node's Buffer, which neither the browser nor React Native has. */
+function utf8Length(s: string): number {
+  let n = 0;
+  for (const ch of s) { const c = ch.codePointAt(0)!; n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; }
+  return n;
 }
 
 export async function generateCode(deps: BuilderDeps, spec: Spec): Promise<GenFile[]> {

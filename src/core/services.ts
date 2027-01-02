@@ -81,12 +81,12 @@ async function doInit(): Promise<Db> {
     handlers: {
       builder_build: async (job, h) => {
         const { projectId } = JSON.parse(job.payload);
-        const r = await buildApp({ db: db!, engine: () => freeStudioEngine(h.signal), engineFor: () => freeStudioEngine(h.signal), runtimeTest: (html: string) => runtimeTest(html), log: h.log, isCancelled: h.isCancelled, saveCheckpoint: h.saveCheckpoint }, projectId, h.checkpoint);
+        const r = await buildApp({ db: db!, engine: () => freeStudioEngine(h.signal, 'build'), engineFor: () => freeStudioEngine(h.signal, 'build'), runtimeTest: (html: string) => runtimeTest(html), log: h.log, isCancelled: h.isCancelled, saveCheckpoint: h.saveCheckpoint }, projectId, h.checkpoint);
         return r.passed ? 'האפליקציה נבנתה ועברה את הבדיקות' : 'האפליקציה נבנתה, אבל נשארו בעיות בבדיקות';
       },
       builder_modify: async (job, h) => {
         const { projectId, request } = JSON.parse(job.payload);
-        const r = await modifyApp({ db: db!, engine: () => freeStudioEngine(h.signal), engineFor: () => freeStudioEngine(h.signal), runtimeTest: (html: string) => runtimeTest(html), log: h.log, isCancelled: h.isCancelled, saveCheckpoint: h.saveCheckpoint }, projectId, request, h.checkpoint);
+        const r = await modifyApp({ db: db!, engine: () => freeStudioEngine(h.signal, 'build'), engineFor: () => freeStudioEngine(h.signal, 'build'), runtimeTest: (html: string) => runtimeTest(html), log: h.log, isCancelled: h.isCancelled, saveCheckpoint: h.saveCheckpoint }, projectId, request, h.checkpoint);
         return r.passed ? 'השינוי בוצע ועבר את הבדיקות' : 'השינוי בוצע, אבל נשארו בעיות בבדיקות';
       },
     },
@@ -275,7 +275,10 @@ export function freeStudioProviderInfo() {
 }
 
 /** Studio builds and Preview AI prefer the selected free/local provider and fail over ONLY to other free/local providers with fresh live proof. */
-export function freeStudioEngine(signal?: AbortSignal): AiEngine {
+/** A whole app is written in one call; free models need minutes for it, not the 30s an in-product answer gets. */
+const BUILD_CALL_TIMEOUT_MS = 600000;
+
+export function freeStudioEngine(signal?: AbortSignal, purpose: 'reply' | 'build' = 'reply'): AiEngine {
   const s = settingsCache;
   const eligible = freeAndLocalProviders(s?.providers ?? []).map((c) => c.id === 'gemini' && s?.studioModels?.length ? { ...c, models: s.studioModels } : c);
   const selected = selectedFreeStudioProvider();
@@ -284,7 +287,7 @@ export function freeStudioEngine(signal?: AbortSignal): AiEngine {
   const chain = selected ? orderProviders(eligible, selected.id) : [];
   const skippedUnproven: string[] = [];
   return withDailyGenerationCap(new ChainEngine(chain, { fences: providerFences,
-    timeoutMs: Math.min((s?.timeoutSec ?? 60) * 1000, 30000),
+    timeoutMs: purpose === 'build' ? Math.max((s?.timeoutSec ?? 60) * 1000, BUILD_CALL_TIMEOUT_MS) : Math.min((s?.timeoutSec ?? 60) * 1000, 30000),
     signal,
     onCall: recordCall,
     skippedUnproven,

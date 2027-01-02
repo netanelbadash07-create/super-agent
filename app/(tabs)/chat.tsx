@@ -135,14 +135,17 @@ export default function Chat() {
     <SafeAreaView style={st.screen} edges={['top']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={{ paddingHorizontal: S.lg, paddingTop: S.md, gap: S.sm }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {/* The actions wrap so none is cut off on a 360px phone; only the conversation list scrolls sideways. */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <Chip text={incognito ? '🕶 חסוי פעיל: לא נשמר, לא מסונכרן' : '🕶 מצב חסוי'} active={incognito} onPress={() => { setSecretMsgs([]); setText(''); setAtt(null); setErr(null); awaitingSpeech.current = null; setManage(false); setIncognito(!incognito); }} />
             {!incognito ? <>
               <Chip text="+ שיחה חדשה" onPress={newConv} />
               <Chip text="☰ ניהול שיחות" active={manage} onPress={() => setManage(!manage)} />
-              {convs?.map((c) => <Chip key={c.id} text={c.title} active={c.id === convId} onPress={() => setConvId(c.id)} />)}
             </> : null}
-          </ScrollView>
+          </View>
+          {!incognito && convs?.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {convs.map((c) => <Chip key={c.id} text={c.title} active={c.id === convId} onPress={() => setConvId(c.id)} />)}
+          </ScrollView> : null}
           {!incognito && manage ? <ScrollView style={{ maxHeight: 420 }}><ConversationManager current={convId} onOpen={setConvId} onClose={() => setManage(false)} /></ScrollView> : null}
           {incognito ? <P dim>הודעות במצב חסוי לא נשמרות בהיסטוריה המקומית ולא מסתנכרנות לענן. תוכן ההודעה עדיין נשלח לספק ה־AI שבחרת כדי לקבל תשובה; הספק עשוי לשמור אותו לפי המדיניות שלו. צירוף קבצים וניהול שיחות מושבתים במצב זה.</P> : null}
         </View>
