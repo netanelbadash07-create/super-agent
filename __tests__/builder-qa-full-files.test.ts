@@ -19,6 +19,6 @@ test('generated styles get the phone layout floor once, and the app design stays
 });
 
 test('content cut off on a phone is a major issue even when scrollWidth reports no overflow', () => {
-  const base: any = { errors: [], consoleErrors: [], clicked: 0, effectiveClicks: 0, inertButtons: 0, actionEffects: 0, inputs: 0, forms: 0, storageWrites: 0, horizontalOverflow: false, viewportWidth: 360 };
+  const base: any = { done: true, textLength: 100, buttons: 1, errors: [], consoleErrors: [], clicked: 0, effectiveClicks: 0, inertButtons: 0, actionEffects: 0, inputs: 0, forms: 0, storageWrites: 0, horizontalOverflow: false, viewportWidth: 360 };
   expect(runtimeIssues({ ...base, clippedElements: ['p.wide (160px)'] }).some((i) => i.severity === 'major' && i.message.includes('תוכן חתוך'))).toBe(true);
 });
