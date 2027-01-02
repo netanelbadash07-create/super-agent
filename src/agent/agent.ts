@@ -134,7 +134,7 @@ export async function continueRun(deps: AgentDeps, runId: number): Promise<RunOu
       const specialist = roleForGoal(run.goal);
       const selectedEngine = specialist && deps.engineFor ? deps.engineFor(specialist) : deps.engine();
       if (!(await repo.claimRunGeneration(db, runId, MAX_AGENT_GENERATIONS_PER_RUN))) {
-        const reason = `הגעתי לתקרת שימוש פנימית של ${MAX_AGENT_GENERATIONS_PER_RUN} יצירות מודל לריצה. התקרה נשמרת גם לאחר חידוש ואינה תקרת חיוב כספית.`;
+        const reason = `הגעתי לתקרת שימוש פנימית של ${MAX_AGENT_GENERATIONS_PER_RUN} יצירות מודל לריצה. העבודה נשמרה, ואפשר ללחוץ על המשך. זו אינה תקרת חיוב כספית.`;
         await repo.addStep(db, { run_id: runId, kind: 'error', tool: null, input: '', output: reason, ok: 0, verified: 0, detail: 'per-run generation cap' });
         await repo.updateRun(db, runId, { status: 'failed', error: reason, state: JSON.stringify(state) });
         deps.onUpdate?.(runId);

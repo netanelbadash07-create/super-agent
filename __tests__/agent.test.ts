@@ -309,6 +309,16 @@ test('interrupted agent run resumes once from saved state and preserves generati
   expect(resumed.ai_generations).toBe(1);
 });
 
+test('a run stopped at the allowance continues only after an explicit renewal', async () => {
+  const { db, deps } = await setup([textReply('המשכתי.')]);
+  const run = await repo.createRun(db, 'המשך', null);
+  await repo.updateRun(db, run.id, { state: JSON.stringify([{ role: 'user', parts: [{ text: 'המשך' }] }]) });
+  await db.run("UPDATE agent_runs SET status = 'failed', ai_generations = 12 WHERE id = ?", [run.id]);
+  expect(await resumeRun(deps as any, run.id)).toBeNull();
+  await repo.renewRunGenerations(db, run.id);
+  expect((await resumeRun(deps as any, run.id))!.status).toBe('done');
+});
+
 test('daily model-generation reservation persists and refuses requests over the cap', async () => {
   const db = await testDb();
   expect(await repo.claimDailyGeneration(db, 2)).toBe(true);

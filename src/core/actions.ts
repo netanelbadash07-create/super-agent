@@ -29,8 +29,9 @@ export async function sendToAgent(conversationId: number, text: string, attachme
 const he = (s: string) => ({ waiting_approval: 'ממתינה לאישור', failed: 'נכשלה', cancelled: 'בוטלה' } as Record<string, string>)[s] ?? s;
 
 /** Resume a failed run from its saved state; the DB claim prevents duplicate workers. */
-export async function resumeAgentRun(runId: number) {
+export async function resumeAgentRun(runId: number, opts: { renew?: boolean } = {}) {
   const db = await initServices();
+  if (opts.renew) await repo.renewRunGenerations(db, runId);
   const ctrl = new AbortController();
   try {
     const out = await resumeRun(await agentDeps(ctrl.signal), runId);

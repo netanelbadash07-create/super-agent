@@ -324,6 +324,10 @@ export async function claimRunForResume(db: Db, id: number, maxGenerations: numb
   const r = await db.run("UPDATE agent_runs SET status = 'running', error = NULL, updated_at = ? WHERE id = ? AND status = 'failed' AND ai_generations < ? AND NOT EXISTS (SELECT 1 FROM approvals WHERE approvals.run_id = agent_runs.id AND approvals.status = 'pending')", [now(), id, maxGenerations]);
   return r.changes === 1;
 }
+/** A new allowance for a stopped run. Only for an explicit tap on "continue": nothing calls it on its own. */
+export async function renewRunGenerations(db: Db, id: number): Promise<void> {
+  await db.run("UPDATE agent_runs SET ai_generations = 0, updated_at = ? WHERE id = ? AND status = 'failed'", [now(), id]);
+}
 export async function claimRunGeneration(db: Db, id: number, maxGenerations: number): Promise<boolean> {
   const r = await db.run("UPDATE agent_runs SET ai_generations = ai_generations + 1, updated_at = ? WHERE id = ? AND status = 'running' AND ai_generations < ?", [now(), id, maxGenerations]);
   return r.changes === 1;
