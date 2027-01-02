@@ -397,6 +397,32 @@ export const TEST_HARNESS = `<script>
           R.blankScreens=Object.keys(confirmedBlankScreens).length;
         }catch(e){}
       };
+      // overflow-x:hidden/clip on a container zeroes scrollWidth while the content
+      // is still cut off on a phone, so cut content is measured element by element.
+      // Fully off-screen elements (closed drawers, toasts) and content inside a
+      // horizontal scroller or an ellipsis are deliberate and not counted.
+      var measureClipped=function(){
+        var vw=window.innerWidth||0;if(!vw||!document.body)return;
+        var found=[];
+        var all=document.body.querySelectorAll('*');
+        for(var i=0;i<all.length&&i<2500&&found.length<12;i++){
+          var el=all[i];
+          if(!el.matches('button,a,input,select,textarea,label,p,h1,h2,h3,h4,li,td,th,span,strong,img,canvas,svg')&&!(el.children.length===0&&(el.textContent||'').trim()))continue;
+          var r=el.getBoundingClientRect();if(!(r.width>1&&r.height>1))continue;
+          var st=window.getComputedStyle(el);if(st.visibility==='hidden'||st.opacity==='0')continue;
+          var left=0,right=vw,skip=false;
+          for(var a=el.parentElement;a&&a!==document.body&&a!==document.documentElement;a=a.parentElement){
+            var as=window.getComputedStyle(a),ox=as.overflowX;
+            if(ox==='auto'||ox==='scroll'||as.opacity==='0'||as.textOverflow==='ellipsis'){skip=true;break;}
+            if(ox==='hidden'||ox==='clip'){var ar=a.getBoundingClientRect();if(ar.width<=1){skip=true;break;}if(ar.left>left)left=ar.left;if(ar.right<right)right=ar.right;}
+          }
+          if(skip||r.right<=left||r.left>=right)continue;
+          var cut=Math.max(left-r.left,r.right-right);
+          var ownCut=el.children.length===0&&(st.overflowX==='hidden'||st.overflowX==='clip')&&st.textOverflow!=='ellipsis'&&el.scrollWidth>el.clientWidth+4&&el.clientWidth>1;
+          if(cut>2||ownCut)found.push(el.tagName.toLowerCase()+(el.id?'#'+el.id:'')+(typeof el.className==='string'&&el.className?'.'+el.className.split(' ')[0]:'')+' ('+Math.round(ownCut?el.scrollWidth-el.clientWidth:cut)+'px)');
+        }
+        if(found.length>(R.clippedElements||[]).length)R.clippedElements=found;
+      };
       var measureLayout=function(isFinal){
         measureAccessibility();
         measureBlankScreen(!!isFinal);
@@ -407,6 +433,7 @@ export const TEST_HARNESS = `<script>
           var overflow=(R.viewportWidth>0&&sw>R.viewportWidth+1)?Math.round(sw-R.viewportWidth):0;
           if(overflow>(R.overflowPx||0))R.overflowPx=overflow;
           R.horizontalOverflow=(R.overflowPx||0)>0;
+          measureClipped();
           var ordinals={};
           Array.prototype.forEach.call(document.querySelectorAll('button,[role=button],a[href],input:not([type=hidden]),select,textarea'),function(el){
             if(el.disabled)return;
@@ -912,7 +939,7 @@ export interface RuntimeReport {
   title: string; textLength: number; buttons: number; done: boolean;
   effectiveClicks?: number; inertButtons?: number; actionEffects?: number; storageWrites?: number; interactionStorageWrites?: number; formStorageWrites?: number; storageKeys?: number; storageReadBackFailures?: number;
   unlabeledInputs?: number; unnamedButtons?: number; imagesWithoutAlt?: number; customButtonsWithoutTabindex?: number; customButtonsWithoutKeyActivation?: number;
-  viewportWidth?: number; overflowPx?: number; horizontalOverflow?: boolean; smallTapTargets?: number; cssVarCount?: number; mediaQueryCount?: number; blankScreens?: number;
+  viewportWidth?: number; clippedElements?: string[]; overflowPx?: number; horizontalOverflow?: boolean; smallTapTargets?: number; cssVarCount?: number; mediaQueryCount?: number; blankScreens?: number;
 }
 
 export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
@@ -940,6 +967,7 @@ export function runtimeIssues(r: RuntimeReport | null): StaticIssue[] {
   }
   if (r.forms > 0 && (r.formStorageWrites ?? 0) === 0) issues.push({ severity: 'major', file: '*', message: 'שליחת הטפסים שנבדקו לא שמרה נתונים ב־localStorage; כתיבה בזמן הקלדה בלבד אינה נחשבת לשמירת טופס' });
   if ((r.storageReadBackFailures ?? 0) > 0) issues.push({ severity: 'major', file: '*', message: 'נמצאו כתיבות לאחסון שלא ניתן היה לקרוא בחזרה; שמירת הנתונים אינה מאומתת' });
+  if (r.clippedElements?.length) issues.push({ severity: 'major', file: 'styles.css', message: `תוכן חתוך ברוחב ${r.viewportWidth ?? 360}px: ${r.clippedElements.slice(0, 6).join(' ; ')}. אסור להסתיר את החריגה; יש לגרום לאלמנטים להתכווץ, לרדת שורה או להיערם.` });
   if (r.horizontalOverflow) issues.push({ severity: 'major', file: 'styles.css', message: `קיימת גלילה אופקית במובייל (${r.overflowPx ?? 0}px מעבר לרוחב המסך); יש להתאים את הפריסה לרוחב 360px ללא חיתוך` });
   const smallTapTargets = r.smallTapTargets ?? 0;
   if (smallTapTargets >= 3) {
