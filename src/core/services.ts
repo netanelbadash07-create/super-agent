@@ -276,7 +276,7 @@ export function freeStudioProviderInfo() {
 
 /** Studio builds and Preview AI prefer the selected free/local provider and fail over ONLY to other free/local providers with fresh live proof. */
 /** A whole app is written in one call; free models need minutes for it, not the 30s an in-product answer gets. */
-const BUILD_CALL_TIMEOUT_MS = 240000;
+const BUILD_CALL_TIMEOUT_MS = 600000;
 
 export function freeStudioEngine(signal?: AbortSignal, purpose: 'reply' | 'build' = 'reply'): AiEngine {
   const s = settingsCache;
