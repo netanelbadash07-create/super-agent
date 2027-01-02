@@ -347,7 +347,8 @@ export function orderProvidersWithProof(list: ProviderConfig[], primaryId: strin
   const full = orderProviders(list, primaryId);
   if (!full.length) return [];
   const firstId = full[0].id;
-  return full.filter((c) => c.id === firstId || freshProvenIds.has(c.id));
+  // Keyless services cost nothing and need no account, so they are always worth a try before giving up.
+  return full.filter((c) => c.id === firstId || freshProvenIds.has(c.id) || !!providerInfo(c.id)?.keyless);
 }
 
 /** Enabled non-primary free/local backups that were skipped because they lack fresh live proof. */
@@ -355,7 +356,7 @@ export function listUnprovenBackups(list: ProviderConfig[], primaryId: string, f
   const full = orderProviders(list, primaryId);
   if (!full.length) return [];
   const firstId = full[0].id;
-  return full.filter((c) => c.id !== firstId && !freshProvenIds.has(c.id));
+  return full.filter((c) => c.id !== firstId && !freshProvenIds.has(c.id) && !providerInfo(c.id)?.keyless);
 }
 
 /** A provider whose quota or balance ran out is fenced off for a while, so the chain goes straight to the next one.

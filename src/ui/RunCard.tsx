@@ -59,8 +59,10 @@ export function RunCard({ runId }: { runId: number }) {
       {(d.run.status === 'running' || d.run.status === 'waiting_approval') && (
         <Button small kind="quiet" title="לעצור את המשימה" onPress={async () => { await cancelRun(await initServices(), runId); emitChange(); }} />
       )}
-      {d.run.status === 'failed' && d.run.ai_generations < MAX_AGENT_GENERATIONS_PER_RUN && pending.length === 0 ? (
-        <Button small title="לחדש מהנקודה השמורה" onPress={async () => { await resumeAgentRun(runId); emitChange(); }} />
+      {d.run.status === 'failed' && pending.length === 0 ? (
+        d.run.ai_generations < MAX_AGENT_GENERATIONS_PER_RUN
+          ? <Button small title="לחדש מהנקודה השמורה" onPress={async () => { await resumeAgentRun(runId); emitChange(); }} />
+          : <Button small title={`להמשיך מהנקודה השמורה (עוד ${MAX_AGENT_GENERATIONS_PER_RUN} יצירות)`} onPress={async () => { await resumeAgentRun(runId, { renew: true }); emitChange(); }} />
       ) : null}
       {d.run.error && d.run.status === 'failed' ? <P style={{ color: C.danger }}>{d.run.error}</P> : null}
     </Card>

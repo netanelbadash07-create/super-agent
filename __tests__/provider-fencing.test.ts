@@ -1,4 +1,4 @@
-import { ChainEngine, PROVIDERS, orderProviders, testProvider, type ProviderConfig } from '../src/ai/providers';
+import { ChainEngine, PROVIDERS, orderProviders, testProvider, type ProviderConfig, orderProvidersWithProof } from '../src/ai/providers';
 
 const resp = (status: number, body: any, headers: Record<string, string> = {}) => ({ ok: status < 300, status, headers: { get: (k: string) => headers[k] ?? null }, json: async () => body, text: async () => JSON.stringify(body) }) as any;
 const ok = (text: string) => resp(200, { choices: [{ message: { content: text } }] });
@@ -61,4 +61,9 @@ test('a reasoning-only empty answer fails over to the next provider, never shown
   const chain = [{ id: 'kilo', enabled: true, models: [] }, cfg('merkium')];
   expect((await new ChainEngine(chain as any, { fetchImpl: f }).generate(ask)).text).toBe('שלומי טוב');
   expect(asked).toEqual(['ai-gateway.kilo.ai', 'chat.merkium.nl']);
+});
+
+test('a keyless free backup is tried even before it has live proof', () => {
+  const ids = orderProvidersWithProof([{ id: 'gemini', enabled: true, key: 'k', models: [] }, { id: 'kilo', enabled: true, key: '', models: [] }], 'gemini', new Set()).map((c) => c.id);
+  expect(ids).toEqual(['gemini', 'kilo']);
 });
